@@ -59,12 +59,15 @@ class BodySizeLimitMiddleware(BaseHTTPMiddleware):
                     status_code=413,
                     content={"error": "Request body too large", "max_bytes": max_size},
                 )
-        elif content_length is None and not any(path.startswith(p) for p in self.UPLOAD_PATHS):
-            if request.method in ("POST", "PUT", "PATCH"):
-                return JSONResponse(
-                    status_code=411,
-                    content={"detail": "Content-Length required"},
-                )
+        elif (
+            content_length is None
+            and not any(path.startswith(p) for p in self.UPLOAD_PATHS)
+            and request.method in ("POST", "PUT", "PATCH")
+        ):
+            return JSONResponse(
+                status_code=411,
+                content={"detail": "Content-Length required"},
+            )
         return await call_next(request)
 
 

@@ -71,7 +71,7 @@ def init_otel(app: FastAPI, settings: Settings) -> bool:
     if not settings.otel.enabled:
         return False
     try:
-        from opentelemetry import trace  # type: ignore[import-not-found]
+        from opentelemetry import trace
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import (  # type: ignore[import-not-found]
             OTLPSpanExporter,
         )
@@ -100,7 +100,7 @@ def init_otel(app: FastAPI, settings: Settings) -> bool:
     )
     exporter = OTLPSpanExporter(endpoint=settings.otel.exporter_endpoint)
     provider.add_span_processor(BatchSpanProcessor(exporter))
-    trace.set_tracer_provider(provider)
+    trace.set_tracer_provider(provider)  # pyright: ignore[reportUnknownArgumentType]
 
     FastAPIInstrumentor.instrument_app(app)
     AsyncPGInstrumentor().instrument()

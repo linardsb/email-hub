@@ -50,6 +50,10 @@ that have no upstream fix; each entry needs an expiration date and re-check trig
 | pgvector/pgvector:pg16 (gobinary) | CVE-2026-56859 | HIGH | Go stdlib `encoding/xml` DoS. Same `gobinary`; gosu parses no XML. | 2026-12-31 | Linards |
 | pgvector/pgvector:pg16 (gobinary) | CVE-2026-56860 | HIGH | Go stdlib `net/url` DoS. Same `gobinary`; not exposed to network input in our runtime. | 2026-12-31 | Linards |
 | pgvector/pgvector:pg16 (gobinary) | CVE-2026-56862 | HIGH | Go stdlib `crypto/tls` KeyUpdate DoS. Same `gobinary`; not on TLS code path. | 2026-12-31 | Linards |
+| pgvector/pgvector:pg16 (gobinary) | CVE-2026-111943 | HIGH | Go stdlib `crypto/x509` MITM. Same `gobinary`; gosu makes no TLS connections. Upstream gosu 1.20 (2026-10-25) is still built on Go 1.24.6. | 2027-03-31 | Linards |
+| pgvector/pgvector:pg16 (gobinary) | CVE-2026-78667 | HIGH | Go stdlib `net/http` DoS. Same `gobinary`; gosu runs no HTTP client or server. | 2027-03-31 | Linards |
+| pgvector/pgvector:pg16 (gobinary) | CVE-2026-78669 | HIGH | Go stdlib `net/http` HTTP/2 DoS. Same `gobinary`; gosu runs no HTTP/2 client or server. | 2027-03-31 | Linards |
+| pgvector/pgvector:pg16 (gobinary) | CVE-2026-97031 | HIGH | Go stdlib `crypto/tls` DoS. Same `gobinary`; not on TLS code path. | 2027-03-31 | Linards |
 
 **Re-check trigger:** when pgvector publishes a new `pg16` image (different digest from
 `sha256:7d400e34…`), pull it and re-run Trivy. If the scanner no longer detects the embedded
