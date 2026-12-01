@@ -39,3 +39,7 @@ CVE-2026-56858  # expires:2026-12-31 — go stdlib html/template XSS in pg16 bas
 CVE-2026-56859  # expires:2026-12-31 — go stdlib encoding/xml DoS in pg16 base gobinary
 CVE-2026-56860  # expires:2026-12-31 — go stdlib net/url DoS in pg16 base gobinary
 CVE-2026-56862  # expires:2026-12-31 — go stdlib crypto/tls KeyUpdate DoS in pg16 base gobinary
+CVE-2026-111943  # expires:2027-03-31 — go stdlib crypto/x509 MITM in pg16 base gobinary (gosu 1.20 upstream still Go 1.24.6)
+CVE-2026-78667  # expires:2027-03-31 — go stdlib net/http DoS in pg16 base gobinary
+CVE-2026-78669  # expires:2027-03-31 — go stdlib net/http HTTP/2 DoS in pg16 base gobinary
+CVE-2026-97031  # expires:2027-03-31 — go stdlib crypto/tls DoS in pg16 base gobinary
