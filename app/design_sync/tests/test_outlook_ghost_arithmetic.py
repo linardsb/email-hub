@@ -109,13 +109,13 @@ class _GhostWalker(HTMLParser):
             self.td_stack.pop()
 
     def _nearest_container(self) -> dict[str, Any] | None:
-        for frame in reversed(self.frames):
+        for frame in self.frames[::-1]:
             if frame["kind"] == "container":
                 return frame
         return None
 
     def _top_percol(self) -> dict[str, Any] | None:
-        for frame in reversed(self.frames):
+        for frame in self.frames[::-1]:
             if frame["kind"] == "percol":
                 return frame
         return None
