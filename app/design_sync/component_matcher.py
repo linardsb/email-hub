@@ -136,6 +136,19 @@ def match_section(
         )
 
     slug, confidence = _match_by_type(section)
+
+    # CE-8: a peeled image + caption column that the type match sends to a
+    # background-image seed renders as an <img> cell in the generic
+    # single-cell seed instead; other slugs (article-card, logo-header) stay.
+    if slug in _BG_IMAGE_SLUGS and _is_image_caption_column(section):
+        return ComponentMatch(
+            section_idx=idx,
+            section=section,
+            component_slug="td",
+            slot_fills=_fills_image_caption_column(section, image_urls),
+            token_overrides=_build_token_overrides(section, gradients=gradients),
+            spacing_after=section.spacing_after,
+        )
     fills = _build_slot_fills(
         slug, section, container_width, image_urls=image_urls, design_system=design_system
     )
@@ -239,6 +252,9 @@ async def match_section_with_vlm_fallback(
     new_slug = vlm_result.component_type
     if new_slug in _CTA_FAMILY_SLUGS and not section.buttons:
         # CE-9: a CTA seed for a button-less section renders empty.
+        return match
+    if new_slug in _BG_IMAGE_SLUGS and section.peel_row_id is not None:
+        # CE-8: a background-image seed never fits one column of a peeled row.
         return match
     fills = _build_slot_fills(
         new_slug, section, container_width, image_urls=image_urls, design_system=design_system
@@ -987,6 +1003,7 @@ def _column_image_row(
     *,
     column_width: float | None = None,
     align: str | None = None,
+    outlook_width: bool = False,
 ) -> str:
     """Wrap a column image in its own ``<tr><td>`` row (Phase 53 B2).
 
@@ -995,12 +1012,14 @@ def _column_image_row(
     and cannot drift. A column-filling image keeps the responsive ``width:100%``
     fill; a small icon/decoration is pinned to its design width (+ ``max-width``
     clamp) so it renders at natural size instead of filling the column (F3,
-    RC-F3).
+    RC-F3). ``outlook_width`` also stamps a column-filling image's design width
+    as a ``width`` attribute, so Outlook does not draw a 2x asset at natural
+    size (CE-8).
     """
     url = _resolve_image_url(img.node_id, image_urls)
     if img.width is None or _image_fills_column(img.width, column_width):
         style = "display:block;width:100%;height:auto;border:0;"
-        width_attr = ""
+        width_attr = f' width="{int(img.width)}"' if outlook_width and img.width else ""
     else:
         w = int(img.width)
         style = f"display:block;width:{w}px;max-width:{w}px;height:auto;border:0;"
@@ -1435,6 +1454,102 @@ def _icon_label_gap(section: EmailSection, labels: list[TextBlock]) -> int:
         return 0
     used = img.height + sum(t.line_height for t in labels if t.line_height is not None)
     return max(0, round(section.height - used))
+
+
+# Seeds that paint their image as a CSS/VML background (checked set,
+# ``test_image_caption_columns.py``).
+_BG_IMAGE_SLUGS: frozenset[str] = frozenset(
+    {
+        "hero-block",
+        "hotspot",
+        "image-swap",
+        "video-placeholder-overlay",
+        "vml-bg",
+    }
+)
+
+
+def _is_image_caption_column(section: EmailSection) -> bool:
+    """A peeled row column holding one content image above a short caption (CE-8).
+
+    The failure class: a row of image + caption columns (product tiles) is
+    peeled into solo sections, and a HERO type sends each to ``hero-block``, a
+    background-image seed, so the image is painted behind an overlay. The rule
+    reads structure only: a member of a peeled row, no button, exactly one
+    image larger than ``_ICON_MAX_WIDTH_PX`` on either side (a smaller one is a
+    CE-9 tile), one or two real texts and no blank/placeholder ones, and the
+    image above the text (:func:`_image_precedes_captions`). The caller takes
+    the route only where the type match is a background-image seed.
+    """
+    if section.peel_row_id is None or section.buttons or len(section.images) != 1:
+        return False
+    img = section.images[0]
+    if img.width is None or img.height is None:
+        return False
+    if img.width <= _ICON_MAX_WIDTH_PX and img.height <= _ICON_MAX_WIDTH_PX:
+        return False
+    labels = _tile_labels(section)
+    if not 1 <= len(labels) <= 2 or len(labels) != len(section.texts):
+        return False
+    return _image_precedes_captions(section, img)
+
+
+def _image_precedes_captions(section: EmailSection, img: ImagePlaceholder) -> bool:
+    """Whether the image sits above every caption in design order (CE-8).
+
+    Without content groups the order is unknown and images-first is assumed,
+    the order ``hero-block`` and the column builders already assume. With
+    groups, the image's group must precede every caption's group; a caption
+    sharing the image's group must follow the image in its ``content_order``.
+    A caption or the image missing from the groups declines.
+    """
+    groups = section.child_content_groups
+    if not groups:
+        return True
+    img_i = next(
+        (i for i, g in enumerate(groups) if any(m.node_id == img.node_id for m in g.images)),
+        None,
+    )
+    if img_i is None:
+        return False
+    text_ids = {t.node_id for t in section.texts}
+    found: set[str] = set()
+    for i, g in enumerate(groups):
+        caps = [t.node_id for t in g.texts if t.node_id in text_ids]
+        if not caps:
+            continue
+        found.update(caps)
+        if i < img_i:
+            return False
+        if i == img_i:
+            order = g.content_order
+            if img.node_id not in order or any(
+                c not in order or order.index(c) < order.index(img.node_id) for c in caps
+            ):
+                return False
+    return found == text_ids
+
+
+def _fills_image_caption_column(
+    section: EmailSection, image_urls: dict[str, str] | None
+) -> list[SlotFill]:
+    """Fill the ``td`` seed's ``content`` slot with the image over its caption (CE-8).
+
+    The image keeps the column fill (``width:100%``) plus an Outlook ``width``
+    attribute at its design width; the caption gap comes from geometry
+    (``_icon_label_gap``, reused from CE-9). ``slot_type="attr"`` so the tree
+    bridge keeps the ``<img>`` as an ``HtmlSlot``.
+    """
+    rows = [
+        _column_image_row(
+            section.images[0], image_urls, column_width=section.width, outlook_width=True
+        )
+    ]
+    labels = _tile_labels(section)
+    for i, t in enumerate(labels):
+        top = _icon_label_gap(section, labels) if i == 0 else 0
+        rows.append(_column_text_row(t, is_heading=t.is_heading, padding=f"{top}px 0 0"))
+    return [SlotFill("content", _wrap_column_table(rows), slot_type="attr")]
 
 
 def _image_node_id_attrs(img: ImagePlaceholder) -> dict[str, str]:

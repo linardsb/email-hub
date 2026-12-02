@@ -72,6 +72,14 @@
     "7",
     "10"
    ]
+  },
+  {
+   "date": "2026-12-02",
+   "commit": "38bc7a9a",
+   "reason": "CE-8 #426: image-over-caption columns render <img> cells (user-ratified A3 band trades, 2026-12-02): 2833:1643 0.6528->0.9639, 2833:1650 0.8291->0.9831, 2833:1697 0.7644->0.7645; other case-5 sections +0.0000",
+   "cases": [
+    "5"
+   ]
   }
  ],
  "cases": {
@@ -102,7 +110,7 @@
     },
     "2833:1643": {
      "marker": "section_2",
-     "score": 0.6528,
+     "score": 0.9639,
      "design_box": [
       24,
       1118,
@@ -122,7 +130,7 @@
     },
     "2833:1650": {
      "marker": "section_4",
-     "score": 0.8291,
+     "score": 0.9831,
      "design_box": [
       304,
       1118,
@@ -172,7 +180,7 @@
     },
     "2833:1697": {
      "marker": "section_9",
-     "score": 0.7644,
+     "score": 0.7645,
      "design_box": [
       24,
       2039,
