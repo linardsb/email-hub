@@ -1418,7 +1418,7 @@
       ],
       "symptom_if_broken": "A tree-path conversion of c5/c6/reframe silently returns legacy HTML; tree-path tests on those cases test the legacy renderer.",
       "closes_when": "convert_document(..., output_format='tree') returns result.tree is not None for every corpus case.",
-      "notes": "CE-8 (#426, 2026-12-02): case 5 leg closed. The image-over-caption columns 2833:1643/2833:1650 now route to td with an attr fill instead of hero-block, so the 'slot hero_image not defined' error is gone; observed: convert_document(output_format='tree') on c5 returns a tree with no compile_fallback (.tmpscratch/ce8/tree_probe_final.py 5), and test_image_caption_columns.py::test_c5_caption_cells_compile_on_the_tree_path pins it. Cases 6, 9 and reframe still fall back on href '#' (reframe re-observed); entry stays deferred."
+      "notes": "CE-8 (#426, 2026-12-02): case 5 leg closed. The image-over-caption columns 2833:1643/2833:1650 now route to td with an attr fill instead of hero-block, so the 'slot hero_image not defined' error is gone; observed: convert_document(output_format='tree') on c5 returns a tree with no compile_fallback (.tmpscratch/ce8/tree_probe_final.py 5), and test_image_caption_columns.py::test_c5_whole_case_tree_path_does_not_fall_back pins it (PR #516 R1 F2; the first draft of this note named test_c5_caption_cells_compile_on_the_tree_path, which compiles only the two caption cells). Cases 6, 9 and reframe still fall back on href '#' (reframe re-observed); entry stays deferred."
     },
     {
       "id": "ce-10-cta-icon-not-rendered",

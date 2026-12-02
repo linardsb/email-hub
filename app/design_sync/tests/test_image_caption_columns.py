@@ -242,6 +242,20 @@ class TestMatcherRules:
                 _caption_section(images=[_image("a"), _image("b")]),
                 id="two-images",
             ),
+            pytest.param(
+                _caption_section(
+                    images=[
+                        ImagePlaceholder(
+                            node_id="img1",
+                            node_name="tile-Frame",
+                            width=272,
+                            height=362.61,
+                            is_background=True,
+                        )
+                    ]
+                ),
+                id="background-fill-under-caption",
+            ),
             pytest.param(_caption_section(texts=[_caption("   ")]), id="blank-caption"),
             pytest.param(_caption_section(texts=[_caption("Lorem ipsum")]), id="placeholder"),
             pytest.param(
@@ -264,6 +278,13 @@ class TestMatcherRules:
     )
     def test_non_caption_shapes_keep_their_slug(self, section: EmailSection) -> None:
         assert _is_image_caption_column(section) is False
+
+    def test_text_on_background_tile_keeps_hero_block(self) -> None:
+        """R1 F1: a frame image fill with the caption on top is an overlay tile, not a cell."""
+        bg = ImagePlaceholder(
+            node_id="img1", node_name="tile-Frame", width=272, height=362.61, is_background=True
+        )
+        assert match_section(_caption_section(images=[bg]), 0).component_slug == "hero-block"
 
 
 class TestRouteScope:
@@ -667,9 +688,8 @@ _CAPTION_CELLS_C5 = {"2833:1643": "2833:1645", "2833:1650": "2833:1652"}
 def test_c5_caption_cells_compile_on_the_tree_path() -> None:
     """R4: the real c5 caption cells compile through the tree bridge with image and caption.
 
-    Compiles only the caption-cell matches: the whole-case tree compile falls back
-    to the legacy renderer for reasons outside this ticket (ledger
-    ``ce-9-tree-path-corpus-compile-fallback``).
+    Compiles only the caption-cell matches; the whole-case tree path is pinned by
+    :func:`test_c5_whole_case_tree_path_does_not_fall_back`.
     """
     from app.components.tree_compiler import TreeCompiler
     from app.design_sync.diagnose.report import load_structure_from_json, load_tokens_from_json
@@ -691,3 +711,32 @@ def test_c5_caption_cells_compile_on_the_tree_path() -> None:
         assert _img_tag_with_src(html, _CAPTION_CELLS_C5[m.section.node_id]), m.section.node_id
         for t in m.section.texts:
             assert t.content in html, (m.section.node_id, t.content)
+
+
+@pytest.mark.skipif(not (_DEBUG_DIR / "5").is_dir(), reason="data/debug fixtures not present")
+def test_c5_whole_case_tree_path_does_not_fall_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R1 F2: c5's tree leg of ``ce-9-tree-path-corpus-compile-fallback`` stays closed.
+
+    Before CE-8 the caption columns matched ``hero-block`` and the compile raised
+    ``slot hero_image not defined``, so ``convert_document`` fell back to the
+    legacy renderer and ``result.tree`` was ``None``.
+    """
+    from app.core.config import get_settings
+    from app.design_sync.converter_service import DesignConverterService
+    from app.design_sync.diagnose.report import load_structure_from_json, load_tokens_from_json
+    from app.design_sync.email_design_document import EmailDesignDocument
+
+    ds = get_settings().design_sync
+    monkeypatch.setattr(ds, "tree_bridge_enabled", True)
+    monkeypatch.setattr(ds, "section_cache_enabled", False)
+
+    case_dir = _DEBUG_DIR / "5"
+    document = EmailDesignDocument.from_legacy(
+        load_structure_from_json(case_dir / "structure.json"),
+        load_tokens_from_json(case_dir / "tokens.json"),
+    )
+    result = DesignConverterService().convert_document(document, output_format="tree")
+
+    assert result.tree is not None, "c5 tree path fell back to the legacy renderer"
+    for img_id in _CAPTION_CELLS_C5.values():
+        assert _img_tag_with_src(result.html, img_id), img_id

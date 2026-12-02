@@ -1476,15 +1476,16 @@ def _is_image_caption_column(section: EmailSection) -> bool:
     peeled into solo sections, and a HERO type sends each to ``hero-block``, a
     background-image seed, so the image is painted behind an overlay. The rule
     reads structure only: a member of a peeled row, no button, exactly one
-    image larger than ``_ICON_MAX_WIDTH_PX`` on either side (a smaller one is a
-    CE-9 tile), one or two real texts and no blank/placeholder ones, and the
-    image above the text (:func:`_image_precedes_captions`). The caller takes
+    content image (a frame's background fill is a text-on-image tile) larger
+    than ``_ICON_MAX_WIDTH_PX`` on either side (a smaller one is a CE-9 tile),
+    one or two real texts and no blank/placeholder ones, and the image above
+    the text (:func:`_image_precedes_captions`). The caller takes
     the route only where the type match is a background-image seed.
     """
     if section.peel_row_id is None or section.buttons or len(section.images) != 1:
         return False
     img = section.images[0]
-    if img.width is None or img.height is None:
+    if img.is_background or img.width is None or img.height is None:
         return False
     if img.width <= _ICON_MAX_WIDTH_PX and img.height <= _ICON_MAX_WIDTH_PX:
         return False
