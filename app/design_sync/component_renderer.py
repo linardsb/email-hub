@@ -645,6 +645,16 @@ _OUTER_CLASS_BGIMG_INSERT_RE = re.compile(
     r'(<(?:table|td)\b[^>]*class="(?:[^"]*\s)?_outer(?:\s[^"]*)?"[^>]*style=")'
     r'(?![^"]*background-image:)'
 )
+# CE-8 — legacy ``_outer`` path (no ``_outer`` class): the first
+# ``background-color`` element, and the two shapes it must not repaint: an
+# overlay cell inside a ``background-image`` table, and CTA chrome.
+_FIRST_BG_COLOR_TAG_RE = re.compile(r'<([a-z][a-z0-9:]*)\b[^>]*style="[^"]*?background-color:')
+_BG_IMAGE_STYLE_RE = re.compile(r'style="[^"]*background-image\s*:')
+_CTA_BTN_CLASS_RE = re.compile(r'class="(?:[^"]*\s)?cta-btn(?:\s[^"]*)?"')
+_CTA_SLOT_RE = re.compile(r'\bdata-slot="(?:[^"]*_)?cta(?:_[^"]*)?"')
+_FIRST_VISIBLE_TABLE_RE = re.compile(
+    r'<table\b(?=[^>]*\brole="presentation")(?=[^>]*\bwidth="100%")[^>]*>'
+)
 _INNER_CLASS_BGCOLOR_RE = re.compile(
     r'(<(?:table|td)\b[^>]*class="(?:[^"]*\s)?_inner(?:\s[^"]*)?"[^>]*style="[^"]*?)'
     r"background-color:\s*[^;\"]+([;\"\'])"
@@ -709,6 +719,42 @@ def _validate_slot_fill_rate(
     if rate < 0.5:
         warnings.append(f"Low slot fill rate ({filled}/{total} = {rate:.0%})")
     return rate, warnings
+
+
+def _first_bg_is_overlay_or_cta(html_str: str) -> bool:
+    """Whether the seed's first ``background-color`` element is an overlay or CTA chrome (CE-8).
+
+    (a) Overlay: the element sits inside a ``<table>`` whose ``style`` holds
+    ``background-image`` (still open at the element; MSO comments are scanned
+    as markup, their ghost tables carry no background image). (b) CTA chrome:
+    a ``cta-btn`` table, a CTA-slot anchor, or a ``td``/``table`` whose content
+    up to its first ``</td>`` holds a CTA slot and no nested ``<table``. The
+    first visible presentation table is the surface itself, never chrome.
+    """
+    m = _FIRST_BG_COLOR_TAG_RE.search(html_str)
+    if m is None:
+        return False
+    open_tables: list[str] = []
+    for t in _TABLE_TAG_RE.finditer(html_str, 0, m.start()):
+        if t.group(1):
+            if open_tables:
+                open_tables.pop()
+        else:
+            open_tables.append(t.group(0))
+    if any(_BG_IMAGE_STYLE_RE.search(t) for t in open_tables):
+        return True
+    tag_end = html_str.find(">", m.start()) + 1
+    tag = html_str[m.start() : tag_end]
+    surface = _FIRST_VISIBLE_TABLE_RE.search(html_str)
+    if surface is not None and surface.start() == m.start():
+        return False
+    if m.group(1) == "a":
+        return _CTA_SLOT_RE.search(tag) is not None
+    if m.group(1) == "table" and _CTA_BTN_CLASS_RE.search(tag):
+        return True
+    close = html_str.find("</td>", tag_end)
+    body = html_str[tag_end:close] if close != -1 else ""
+    return _CTA_SLOT_RE.search(body) is not None and "<table" not in body
 
 
 class ComponentRenderer:
@@ -1547,6 +1593,11 @@ class ComponentRenderer:
                     # would otherwise overwrite the inner card's bg.
                     result = self._replace_outer_bg_color(result, val)
                     result = self._replace_bg_class_color(result, val)
+                elif prop == "background-color" and _first_bg_is_overlay_or_cta(result):
+                    # CE-8: the first background-color is an overlay over a
+                    # background image, or a button; paint the section surface.
+                    result = self._upsert_first_table_bg_color(result, val)
+                    result = self._replace_bg_class_color(result, val)
                 elif prop == "background-color":
                     # Legacy components without _outer class.
                     replaced = self._replace_first_css_prop(result, prop, val)
@@ -1837,8 +1888,31 @@ class ComponentRenderer:
 
         # First VISIBLE presentation table: role="presentation" + width="100%"
         # in any attribute order (the fixed-width MSO ghost is skipped).
-        pattern = re.compile(r'<table\b(?=[^>]*\brole="presentation")(?=[^>]*\bwidth="100%")[^>]*>')
-        return pattern.sub(_inject, html_str, count=1)
+        return _FIRST_VISIBLE_TABLE_RE.sub(_inject, html_str, count=1)
+
+    def _upsert_first_table_bg_color(self, html_str: str, color: str) -> str:
+        """Replace-or-insert ``background-color`` on the first visible presentation table (CE-8).
+
+        The legacy ``_outer`` target when the first ``background-color`` in the
+        seed is an overlay or CTA chrome (:func:`_first_bg_is_overlay_or_cta`).
+        Stamps ``bgcolor`` for Outlook (replacing an existing one), as
+        :meth:`_insert_first_table_bg_color`.
+        """
+        safe = html.escape(color, quote=True)
+
+        def _inject(match: re.Match[str]) -> str:
+            tag = match.group(0)
+            style_match = re.search(r'style="([^"]*)"', tag)
+            if style_match is None:
+                tag = f'{tag[:-1]} style="background-color:{safe};">'
+            else:
+                body = self._upsert_style_decl(style_match.group(1), "background-color", safe)
+                tag = tag[: style_match.start(1)] + body + tag[style_match.end(1) :]
+            if "bgcolor=" in tag:
+                return re.sub(r'\bbgcolor="[^"]*"', lambda _m: f'bgcolor="{safe}"', tag, count=1)
+            return f'{tag[:-1]} bgcolor="{safe}">'
+
+        return _FIRST_VISIBLE_TABLE_RE.sub(_inject, html_str, count=1)
 
     def _apply_outer_bg_image(self, html_str: str, value: str) -> str:
         """Upsert ``background-image`` onto the section's outer surface (53.3b).

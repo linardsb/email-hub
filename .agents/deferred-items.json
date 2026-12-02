@@ -875,7 +875,7 @@
       ],
       "symptom_if_broken": "A design-width image inside a column that F9/G7 shrank renders wider than its cell in Outlook (columns misalign / image clips), while Chromium and the G9 attr==max-width gate stay green.",
       "closes_when": "The column rescalers also rewrite the contained <img>'s width= attr + inline max-width when they shrink the column, OR the G9 gate gains an 'img <= enclosing ghost-td width' check.",
-      "notes": "The uncovered half of the F3 latent that G9's attr==max-width lock (phase-53g-g9-img-width-attr-outlook) explicitly does NOT reach — see the Non-Goals of plan .agents/plans/53-g9-outlook-ghost-gate.md. The stronger img<=cell check was deliberately scoped out of G9."
+      "notes": "The uncovered half of the F3 latent that G9's attr==max-width lock (phase-53g-g9-img-width-attr-outlook) explicitly does NOT reach — see the Non-Goals of plan .agents/plans/53-g9-outlook-ghost-gate.md. The stronger img<=cell check was deliberately scoped out of G9. CE-8 (#426, 2026-12-02): image-over-caption peel cells (component_matcher.py _fills_image_caption_column) stamp width=\"272\" (the design width) with width:100% on web; 272 < the 296/295px peel cell, so no overflow in the current corpus. A column narrower than its image's design width would hit this entry's symptom."
     },
     {
       "id": "phase-53f-column-width-budget",
@@ -1048,7 +1048,7 @@
       ],
       "symptom_if_broken": "Banded content sits vertically offset vs the design (band top pad 20 vs design 40 in c9) and band horizontal insets are 24px regardless of the design's value; full-image A3 penalised below every band.",
       "closes_when": "Wrapper-band grouping threads the wrapper frame's padding into RepeatingGroup.container_padding AND subsequent_top derives from member y-gaps (NOT top padding — the current container_padding branch reuses top for subsequent rows, which would inflate intra-band gaps). Verified: c9 banner offset within ~4px of design, c9 A3 recovers >=0.687, c5 >=0.838, no band case regresses.",
-      "notes": "Fast closure path: populate container_padding at the wrapper-band grouping site from the wrapper node's padding_(top/right/bottom/left), and fix _resolve_item_spacing's subsequent_top to use inter-member y-deltas (element_gaps / child y-geometry) with the current 16px default as fallback. Blast radius: every banded case (c5/c7/c9/c10) — F9 column budgets and the G2 M9 text budget both read the row inset, so they follow automatically, but baselines churn corpus-wide; needs its own diff-audited session. CE-9 (#427, 2026-10-03): peeled row members also lose their wrapper's vertical padding (c6 nav band 2833:1453, 28/28): _expand_container_wrappers passes only the fill. The CE-9 tile derives its internal icon-to-label gap from geometry; the band padding stays open here."
+      "notes": "Fast closure path: populate container_padding at the wrapper-band grouping site from the wrapper node's padding_(top/right/bottom/left), and fix _resolve_item_spacing's subsequent_top to use inter-member y-deltas (element_gaps / child y-geometry) with the current 16px default as fallback. Blast radius: every banded case (c5/c7/c9/c10) — F9 column budgets and the G2 M9 text budget both read the row inset, so they follow automatically, but baselines churn corpus-wide; needs its own diff-audited session. CE-9 (#427, 2026-10-03): peeled row members also lose their wrapper's vertical padding (c6 nav band 2833:1453, 28/28): _expand_container_wrappers passes only the fill. The CE-9 tile derives its internal icon-to-label gap from geometry; the band padding stays open here. CE-8 (#426, 2026-12-02): the peel-row composer scales the 552px design row to 600, so c5's image-over-caption cells render their column-filling <img> 296/295px wide on web instead of the design's 272 (Outlook gets width=\"272\"); the row is ~32px taller than design and A3 bands below it shift (user-ratified trade, plan .agents/plans/ce-8-image-caption-columns.md D4/D5). Fixing the scaling should recover c5 A3 bands [5], [6], [9]."
     },
     {
       "id": "phase-53g-g3-button-box-geometry",
@@ -1417,7 +1417,8 @@
         "app/design_sync/tests/test_bridge_roundtrip.py (test_c9_tree_path_social_label_has_no_placeholder, strict xfail)"
       ],
       "symptom_if_broken": "A tree-path conversion of c5/c6/reframe silently returns legacy HTML; tree-path tests on those cases test the legacy renderer.",
-      "closes_when": "convert_document(..., output_format='tree') returns result.tree is not None for every corpus case."
+      "closes_when": "convert_document(..., output_format='tree') returns result.tree is not None for every corpus case.",
+      "notes": "CE-8 (#426, 2026-12-02): case 5 leg closed. The image-over-caption columns 2833:1643/2833:1650 now route to td with an attr fill instead of hero-block, so the 'slot hero_image not defined' error is gone; observed: convert_document(output_format='tree') on c5 returns a tree with no compile_fallback (.tmpscratch/ce8/tree_probe_final.py 5), and test_image_caption_columns.py::test_c5_whole_case_tree_path_does_not_fall_back pins it (PR #516 R1 F2; the first draft of this note named test_c5_caption_cells_compile_on_the_tree_path, which compiles only the two caption cells). Cases 6, 9 and reframe still fall back on href '#' (reframe re-observed); entry stays deferred."
     },
     {
       "id": "ce-10-cta-icon-not-rendered",
@@ -1532,6 +1533,73 @@
       ],
       "symptom_if_broken": "Rendering-test results list placeholder.litmus.com or placeholder.emailonacid.com screenshot URLs, read as if a real client rendered the email.",
       "closes_when": "CE-4 part 2 (#422) implements the chosen provider for real, or the default becomes a non-mock provider and the placeholder providers refuse to run."
+    },
+    {
+      "id": "ce-8-peel-member-bg-image-seed-other-shapes",
+      "phase": "ce-8",
+      "title": "Peel members with a button, two images or three or more texts can still match a background-image seed",
+      "status": "deferred",
+      "severity": "speculative",
+      "introduced": "2026-12-02",
+      "introduced_commit": "pending",
+      "summary": "CE-8 routes a peeled row column to a td <img> cell only when it holds no button, exactly one content image and one or two caption texts. Any other peel member that _match_by_type or the VLM sends to a _BG_IMAGE_SLUGS seed (hero-block, hotspot, image-swap, video-placeholder-overlay, vml-bg) keeps that slug, so it paints its image as a CSS/VML background sized for 600px inside a narrow peel cell. No corpus case has such a member (observed: .tmpscratch/ce8/peel_census.txt, cases 5-10 and reframe).",
+      "code_refs": [
+        "app/design_sync/component_matcher.py:143 (match_section CE-8 route)",
+        "app/design_sync/component_matcher.py:1472 (_is_image_caption_column)",
+        "app/design_sync/component_matcher.py:288 (_match_by_type)"
+      ],
+      "symptom_if_broken": "A product tile with an image, caption and button in a peeled row renders as a hero with the image invisible or a 600px v:rect in Outlook.",
+      "closes_when": "No peel member can match a _BG_IMAGE_SLUGS slug for any shape (route or guard extended), with a test per shape, or a corpus case with such a member renders its image as <img>."
+    },
+    {
+      "id": "ce-8-full-width-image-600-ghost-in-peel-cell",
+      "phase": "ce-8",
+      "title": "full-width-image keeps its 600px MSO ghost table inside 200px peel cells",
+      "status": "deferred",
+      "severity": "known-bug",
+      "introduced": "2026-12-02",
+      "introduced_commit": "pending",
+      "summary": "Case 5's second peel row (2833:1727:r0, members idx 11-13, each a 200x141 image) matches full-width-image, whose seed wraps the image in an Outlook-only width=\"600\" table. In the peel cells Outlook gets a 600px table inside a ~200px column. Out of scope for CE-8 (plan Out of Scope), which only replaced background-image seeds.",
+      "code_refs": [
+        "email-templates/components/full-width-image.html:3 (MSO ghost width=600)",
+        "data/debug/5/expected.html:512 (first of three width=\"600\" mj-column tables in peel row 2833:1727:r0)",
+        "app/design_sync/component_renderer.py:946 (render_peel_row)"
+      ],
+      "symptom_if_broken": "In Outlook desktop, c5's three-up image row overflows or stacks at 600px instead of three 200px columns.",
+      "closes_when": "A full-width-image (or any 600px-ghost seed) rendered inside a peel cell carries a ghost width no larger than its cell, checked by a test over c5's 2833:1727:r0 row."
+    },
+    {
+      "id": "ce-8-caption-gap-assumes-one-line",
+      "phase": "ce-8",
+      "title": "Image-to-caption gap assumes each caption is one line",
+      "status": "deferred",
+      "severity": "speculative",
+      "introduced": "2026-12-02",
+      "introduced_commit": "pending",
+      "summary": "_icon_label_gap (reused by CE-8 for image-over-caption cells) derives the gap as column height minus image height minus one line-height per caption. A caption that wraps to N lines makes the gap (N - 1) x line-height too large. c5's captions are one line (gap 12px, observed), so no corpus case is affected.",
+      "code_refs": [
+        "app/design_sync/component_matcher.py:1440 (_icon_label_gap)",
+        "app/design_sync/component_matcher.py:1533 (_fills_image_caption_column)"
+      ],
+      "symptom_if_broken": "A two-line caption under a product image sits a line-height lower than in the design.",
+      "closes_when": "The gap is read from the caption frame's y offset or padding (or line count is taken into account), with a test on a wrapped caption."
+    },
+    {
+      "id": "ce-8-pruned-cta-cell-takes-section-colour",
+      "phase": "ce-8",
+      "title": "In CTA-chrome seeds, an emptied button cell still takes the section colour when the CTA is pruned",
+      "status": "deferred",
+      "severity": "speculative",
+      "introduced": "2026-12-02",
+      "introduced_commit": "pending",
+      "summary": "CE-8's _outer rule moves the section colour off CTA chrome onto the outer table, When a D2 hero's button is pruned (no CTA fill), the emptied button cell still takes the section colour, as on base (observed by the spike's test author; the ordering between pruning and the _outer rule was not traced). Found by the spike's test author (plan S16); low visual impact because the cell is empty.",
+      "code_refs": [
+        "app/design_sync/component_renderer.py:724 (_first_bg_is_overlay_or_cta)",
+        "app/design_sync/component_renderer.py:1596 (_apply_token_overrides _outer elif)",
+        "app/design_sync/component_renderer.py:1302 (_prune_unfilled_ctas)"
+      ],
+      "symptom_if_broken": "A D2 hero with no button shows a coloured empty strip where the button cell was, while the rest of the section keeps the seed background.",
+      "closes_when": "With the CTA pruned, the _outer colour lands on the outer table for every D2 seed, pinned by a rendered test with no CTA fill."
     }
   ],
   "tooling_followups": [
