@@ -5,9 +5,9 @@ A CI check that fails when any section of any converter case renders measurably 
 ## What it measures
 
 1. **Convert** each case in `data/debug/<case>/` (`structure.json` + `tokens.json`, committed) with the default render path.
-2. **Render** the HTML in Chromium at the case's frame width (600px for cases 5, 7, 8, 10; 640px for 6 and 9), `device_scale_factor=1`, with every non-`file://` request blocked and asset srcs pointed at the committed `data/debug/<case>/assets/<node>.png`.
+2. **Render** the HTML in Chromium at the case's root frame width (600px for cases 5, 7, 8, 10; 640px for 6 and 9), `device_scale_factor=1`, with every non-`file://` request blocked and asset srcs pointed at the committed `data/debug/<case>/assets/<node>.png`.
 3. **Cut the render by section markers.** The converter wraps every flat section in `<!-- section:section_<i> --> … <!-- /section:section_<i> -->`. The render box of a section is the DOM `Range` between those two comments. `ConversionResult.section_node_ids[i]` names the Figma node the marker `section_i` wraps.
-4. **Cut the design reference by the section's Figma box**: `data/debug/<case>/reference_1x.png` is the design export resized to the frame width, and the crop is the section's `x, y, width, height` minus the frame origin (minimum section x and y).
+4. **Cut the design reference by the section's Figma box**: `data/debug/<case>/reference_1x.png` is the design export resized to the root frame's width, and the crop is the section's `x, y, width, height` minus the root frame's `x, y` (both from `structure.json`, so a newly detected or lost section cannot move the other crops).
 5. **Score** each pair with the colour-aware metric used by A3 (`visual_scorer._color_similarity`: 1 − mean CIEDE2000 ΔE / 100), after resizing the render crop to the design crop's size.
 
 Scores are keyed by Figma node id, so a grouping change that renumbers markers does not move a baseline onto a different section. A section lost or added fails the gate until it is re-stamped. Layout sections that carry no marker (band-grouping spacers, two mammut dividers) are listed under `unmarked` in the baseline, and `test_unmarked_set_matches_baseline` fails when that set changes.
@@ -114,7 +114,7 @@ Each stamp appends `{date, commit, reason, cases}` to `stamps`. `commit` is the 
 ## Adding a case (CE-3, CE-5)
 
 1. Commit `data/debug/<case>/structure.json`, `tokens.json` and `manifest.yaml`.
-2. Write `data/debug/<case>/reference_1x.png` at frame width (the `scripts/prepare-fidelity-fixtures.py` recipe) and commit the referenced assets (≤ 600px wide), allowlisted per file in `.gitignore`.
+2. Write `data/debug/<case>/reference_1x.png` at root frame width (the `scripts/prepare-fidelity-fixtures.py` recipe) and commit the referenced assets (≤ 600px wide), allowlisted per file in `.gitignore`.
 3. `make fidelity-restamp REASON="add case <case>" CASES="<case>"`. Until then the check reports its sections as `new` and fails.
 
 ## Scoring another converter path (CE-27)

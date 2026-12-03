@@ -7,8 +7,8 @@ fixture needs on disk; this script reads them straight out of the committed
 ``expected.html`` and renders each via Figma's image API.
 
 Usage:
-    FIGMA_TOKEN=figd_xxx python scripts/export-case-assets.py            # cases 6,7,8,9,10
-    FIGMA_TOKEN=figd_xxx python scripts/export-case-assets.py 9 10       # specific cases
+    FIGMA_TOKEN=figd_xxx uv run python scripts/export-case-assets.py            # cases 6,7,8,9,10
+    FIGMA_TOKEN=figd_xxx uv run python scripts/export-case-assets.py 9 10       # specific cases
 
 Saves to ``data/debug/<case>/assets/<node_id : -> _>.png`` (the filename
 ``_resolve_local_assets`` looks up). Verified byte-identical to the real
@@ -27,6 +27,9 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+import yaml
+
+# Fallback for manifests without ``figma_file``.
 FILE_KEY = "VUlWjZGAEVZr3mK1EawsYR"  # "The Ultimate Email Design System" (Community)
 FIGMA_API = "https://api.figma.com"
 SCALE = 2  # matches the on-disk case-5 assets byte-for-byte
@@ -64,14 +67,28 @@ def referenced_node_ids(expected_html: Path) -> list[str]:
     return list(seen)
 
 
-def render_urls(token: str, node_ids: list[str]) -> dict[str, str | None]:
+def file_key(case_dir: Path) -> str:
+    """The case's Figma file key from its manifest, else ``FILE_KEY``."""
+    manifest = case_dir / "manifest.yaml"
+    data = yaml.safe_load(manifest.read_text(encoding="utf-8")) if manifest.exists() else None
+    data = data or {}
+    key = data.get("figma_file")
+    if not key and data.get("held_out"):
+        sys.exit(f"{manifest}: held_out case needs figma_file")
+    key = key or FILE_KEY
+    if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9]+", key):
+        sys.exit(f"{manifest}: figma_file is not a Figma file key")
+    return key
+
+
+def render_urls(token: str, key: str, node_ids: list[str]) -> dict[str, str | None]:
     """Batch-render node-ids (<=100/batch) -> {node_id: render_url | None}."""
     out: dict[str, str | None] = {}
     for i in range(0, len(node_ids), 100):
         batch = node_ids[i : i + 100]
         q = f"ids={','.join(batch)}&format=png&scale={SCALE}"
         req = urllib.request.Request(  # noqa: S310 - fixed Figma host
-            f"{FIGMA_API}/v1/images/{FILE_KEY}?{q}",
+            f"{FIGMA_API}/v1/images/{key}?{q}",
             headers={"X-Figma-Token": token},
         )
         payload: dict[str, Any] = json.loads(_open(req))
@@ -93,11 +110,12 @@ def export_case(token: str, case: str) -> int:
     node_ids = referenced_node_ids(expected)
     assets_dir = case_dir / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
-    urls = render_urls(token, node_ids)
+    figma_file = file_key(case_dir)
+    urls = render_urls(token, figma_file, node_ids)
 
     failures = 0
     blanks: list[str] = []
-    print(f"\n=== case {case}: {len(node_ids)} referenced node-ids ===")
+    print(f"\n=== case {case}: {len(node_ids)} node-ids from file {figma_file} ===")
     for nid in node_ids:
         url = urls.get(nid)
         if not url:
@@ -122,7 +140,7 @@ def export_case(token: str, case: str) -> int:
 
 
 def main() -> None:
-    token = os.environ.get("FIGMA_TOKEN")
+    token = os.environ.get("FIGMA_TOKEN", "").strip()
     if not token:
         sys.exit("FIGMA_TOKEN env var is required")
     cases = sys.argv[1:] or DEFAULT_CASES
