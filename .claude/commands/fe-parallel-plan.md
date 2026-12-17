@@ -92,7 +92,7 @@ Combine all three agent results and write the implementation plan following the 
 - `cms/apps/web/src/...` — {what changes}
 
 ## Implementation Steps
-1. {Step with exact code or clear instructions}
+1. {Clear instructions with `file:line` refs; no pasted code}
 2. ...
 
 ## Preflight Warnings
@@ -117,7 +117,7 @@ Save to `.agents/plans/{feature-slug}.md`.
 ## Rules
 
 - All three agents MUST run in parallel — do not wait for one before starting another
-- The plan file must not exceed 700 lines (use compact descriptions, tables, `file:line` refs)
+- The plan file must not exceed 300 lines (use compact descriptions, tables, `file:line` refs; no pasted code). Over it, write no plan: propose a ticket split, one line per ticket with the requirements it takes
 - Use semantic Tailwind tokens — NEVER primitive colors
 - Use `authFetch` for API calls, SWR hooks for data fetching
 - React 19: No setState in useEffect, no component defs inside components

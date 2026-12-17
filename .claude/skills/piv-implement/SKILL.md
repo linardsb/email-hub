@@ -41,40 +41,39 @@ won't be in this branch's PR.** If you're still on base, this step creates the b
 
 - Read the ENTIRE plan carefully
 - Understand all tasks and their dependencies
-- Note the validation commands to run
-- Review the testing strategy
+- Note each task's Check and the Acceptance commands
+- Review the Tests section
+- A plan in the old format (`STEP-BY-STEP TASKS`, `GOTCHA`, `VALIDATE`) still works: follow its own headings
 
 ### 2. Execute Tasks in Order
 
-For EACH task in "Step by Step Tasks":
+For EACH task in the plan's Tasks section:
 
 #### a. Navigate to the task
 - Identify the file and action required
 - Read existing related files if modifying
 
 #### b. Implement the task
-- Follow the detailed specifications exactly
+- Follow the detailed specifications exactly; where a task's Watch line forbids the shape its Change line sketches, Watch
+  wins and you say so under Deviations
 - Maintain consistency with existing code patterns
 - Include proper type hints and documentation
-- Add structured logging where appropriate
+- Add structured logging where the plan or `.claude/references/logging-standard.md` asks for it, not elsewhere
 
 #### c. Verify as you go
 - After each file change, check syntax
 - Ensure imports are correct
 - Verify types are properly defined
 
-### 3. Implement Testing Strategy
+### 3. Implement the plan's Tests section
 
-After completing implementation tasks:
-
-- Create all test files specified in the plan
-- Implement all test cases mentioned
-- Follow the testing approach outlined
-- Ensure tests cover edge cases
+- One test per line of the Tests table, at the seams it names; add no test the table does not list
+  (old format: its TESTING STRATEGY and Edge Cases)
+- Take expected values from the table, never from what the code returns
 
 ### 4. Run Validation Commands
 
-Execute ALL validation commands from the plan in order:
+Execute every task's Check and every Acceptance command from the plan in order:
 
 ```bash
 # Run each command exactly as specified in plan
@@ -101,12 +100,12 @@ Before completing:
 
 Write a short report to `.claude/reports/<plan-slug>-report.md` (and print the summary). This is what the PR body
 and the `piv-review-pr` gate read — especially the **deviations** (a documented deviation is an *intentional*
-decision the reviewer should not flag):
+decision the reviewer should not flag, except code no plan task asked for and a change over twice the plan's
+`## Expected size`, which are flagged either way):
 
-**Before filling Deviations**: re-read the plan's STEP-BY-STEP TASKS, TESTING STRATEGY, **UX → States** and
-**ACCEPTANCE CRITERIA**, and diff every *named* behavior, state and test case against what actually shipped. A
-divergence you didn't notice while coding is still a deviation — and the review gate treats an undocumented one
-as unintentional.
+**Before filling Deviations**: re-read the plan's Tasks, Tests, Coverage and **Acceptance** (and any UX states), and
+diff every *named* behavior, state and test case against what actually shipped. A divergence you didn't notice while
+coding is still a deviation — and the review gate treats an undocumented one as unintentional.
 
 Tick each declared UX state (loading / empty / error / offline) per surface as you go. **A state you never built
 is a divergence even though nothing in the diff shows it** — and that asymmetry is why omissions get reported at

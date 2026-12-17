@@ -37,8 +37,13 @@ Slicing needs enough codebase awareness to judge what's independent vs dependent
 ### Step 3 — Decompose into PIV-sized slices
 
 Break the epic into tickets. **Scope these for AI, not for a human backlog** — an agent loop carries far more than
-a traditional ticket: a small-to-medium implementation *phase*, ~8–10 subtasks, often **500–1500 lines of change
-(20–50% tests)**. A small epic might even be a single ticket. A well-sized ticket:
+a traditional ticket: a small-to-medium implementation *phase*. **The plan sets the limit: split a
+ticket when its plan would pass 300 lines** (`piv-plan-implementation` section 3). The plan has one task block per
+changed file, so judge by files first: about 20 with real edits, or about 30 when some 20 of them are test files or
+one-line edits, and fewer when a person has steps to perform (`derived`: 120 lines for the other sections, 8 per real
+edit, 4 per small one). In changed lines that is
+often around 500 (20–50% tests), and up to 1,500 only when the change is mechanical or sits in few files. A small epic
+might even be a single ticket. A well-sized ticket:
 
 - Is **one testable concern** — easy to **test, review, and prove** on its own.
 - Is one coherent unit — a vertical slice of behavior, not a horizontal layer.
@@ -48,7 +53,8 @@ a traditional ticket: a small-to-medium implementation *phase*, ~8–10 subtasks
 
 Split by **dependency**, by **concern**, or as a **slim end-to-end slice** (prove the whole flow thinly, then
 fatten it next loop) — whatever makes each ticket easiest to prove. If a slice is too big to test or review in
-one honest pass, split it further. The *planning detail* stays high regardless — it's the *scope* that's larger.
+one honest pass, or its plan would pass 300 lines, split it further; each resulting ticket is still useful
+alone. The *planning detail* stays high regardless — it's the *scope* that's larger.
 
 ### Step 4 — Slice for parallelizability
 
@@ -71,7 +77,7 @@ Either way, **every ticket carries its own context** — that's what lets a loop
    - Scope / acceptance criteria — one testable concern
    - Per-ticket context: the doc sections, guides, and seams this ticket needs
      (e.g. "source-adapter guide · seam: adapter interface · AC #2 + #4 from the epic")
-   - Files touched (estimate) · rough size (~500–1500 lines, incl. tests)
+   - Files touched (estimate) · rough size (changed lines incl. tests; an estimate, not a target)
    - Depends on: <none / TICKET-x>
    ### TICKET-2 — ...
 ## Dependency graph

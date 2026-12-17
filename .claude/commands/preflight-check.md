@@ -6,7 +6,7 @@ Run this **before** `/be-execute` to catch and auto-fix patterns that historical
 
 Read the implementation plan file (user specifies path, or find the most recent `.agents/plans/*.md`).
 Extract:
-- All file paths listed under "Files to Create/Modify" or "Implementation Steps"
+- All file paths listed under "Tasks" (one block per file, the path in its heading), or under "Files to Create/Modify", "Implementation Steps", "New Files to Create" or "STEP-BY-STEP TASKS"
 - All function/class names being added or modified
 - What changes each function/file is getting (new parameters, new return fields, new items)
 
@@ -24,7 +24,7 @@ jq -r --arg phase "<plan-phase-or-prefix>" '.items[] | select(.status == "deferr
 
 ### 2b: Match by code_refs overlap
 
-For each file in the plan's "Files to Create/Modify" list:
+For each file extracted in Step 1:
 
 ```bash
 jq -r --arg file "<file-path>" '.items[] | select(.status == "deferred" and (.code_refs[]? | contains($file))) | "\(.id) — \(.title) [refs: \(.code_refs | join(", "))]"' .agents/deferred-items.json

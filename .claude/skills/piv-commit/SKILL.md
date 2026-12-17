@@ -22,14 +22,17 @@ Create a new commit for this task's uncommitted changes. Never `git add -A` / `g
    **Gate side effects:** `make test` / `make check-full` rewrite the `date:` line of
    `app/ai/agents/*/skill-versions.yaml`. If that is the only change in such a file and the task did
    not touch agent skills, `git checkout -- <file>` it. Any other file outside the plan's
-   "Files to Create/Modify" list (or parallel work, per CLAUDE.md § Parallel Work Awareness): leave it
-   unstaged and name it in the output.
+   Tasks section (older plans: "Files to Create", "Files to Modify", "Files to
+   Create/Modify", "New Files to Create" or "STEP-BY-STEP TASKS"), or from
+   parallel work (CLAUDE.md § Parallel Work Awareness): leave it unstaged and name it in the output.
 2. **Plan-staleness check**, then stage the task's untracked and changed files by path. Run `ls .claude/reports/`; if this
    branch's plan has a report there, read both its `## Deviations from the plan` **and** its
    `## Tasks completed`, and edit every divergence — including a task whose shipped files or queries
-   differ from the plan's IMPLEMENT line (the report names one function, the plan still names the one it
-   replaced) — into the plan's `## STEP-BY-STEP TASKS`, or date it under `## AMENDMENTS` as superseded.
-   Staged here, not later: a stale plan on `main` misleads the next ticket.
+   differ from the task's Change line (the report names one function, the plan still names the one it
+   replaced) — into the plan text in place: its Tasks and Tests. No amendments log; git holds the
+   history. Correct how requested work was done; do not add a task for code the plan never asked for, and
+   do not change Acceptance or Expected size. Those stay under Deviations, where `piv-review-pr` checks them.
+   An old-format plan is edited under its own headings. Staged here, not later: a stale plan on `main` misleads the next ticket.
 3. Write an atomic commit message with an appropriate, descriptive summary.
 4. Add a tag such as `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, etc. that reflects our work.
    The `commit-msg` hook (`.pre-commit-config.yaml`, conventional-pre-commit) accepts only

@@ -54,12 +54,13 @@ does not wait for the flip.
   the branch's last segment — `ls .claude/reports/*"${BRANCH##*/}"*` — and fall back to a report or plan path named
   in the PR body. Read the
   **documented deviations**. A documented deviation is an *intentional decision*, **not** an issue — only flag
-  *undocumented* divergences. (No report? Review normally and note its absence.)
+  *undocumented* divergences, plus the two scope flags in Phase 4, which no deviation removes. (No report? Review
+  normally and note its absence.)
 - The PR's own intent (title/body): what problem it claims to solve.
 
 ## Phase 3 — Run validation
 
-Run the project's real suite (the **`piv-validate`** skill, or the plan's validation commands) — tests, type-check,
+Run the project's real suite (the **`piv-validate`** skill, or the plan's Acceptance commands) — tests, type-check,
 lint, build. Capture pass/fail + counts. A red suite is a finding in itself.
 
 Then read the PR's open code-scanning alerts **every time, not only on a red check**: Semgrep
@@ -88,12 +89,26 @@ tests present · maintainability.
 
 Acknowledge what's done well, too — review is constructive, not just a defect list.
 
+### The scope pass — against the plan Phase 2 loaded
+
+Do this yourself after the agent returns. A documented deviation does not remove either flag.
+
+- **Code no plan task asked for** → High, and it blocks the merge. Name the file and line. Tests, a plan
+  line tagged with the review finding it fixes (`review F2`), a log line `.claude/references/logging-standard.md`
+  requires, and generated files a task's command produces are asked for.
+- **A change more than twice the plan's `## Expected size`** → Medium, with both numbers. Count lines added plus removed
+  from `gh pr diff {N}`; leave out docs, plans, reports, generated files and
+  tagged review fixes.
+
+A plan in the old format has no Expected size: skip that flag and say so. Its AMENDMENTS count as asked for, and where a
+task points at another file for its content, read that file; if it is gone, report that instead of a High. No plan → skip
+both and say so.
+
 ### The constraint pass — before you recommend a fix
 
-For each proposed fix, grep the plan Phase 2 loaded, then read every hit — ACCEPTANCE CRITERIA and
-CONTEXT REFERENCES first, but a task's `GOTCHA` is where the template puts constraints (in
-`piv-plan-implementation`, the task template's `**GOTCHA**` bullet) and a GOTCHA is binding (the 'GOTCHA is
-binding' sub-bullet): `grep -in "do not modify\|do not edit\|read-only\|no changes to\|frozen" <plan>`.
+For each proposed fix, grep the plan Phase 2 loaded, then read every hit — Acceptance, Out of scope and
+Read first, then each task's Watch line, which is where the template puts constraints and which is binding. An
+old-format plan names these ACCEPTANCE CRITERIA, CONTEXT REFERENCES and `GOTCHA`: `grep -in "do not modify\|do not edit\|read-only\|no changes to\|frozen" <plan>`.
 One review prescribed a log line in a file whose acceptance criterion froze it ("no changes to …"); only the
 fix pass's triage caught it. A fix that breaks the PR's own AC gets `gh issue create` and its number in
 the report, not an inline recommendation. No plan loaded → skip.
@@ -183,8 +198,10 @@ a closed finding with neither, or no such file at all, is re-opened, not trusted
 - **Approve** — no critical/high issues, validation passes, matches intent.
 - **Request changes** — high issues, or fixable validation failures, or undocumented pattern violations.
 - **Block** (request-changes, strongly) — critical security/data issues, or wrong fundamental approach.
+- **Scope flags**: code no plan task asked for is High and blocks; a change over twice the Expected size is Medium.
 - Honor an explicit `--approve` / `--request-changes` flag (this skill's own argument, not `gh`'s — the
-  verdict lands in the report body), but never approve over an unresolved critical issue.
+  verdict lands in the report body), but never approve over an unresolved critical issue or code
+  no plan task asked for.
 
 ## Phase 6 — Post to GitHub + save the report
 

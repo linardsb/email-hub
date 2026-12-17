@@ -6,7 +6,7 @@ Run this **before** `/fe-execute` to catch and auto-fix patterns that historical
 
 Read the implementation plan file (user specifies path, or find the most recent `.agents/plans/*.md`).
 Extract:
-- All file paths listed under "Files to Create/Modify" or "Implementation Steps"
+- All file paths listed under "Tasks" (one block per file, the path in its heading), or under "Files to Create/Modify", "Implementation Steps", "New Files to Create" or "STEP-BY-STEP TASKS"
 - All components/hooks/functions being added or modified
 - What changes each file is getting (new props, new API fields, new hook return values)
 

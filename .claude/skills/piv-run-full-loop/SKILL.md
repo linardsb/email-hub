@@ -28,6 +28,9 @@ Run the `piv-plan-implementation` skill (`.claude/skills/piv-plan-implementation
 
 **IMPORTANT**: Note the feature name (and plan file path) that the planning step creates. You'll need it for the next step.
 
+**STOP** if planning ends in a split proposal, or in an unanswered question that changes the plan (marked `(blocks)`
+under its Open questions). Report it and do not run Step 3.
+
 ---
 
 ## Step 3: Execute - Implement the Feature
