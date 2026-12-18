@@ -18,6 +18,10 @@ that meet the ticket, with every test able to fail. Write no code in this phase.
 - **A free-form description**: plan from it. Ask only what the code and the docs cannot answer.
 - **Inherit, don't re-decide**: the epic's architecture doc is already decided (stack, data model, seams, security
   boundaries). If the ticket must break one of its decisions, say so under Open questions.
+  The ticket's words bind the same way: where the plan does less than, or other than, a line of the ticket (a narrower
+  rule, a filter, another file or layer), that is an Open question with the ticket's reading as an option, never a
+  Decision. A question the ticket already asks is carried with its default and with what the ticket says happens
+  otherwise.
 
 ## 2. Research
 
