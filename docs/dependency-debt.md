@@ -18,54 +18,32 @@ CI invocation lives at `.github/workflows/ci.yml` (backend job, `pip-audit` step
 
 ## Trivy deferrals (`.trivyignore`)
 
-Populated as Phase 2 §2.1 lands. First scan triage will append base-image CVEs
-that have no upstream fix; each entry needs an expiration date and re-check trigger.
+CI scans the app image and the db image with `.trivyignore`. Each entry needs a reason and an
+`exp:YYYY-MM-DD` date, and a row in this table.
 
 | Image | CVE | Severity | Why deferred | Expires | Owner |
 |---|---|---|---|---|---|
-| pgvector/pgvector:pg16 (gobinary) | CVE-2025-68121 | CRITICAL | Go stdlib `crypto/tls` cert-validation flaw inside a Go binary shipped in the upstream pgvector base image (likely `gosu`). We don't build or vendor this binary, so we can't bump its Go toolchain. The vulnerability requires attacker-supplied TLS input; `gosu` does not handle network input, so reachability is effectively zero. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2025-58183 | HIGH | Go stdlib `archive/tar` unbounded allocation. Same `gobinary` as above; the CVE class requires attacker-controlled archive input. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2025-61726 | HIGH | Go stdlib `net/url` memory exhaustion. Same `gobinary`; not exposed to network input in our runtime. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2025-61728 | HIGH | Go stdlib `archive/zip` CPU consumption. Same `gobinary`; archive parsing not invoked at runtime. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2025-61729 | HIGH | Go stdlib `crypto/x509` DoS. Same `gobinary`; not on TLS code path in our runtime. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-25679 | HIGH | Go stdlib `net/url` IPv6 host-literal parsing. Same `gobinary`; not invoked. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-32280 | HIGH | Go stdlib `crypto/tls` DoS. Same `gobinary`; not on TLS code path. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-32281 | HIGH | Go stdlib `crypto/x509` DoS. Same `gobinary`; not on cert-parse code path. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-32283 | HIGH | Go stdlib `crypto/tls` key-update DoS. Same `gobinary`; not on TLS code path. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-33811 | HIGH | Go stdlib `net` cgo-resolver `LookupCNAME` DoS on overlong CNAME chains. Same `gobinary`; gosu does not run a DNS resolver. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-33814 | HIGH | Go stdlib `net/http` HTTP/2 SETTINGS infinite loop in client transport. Same `gobinary`; gosu does not run an HTTP/2 client or server. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-39820 | HIGH | Go stdlib `net/mail` `ParseAddress`/`ParseAddressList` DoS. Same `gobinary`; gosu does not parse mail addresses. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-39836 | HIGH | Go stdlib `net.Dial`/`LookupPort` NUL-byte panic on Windows. Same `gobinary`; gosu runs on Debian only. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-42499 | HIGH | Go stdlib `net/mail` `consumePhrase` DoS. Same `gobinary`; gosu does not parse mail input. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-39823 | HIGH | Go stdlib `html/template` — URLs not correctly escaped inside a `<meta>` refresh directive. Same `gobinary` (confirmed `/usr/local/bin/gosu`); gosu renders no HTML templates. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-39825 | HIGH | Go stdlib `net/http/httputil` — `ReverseProxy` forwards query parameters not visible to `Rewrite` funcs (request-smuggling risk). Same `gobinary`; gosu runs no reverse proxy. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-39826 | HIGH | Go stdlib `html/template` — a `<script>` tag with an empty `type` attribute breaks contextual auto-escaping. Same `gobinary`; gosu renders no HTML templates. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-42504 | HIGH | Go stdlib `mime`/`net/textproto` — decoding a maliciously-crafted MIME header with many parts causes DoS. Same `gobinary`; gosu does not decode MIME headers. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-27145 | HIGH | Go stdlib `crypto/x509` DoS via excessive processing of DNS names during certificate parsing. Same `gobinary` (`/usr/local/bin/gosu`); gosu does not parse certificates. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-39822 | HIGH | Go stdlib `os.Root` symlink-following — a symlink under an `os.Root` can escape the intended root dir. Same `gobinary` (`/usr/local/bin/gosu`); gosu performs no `os.Root`-scoped traversal of untrusted paths. | 2026-08-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-33818 | HIGH | Go stdlib `encoding/asn1` DoS. Same `gobinary` (`/usr/local/bin/gosu`); gosu parses no ASN.1 input. | 2026-12-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-39821 | HIGH | Go stdlib vendored `x/net/idna` Punycode handling. Same `gobinary`; gosu does no hostname processing. | 2026-12-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-56853 | HIGH | Go stdlib `net/http` HTTP/2 DoS. Same `gobinary`; gosu runs no HTTP/2 client or server. | 2026-12-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-56858 | HIGH | Go stdlib `html/template` XSS. Same `gobinary`; gosu renders no HTML templates. | 2026-12-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-56859 | HIGH | Go stdlib `encoding/xml` DoS. Same `gobinary`; gosu parses no XML. | 2026-12-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-56860 | HIGH | Go stdlib `net/url` DoS. Same `gobinary`; not exposed to network input in our runtime. | 2026-12-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-56862 | HIGH | Go stdlib `crypto/tls` KeyUpdate DoS. Same `gobinary`; not on TLS code path. | 2026-12-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-111943 | HIGH | Go stdlib `crypto/x509` MITM. Same `gobinary`; gosu makes no TLS connections. Upstream gosu 1.20 (2026-10-25) is still built on Go 1.24.6. | 2027-03-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-78667 | HIGH | Go stdlib `net/http` DoS. Same `gobinary`; gosu runs no HTTP client or server. | 2027-03-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-78669 | HIGH | Go stdlib `net/http` HTTP/2 DoS. Same `gobinary`; gosu runs no HTTP/2 client or server. | 2027-03-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-97031 | HIGH | Go stdlib `crypto/tls` DoS. Same `gobinary`; not on TLS code path. | 2027-03-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-97044 | HIGH | Go stdlib `net/http` DoS via unrestricted DNS label length. Same `gobinary`; gosu does no DNS lookups or HTTP. | 2027-03-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-97047 | HIGH | Go stdlib DoS when a backend returns a very large number of trailers. Same `gobinary`; gosu runs no HTTP client or proxy. | 2027-03-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-97048 | HIGH | Go stdlib DoS from a crafted `Content-Type` or `Content-Disposition` header. Same `gobinary`; gosu parses no MIME headers. | 2027-03-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-97049 | HIGH | Go stdlib DoS from a `Content-Disposition` header with a small field or file name. Same `gobinary`; gosu parses no MIME headers. | 2027-03-31 | Linards |
-| pgvector/pgvector:pg16 (gobinary) | CVE-2026-97053 | HIGH | Go stdlib: an HTTPS proxy could observe request content. Same `gobinary`; gosu makes no proxied HTTPS requests. | 2027-03-31 | Linards |
+| _none_ | | | | | |
 
-**Re-check trigger:** when pgvector publishes a new `pg16` image (different digest from
-`sha256:7d400e34…`), pull it and re-run Trivy. If the scanner no longer detects the embedded
-Go binary at the old version, drop these entries from `.trivyignore` and this table.
-Checked 2026-12-18 (`gosu --version` in each pulled image): `pgvector/pgvector:pg16`, `pg17` and `pg18`
-(built 2026-12-08) and `postgres:16` (built 2026-12-16) all ship gosu 1.20 built with go1.24.6, so no newer
-image clears CVE-2026-97044 to -97053.
+**Expiry is real:** from 00:00 UTC on its `exp:` date an entry stops working, Trivy reports the CVE again
+and CI goes red. Re-check the entry before that date. The old `# expires:` comments were never read, so
+those entries never lapsed. Checked 2026-12-18 with Trivy 0.70.0 on the old base image: a future `exp:`
+hid CVE-2025-68121, the day before and the same day both showed it, and `# expires:2026-08-31` still hid it.
+
+**gosu (cleared 2026-12-18):** the 36 entries that used to be here were all Go stdlib CVEs in
+`/usr/local/bin/gosu`, the binary the postgres entrypoint uses to switch from root to `postgres`. The pinned
+pgvector base ships gosu 1.19 built with go1.24.6. `db/Dockerfile` now builds gosu 1.20 on Go 1.27.5 and
+copies it over that binary. Trivy findings in gosu went from 31 to 0 (local arm64 scans).
+Newer base images do not help. Checked 2026-12-18 (`gosu --version` in each pulled image): `pgvector/pgvector:pg16`,
+`pg17` and `pg18` (built 2026-12-08) and `postgres:16` (built 2026-12-16) all ship gosu 1.20 built with go1.24.6.
+
+**Re-check trigger:** when Trivy reports a CVE in `usr/local/bin/gosu`, bump the Go image in `db/Dockerfile`
+(tag and digest) to a release that fixes it, and rebuild. Add an ignore entry only if no fixed Go release
+exists. When a pgvector `pg16` image ships gosu built on a patched Go, drop the build stage.
+
+**These pins are bumped by hand:** `.github/dependabot.yml` has no `docker` section. `renovate.json5` lists
+the `dockerfile` manager, but Renovate has never opened a PR here (checked 2026-12-18). Even if it ran, it
+would not see the gosu commit, which sits in a `go install` line.
 
 **Note:** OpenSSL/libssl3 CVEs (CVE-2026-31789 + 4 related HIGHs) are *fixed* by an
 `apt-get upgrade libssl3 openssl` step in `db/Dockerfile` rather than ignored — Debian
@@ -83,7 +61,16 @@ remain, with a one-line justification.
 # pip-audit (backend)
 uv run pip-audit --strict
 
-# Trivy (after §2.1 lands)
-docker build -t email-hub:local .
-trivy image --severity HIGH,CRITICAL --ignore-unfixed email-hub:local
+# Trivy: same version and settings as CI. --no-cache matters: a cached
+# `apt-get upgrade` layer reports Debian CVEs that a fresh build does not have.
+docker build --no-cache -t email-hub:local .
+docker build --no-cache -t email-hub-db:local -f db/Dockerfile db/
+for image in email-hub:local email-hub-db:local; do
+  docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/w" -w /w \
+    aquasec/trivy:0.70.0 image --severity HIGH,CRITICAL --ignore-unfixed \
+    --exit-code 1 --ignorefile .trivyignore "$image"
+done
+
+# gosu version and the Go release it was built with
+docker run --rm --entrypoint gosu email-hub-db:local --version
 ```
