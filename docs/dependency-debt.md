@@ -54,10 +54,18 @@ that have no upstream fix; each entry needs an expiration date and re-check trig
 | pgvector/pgvector:pg16 (gobinary) | CVE-2026-78667 | HIGH | Go stdlib `net/http` DoS. Same `gobinary`; gosu runs no HTTP client or server. | 2027-03-31 | Linards |
 | pgvector/pgvector:pg16 (gobinary) | CVE-2026-78669 | HIGH | Go stdlib `net/http` HTTP/2 DoS. Same `gobinary`; gosu runs no HTTP/2 client or server. | 2027-03-31 | Linards |
 | pgvector/pgvector:pg16 (gobinary) | CVE-2026-97031 | HIGH | Go stdlib `crypto/tls` DoS. Same `gobinary`; not on TLS code path. | 2027-03-31 | Linards |
+| pgvector/pgvector:pg16 (gobinary) | CVE-2026-97044 | HIGH | Go stdlib `net/http` DoS via unrestricted DNS label length. Same `gobinary`; gosu does no DNS lookups or HTTP. | 2027-03-31 | Linards |
+| pgvector/pgvector:pg16 (gobinary) | CVE-2026-97047 | HIGH | Go stdlib DoS when a backend returns a very large number of trailers. Same `gobinary`; gosu runs no HTTP client or proxy. | 2027-03-31 | Linards |
+| pgvector/pgvector:pg16 (gobinary) | CVE-2026-97048 | HIGH | Go stdlib DoS from a crafted `Content-Type` or `Content-Disposition` header. Same `gobinary`; gosu parses no MIME headers. | 2027-03-31 | Linards |
+| pgvector/pgvector:pg16 (gobinary) | CVE-2026-97049 | HIGH | Go stdlib DoS from a `Content-Disposition` header with a small field or file name. Same `gobinary`; gosu parses no MIME headers. | 2027-03-31 | Linards |
+| pgvector/pgvector:pg16 (gobinary) | CVE-2026-97053 | HIGH | Go stdlib: an HTTPS proxy could observe request content. Same `gobinary`; gosu makes no proxied HTTPS requests. | 2027-03-31 | Linards |
 
 **Re-check trigger:** when pgvector publishes a new `pg16` image (different digest from
 `sha256:7d400e34…`), pull it and re-run Trivy. If the scanner no longer detects the embedded
 Go binary at the old version, drop these entries from `.trivyignore` and this table.
+Checked 2026-12-18 (`gosu --version` in each pulled image): `pgvector/pgvector:pg16`, `pg17` and `pg18`
+(built 2026-12-08) and `postgres:16` (built 2026-12-16) all ship gosu 1.20 built with go1.24.6, so no newer
+image clears CVE-2026-97044 to -97053.
 
 **Note:** OpenSSL/libssl3 CVEs (CVE-2026-31789 + 4 related HIGHs) are *fixed* by an
 `apt-get upgrade libssl3 openssl` step in `db/Dockerfile` rather than ignored — Debian
