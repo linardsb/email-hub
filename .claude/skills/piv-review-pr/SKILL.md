@@ -51,7 +51,9 @@ does not wait for the flip.
 - **`CLAUDE.md`** + `.claude/rules/*.md` + any `.claude/references/` — the project's standards are the review rubric.
 - **The implementation report** (if `piv-implement` wrote one) + its plan. Branches carry a prefix and report slugs
   a phase number (`feature/g12-generalization-insurance` → `53-g12-generalization-insurance-report.md`), so match on
-  the branch's last segment — `ls .claude/reports/*"${BRANCH##*/}"*` — and fall back to a report or plan path named
+  the branch's last segment —
+  `ls .claude/reports/*"$(gh pr view {N} --json headRefName --jq '.headRefName | split("/") | last')"*`
+  — and fall back to a report or plan path named
   in the PR body. Read the
   **documented deviations**. A documented deviation is an *intentional decision*, **not** an issue — only flag
   *undocumented* divergences, plus the two scope flags in Phase 4, which no deviation removes. (No report? Review
@@ -94,7 +96,8 @@ Acknowledge what's done well, too — review is constructive, not just a defect 
 Do this yourself after the agent returns. A documented deviation does not remove either flag.
 
 - **Code no plan task asked for** → High, and it blocks the merge. Name the file and line. A task edited after
-  planning is judged against its line as planned, quoted in the report's Deviations. Tests, a plan
+  planning is judged against its line as planned, quoted in the report's Deviations; with no quote there, against the
+  plan as first committed on the branch (`git log --diff-filter=A -p -- <plan>`). Tests, a plan
   line tagged with the review finding it fixes (`review F2`), a log line `.claude/references/logging-standard.md`
   requires, and generated files a task's command produces are asked for.
 - **A change more than twice the plan's `## Expected size`** → Medium, with both numbers. Count lines added plus removed

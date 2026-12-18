@@ -170,7 +170,8 @@ a person performs is numbered inside the task that needs it.>
 
 After approval, a change **edits the plan text in place**; git holds the history. No amendments log, no appended update
 sections. Once implementation starts, Acceptance and Expected size stay as approved: a change to either goes under the
-report's Deviations. The cap applies at handover; a later edit may pass it.
+report's Deviations, and so does an edit to a task's text, quoting the line as planned. The cap applies at handover; a
+later edit may pass it.
 
 ## 7. Repo lessons
 
