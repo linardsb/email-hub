@@ -127,8 +127,9 @@ a person performs is numbered inside the task that needs it.>
 | 2 | blank id is refused | AC3 | T4 |
 
 ## Open questions
-- Q1 (blocks): <only a seam that neither the ticket names nor the code has; a Default does not answer it, and
-  `piv-run-full-loop` stops here> Default: <what the plan assumes>
+- Q1 (blocks): <only a provider seam (an external service, or the client interface to one, that the code does not have
+  yet) that the ticket does not name; a Default does not answer it, and `piv-run-full-loop` stops here> Default: <what
+  the plan assumes>
 - Q2: <any other question> Default: <what the plan assumes; the build follows it until the owner answers>
 ```
 
@@ -241,5 +242,5 @@ runs BOTH under that mutation and records both results.
 ## Report
 
 The plan path, its line count, the expected size, the seams, and the questions that would change the plan. If the plan
-would pass the cap: the split proposal, and no plan file. A seam that neither the ticket names nor the code has is a
-question that changes the plan: mark it `(blocks)`, as the template's Q1 line defines; mark no other question so.
+would pass the cap: the split proposal, and no plan file. A provider seam that neither the ticket names nor the code has
+is a question that changes the plan: mark it `(blocks)`, as the template's Q1 line defines; mark no other question so.

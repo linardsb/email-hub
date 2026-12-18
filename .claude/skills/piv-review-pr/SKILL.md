@@ -93,7 +93,8 @@ Acknowledge what's done well, too — review is constructive, not just a defect 
 
 Do this yourself after the agent returns. A documented deviation does not remove either flag.
 
-- **Code no plan task asked for** → High, and it blocks the merge. Name the file and line. Tests, a plan
+- **Code no plan task asked for** → High, and it blocks the merge. Name the file and line. A task edited after
+  planning is judged against its line as planned, quoted in the report's Deviations. Tests, a plan
   line tagged with the review finding it fixes (`review F2`), a log line `.claude/references/logging-standard.md`
   requires, and generated files a task's command produces are asked for.
 - **A change more than twice the plan's `## Expected size`** → Medium, with both numbers. Count lines added plus removed

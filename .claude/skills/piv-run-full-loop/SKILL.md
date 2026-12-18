@@ -28,9 +28,9 @@ Run the `piv-plan-implementation` skill (`.claude/skills/piv-plan-implementation
 
 **IMPORTANT**: Note the feature name (and plan file path) that the planning step creates. You'll need it for the next step.
 
-**STOP** if planning ends in a split proposal, or in a question marked `(blocks)` under its Open questions (a seam that
-neither the ticket names nor the code has; a Default does not answer it). Report it and do not run Step 3. Other
-questions carry a Default the build follows.
+**STOP** if planning ends in a split proposal, or in a question marked `(blocks)` under its Open questions (a provider
+seam that neither the ticket names nor the code has; a Default does not answer it). Report it and do not run Step 3.
+Other questions carry a Default the build follows.
 
 ---
 
@@ -73,6 +73,9 @@ After completing all 4 steps, provide:
 - Files created/modified: [list]
 - Tests added: [list]
 - Commit hash: [hash]
+
+**Open questions:** each one with the Default the build followed; mark each Default that does less than, or other
+than, a line of the ticket, so the owner sees it before the PR.
 
 **Next Steps:**
 - Run the `piv-validate` skill, then the `piv-create-pr` skill (opens a DRAFT PR; only the user merges)

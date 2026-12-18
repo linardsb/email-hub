@@ -54,8 +54,7 @@ For EACH task in the plan's Tasks section:
 - Read existing related files if modifying
 
 #### b. Implement the task
-- Follow the detailed specifications exactly; where a task's Watch line forbids the shape its Change line sketches, Watch
-  wins and you say so under Deviations
+- Follow the detailed specifications exactly
 - Maintain consistency with existing code patterns
 - Include proper type hints and documentation
 - Add structured logging where the plan or `.claude/references/logging-standard.md` asks for it, not elsewhere
