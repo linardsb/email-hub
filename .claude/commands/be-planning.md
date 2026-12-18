@@ -32,11 +32,11 @@ Research the codebase and create a self-contained implementation plan.
    - **Never fabricate synthetic email HTML** when real data exists — load from template library or component seeds
 
 5. **Identify files to create/modify** — List every file that needs changes
-6. **Write the plan** — Step-by-step instructions that another agent can follow. All code examples must follow the patterns found in Step 4 (e.g., table-based email HTML, not div-based)
+6. **Write the plan** — Step-by-step instructions that another agent can follow. All patterns cited must follow those found in Step 4 (e.g., table-based email HTML, not div-based)
 
 ## Plan Format
 
-Save the plan to `.agents/plans/{feature-name}.md` with this structure:
+Save the plan to `.agents/plans/{feature-name}.md` with this structure. The plan file must not exceed 300 lines (compact descriptions, tables, `file:line` refs; no pasted code). Over it, write no plan: propose a ticket split, one line per ticket with the requirements it takes.
 
 ```markdown
 # Plan: {Feature Name}
@@ -49,7 +49,7 @@ Save the plan to `.agents/plans/{feature-name}.md` with this structure:
 - ...
 
 ## Implementation Steps
-1. {Step with exact code or clear instructions}
+1. {Clear instructions with `file:line` refs; no pasted code}
 2. ...
 
 ## Security Checklist

@@ -108,7 +108,9 @@ Name the report round `scan-<n>` (see Output).
 
 For each:
 1. Explain what was wrong.
-2. Make the fix.
+2. Make the fix. If the PR has a plan, add the fix and its test line to the plan text in place first, tagged
+   with the review and finding code (`review F2`), so `piv-review-pr` does not flag them as code
+   no task asked for. The fix for "code no plan task asked for" is to remove the code, never to add a task for it.
 3. Create and run a test that proves it. Where you can, **run the new test against the unfixed
    code and watch it fail** — that is the only thing separating a regression test from a passing
    decoration. **Probe with the input or mutation the finding NAMES, verbatim, before writing a
