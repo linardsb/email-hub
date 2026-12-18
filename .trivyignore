@@ -4,6 +4,6 @@
 #   CVE-YYYY-NNNNN  exp:YYYY-MM-DD  # reason
 #
 # From 00:00 UTC on the `exp:` date Trivy reports the CVE again and CI goes red.
-# Trivy reads only `exp:`. A date inside a comment does nothing, and an entry
-# without `exp:` never lapses.
+# Trivy uses the first `exp:` on the line, even inside a comment, so do not write
+# `exp:` in the reason. It ignores `expires:`, and an entry without `exp:` never lapses.
 # Mirror entries into docs/dependency-debt.md (Trivy table).

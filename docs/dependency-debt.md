@@ -33,13 +33,15 @@ hid CVE-2025-68121, the day before and the same day both showed it, and `# expir
 **gosu (cleared 2026-12-18):** the 36 entries that used to be here were all Go stdlib CVEs in
 `/usr/local/bin/gosu`, the binary the postgres entrypoint uses to switch from root to `postgres`. The pinned
 pgvector base ships gosu 1.19 built with go1.24.6. `db/Dockerfile` now builds gosu 1.20 on Go 1.27.5 and
-copies it over that binary. Trivy findings in gosu went from 31 to 0 (local arm64 scans).
+copies it over that binary. HIGH/CRITICAL findings in gosu went from 31 to 0 (local arm64 scans). The other
+5 entries hid CVEs that Trivy now rates MEDIUM, which CI does not report.
 Newer base images do not help. Checked 2026-12-18 (`gosu --version` in each pulled image): `pgvector/pgvector:pg16`,
 `pg17` and `pg18` (built 2026-12-08) and `postgres:16` (built 2026-12-16) all ship gosu 1.20 built with go1.24.6.
 
 **Re-check trigger:** when Trivy reports a CVE in `usr/local/bin/gosu`, bump the Go image in `db/Dockerfile`
-(tag and digest) to a release that fixes it, and rebuild. Add an ignore entry only if no fixed Go release
-exists. When a pgvector `pg16` image ships gosu built on a patched Go, drop the build stage.
+(tag and digest) to a release that fixes it, and rebuild. If the CVE is in a Go module such as
+`golang.org/x/sys` and not in `stdlib`, bump the gosu commit instead. Add an ignore entry only if neither
+has a fix. When a pgvector `pg16` image ships gosu built on a patched Go, drop the build stage.
 
 **These pins are bumped by hand:** `.github/dependabot.yml` has no `docker` section. `renovate.json5` lists
 the `dockerfile` manager, but Renovate has never opened a PR here (checked 2026-12-18). Even if it ran, it
