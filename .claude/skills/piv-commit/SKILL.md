@@ -31,7 +31,8 @@ Create a new commit for this task's uncommitted changes. Never `git add -A` / `g
    differ from the task's Change line (the report names one function, the plan still names the one it
    replaced) — into the plan text in place: its Tasks and Tests. No amendments log; git holds the
    history. Correct how requested work was done; do not add a task for code the plan never asked for, and
-   do not change Acceptance or Expected size. Those stay under Deviations, where `piv-review-pr` checks them.
+   do not change Acceptance or Expected size. Those stay under Deviations, where `piv-review-pr` checks them, and so
+   does each edit to a task's text, with the line as planned.
    An old-format plan is edited under its own headings. Staged here, not later: a stale plan on `main` misleads the next ticket.
 3. Write an atomic commit message with an appropriate, descriptive summary.
 4. Add a tag such as `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, etc. that reflects our work.

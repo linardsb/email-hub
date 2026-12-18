@@ -67,9 +67,7 @@ For EACH task in the plan's Tasks section:
 
 ### 3. Implement the plan's Tests section
 
-- One test per line of the Tests table, at the seams it names; add no test the table does not list
-  (old format: its TESTING STRATEGY and Edge Cases)
-- Take expected values from the table, never from what the code returns
+- One test per line of the Tests table, at the seams it names (old format: its TESTING STRATEGY and Edge Cases)
 
 ### 4. Run Validation Commands
 

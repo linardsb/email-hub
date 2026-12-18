@@ -28,8 +28,9 @@ Run the `piv-plan-implementation` skill (`.claude/skills/piv-plan-implementation
 
 **IMPORTANT**: Note the feature name (and plan file path) that the planning step creates. You'll need it for the next step.
 
-**STOP** if planning ends in a split proposal, or in an unanswered question that changes the plan (marked `(blocks)`
-under its Open questions). Report it and do not run Step 3.
+**STOP** if planning ends in a split proposal, or in a question marked `(blocks)` under its Open questions (a seam that
+neither the ticket names nor the code has; a Default does not answer it). Report it and do not run Step 3. Other
+questions carry a Default the build follows.
 
 ---
 

@@ -127,8 +127,9 @@ a person performs is numbered inside the task that needs it.>
 | 2 | blank id is refused | AC3 | T4 |
 
 ## Open questions
-- Q1 (blocks): <a question whose answer would change the tasks> Default: <what the plan assumes>
-- Q2: <any other question> Default: <what the plan assumes>
+- Q1 (blocks): <only a seam that neither the ticket names nor the code has; a Default does not answer it, and
+  `piv-run-full-loop` stops here> Default: <what the plan assumes>
+- Q2: <any other question> Default: <what the plan assumes; the build follows it until the owner answers>
 ```
 
 ## 5. Tests rules
@@ -167,7 +168,8 @@ a person performs is numbered inside the task that needs it.>
   code no task asked for.
 
 After approval, a change **edits the plan text in place**; git holds the history. No amendments log, no appended update
-sections. The cap applies at handover; a later edit may pass it.
+sections. Once implementation starts, Acceptance and Expected size stay as approved: a change to either goes under the
+report's Deviations. The cap applies at handover; a later edit may pass it.
 
 ## 7. Repo lessons
 
@@ -240,4 +242,4 @@ runs BOTH under that mutation and records both results.
 
 The plan path, its line count, the expected size, the seams, and the questions that would change the plan. If the plan
 would pass the cap: the split proposal, and no plan file. A seam that neither the ticket names nor the code has is a
-question that changes the plan: mark it `(blocks)`.
+question that changes the plan: mark it `(blocks)`, as the template's Q1 line defines; mark no other question so.
