@@ -6,6 +6,14 @@ Where renders of converter output in classic Outlook (the Word rendering engine)
 
 **Decision pending** (user, 2026-10-06). The user deferred the choice between Litmus, Email on Acid, an own Windows rig and manual sends.
 
+**Part 2 parked** (user, 2026-12-02), to be revisited. A second blocker now applies: email-hub has no public host, so there is nowhere to serve the images that `--asset-base-url` points at (see [Images](#images)). Litmus, Email on Acid and manual sends all need images at a public URL. When the work resumes, settle these in this order:
+
+1. **Image hosting**: a new public host, or CID attachments (images carried inside the email), which only the manual and own-rig options can use.
+2. **Render source**: the choice deferred on 2026-10-06.
+3. **Button report**: CE-10 (#428) and CE-11 (#429) closed on 2026-10-03 and 2026-10-04, so the report now checks what CE-11 shipped instead of setting their baseline.
+
+The export tooling is not tied to these seven cases: `--cases` takes any case under `data/debug/`. Any converter fix that a render exposes is its own ticket under the epic's generality rule.
+
 Interim position is HD2 (`docs/architecture/dsl-compiler.md:225`): no spend; Outlook findings come from markup inspection and are marked inferred. Every Outlook finding in the converter epic so far (R10, CE-11 AC 9, CE-19 kill test 3) is of that kind.
 
 ## Requirement
