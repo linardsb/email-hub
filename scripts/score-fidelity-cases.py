@@ -4,7 +4,7 @@ save side-by-side composites (audit-4 method, docs/converter_audit_4.md §1).
 Usage (from repo root, needs Playwright + local case assets — see
 `phase-53.7-asset-reexport-prerequisite`):
 
-    uv run python scripts/score-fidelity-cases.py            # all 6 cases
+    uv run python scripts/score-fidelity-cases.py            # all cases
     uv run python scripts/score-fidelity-cases.py --cases 7 8
 
 Prints the full_image / section_min / section_median table (the plan §6 log format) and
@@ -29,6 +29,7 @@ from app.design_sync.fidelity_case_scorer import (  # noqa: E402
     render_case_png,
     score_case_fidelity,
 )
+from app.design_sync.tests.regression_runner import load_case_manifest  # noqa: E402
 
 CASES = {
     "5": "maap",
@@ -65,6 +66,7 @@ def main() -> None:
         res = score_case_fidelity(case_dir, ref_bytes, rendered)
         results[case] = {
             "template": tmpl,
+            "held_out": load_case_manifest(case_dir).held_out,
             "full_image": res.full_image,
             "section_min": res.section_min,
             "section_median": res.section_median,
@@ -81,7 +83,11 @@ def main() -> None:
         comp.save(OUT / f"case{case}_side_by_side.png")
 
     print("\ncase  full_image  section_min  section_median")
-    for case, r in results.items():
+    held_out_started = False
+    for case, r in sorted(results.items(), key=lambda item: bool(item[1]["held_out"])):
+        if r["held_out"] and not held_out_started:
+            held_out_started = True
+            print("-- held-out cases --")
         print(
             f"{case:>4}  {r['full_image']:>10.3f}  {r['section_min']:>11.3f}  "
             f"{r['section_median']:>14.3f}  ({r['template']})"

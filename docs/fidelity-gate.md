@@ -5,9 +5,9 @@ A CI check that fails when any section of any converter case renders measurably 
 ## What it measures
 
 1. **Convert** each case in `data/debug/<case>/` (`structure.json` + `tokens.json`, committed) with the default render path.
-2. **Render** the HTML in Chromium at the case's frame width (600px for cases 5, 7, 8, 10; 640px for 6 and 9), `device_scale_factor=1`, with every non-`file://` request blocked and asset srcs pointed at the committed `data/debug/<case>/assets/<node>.png`.
+2. **Render** the HTML in Chromium at the case's root frame width (600px for cases 5, 7, 8, 10; 640px for 6, 9 and reframe), `device_scale_factor=1`, with every non-`file://` request blocked and asset srcs pointed at the committed `data/debug/<case>/assets/<node>.png`.
 3. **Cut the render by section markers.** The converter wraps every flat section in `<!-- section:section_<i> --> … <!-- /section:section_<i> -->`. The render box of a section is the DOM `Range` between those two comments. `ConversionResult.section_node_ids[i]` names the Figma node the marker `section_i` wraps.
-4. **Cut the design reference by the section's Figma box**: `data/debug/<case>/reference_1x.png` is the design export resized to the frame width, and the crop is the section's `x, y, width, height` minus the frame origin (minimum section x and y).
+4. **Cut the design reference by the section's Figma box**: `data/debug/<case>/reference_1x.png` is the design export resized to the root frame's width, and the crop is the section's `x, y, width, height` minus the root frame's `x, y` (both from `structure.json`, so a newly detected or lost section cannot move the other crops). A section partly outside the root frame raises `GateError`: its design crop would be clipped but its render crop would not, so a perfect render would score low. One pixel is allowed for rounding. A section wholly outside is listed under `skipped`.
 5. **Score** each pair with the colour-aware metric used by A3 (`visual_scorer._color_similarity`: 1 − mean CIEDE2000 ΔE / 100), after resizing the render crop to the design crop's size.
 
 Scores are keyed by Figma node id, so a grouping change that renumbers markers does not move a baseline onto a different section. A section lost or added fails the gate until it is re-stamped. Layout sections that carry no marker (band-grouping spacers, two mammut dividers) are listed under `unmarked` in the baseline, and `test_unmarked_set_matches_baseline` fails when that set changes.
@@ -25,6 +25,8 @@ Check and re-stamp both run in `mcr.microsoft.com/playwright/python:v<version>-n
 ## The rule
 
 A section **fails** when `baseline − now > margin`, or when it is lost (absent now, or now skipped) or new. A section that rises by more than the margin is reported as `improved` and passes; lock the gain in with a re-stamp.
+
+**Held-out cases** (CE-5, #423) are designs no fix is tuned on, marked `held_out: true` in `data/debug/<case>/manifest.yaml`. The stamp copies the flag into the baseline, and `test_held_out_matches_case_manifest` fails if the two differ. The same rule applies to them: a held-out drop fails the gate. The report lists them after the other cases, under `-- held-out cases --`, and prints a `tuned:` and a `held-out:` verdict line above the overall one. `scripts/score-fidelity-cases.py` (A3) groups them the same way. With no held-out case the report has neither the header nor the two extra lines. None is committed yet: the candidate files wait for a licence check (#423).
 
 **Margin: 0.005** (decided at planning, before any implementation proof ran).
 
@@ -113,8 +115,8 @@ Each stamp appends `{date, commit, reason, cases}` to `stamps`. `commit` is the 
 
 ## Adding a case (CE-3, CE-5)
 
-1. Commit `data/debug/<case>/structure.json`, `tokens.json` and `manifest.yaml`.
-2. Write `data/debug/<case>/reference_1x.png` at frame width (the `scripts/prepare-fidelity-fixtures.py` recipe) and commit the referenced assets (≤ 600px wide), allowlisted per file in `.gitignore`.
+1. Commit `data/debug/<case>/structure.json`, `tokens.json` and `manifest.yaml`. `structure.json` needs exactly one page holding one root frame, with a position and a width; anything else raises `GateError`. In the manifest, `figma_file` is the Figma file key that `scripts/export-case-assets.py` fetches assets from (without it the script uses the Email Love file). A held-out case sets `held_out: true`, and the export then refuses to run without `figma_file`.
+2. Write `data/debug/<case>/reference_1x.png` at root frame width (the `scripts/prepare-fidelity-fixtures.py` recipe, which resizes a render of the whole root frame and does not crop it) and commit the referenced assets (≤ 600px wide), allowlisted per file in `.gitignore`.
 3. `make fidelity-restamp REASON="add case <case>" CASES="<case>"`. Until then the check reports its sections as `new` and fails.
 
 ## Scoring another converter path (CE-27)
