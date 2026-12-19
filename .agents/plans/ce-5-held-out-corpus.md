@@ -370,3 +370,23 @@ Manifest-driven suite over all cases (Task 6/8), snapshot suite (Task 7), `make 
   - Task 6b prediction corrected: `test_root_frame_is_fixed` fails on 11 and 15 as well as 14 (observed, reviewer).
   - R2-M2 (open): a section partly outside the root has its design crop clipped but not its render crop; fully outside is `skipped` at first stamp. Untested; none of the five files hits it.
   - R2-L1 (open): no test that `export_case`/`render_urls` use the manifest key. R2-L2, L3, L7 left; L4 goes in the Task 11 report; L5, L6 go to Task 12. L8 fixed (usage says `uv run`).
+
+### 2026-12-19 — decisions, Route B (Phase 2 ships alone)
+
+- **Q4 (user): no file is usable yet.** The licence list came back blank for F1, F2, F3, F5 and F6, and the user's rule is that blank means not usable. Fewer than three usable files = Route B: this PR ships Phase 2 (Tasks 3–5) plus Q10 and Q11. No case data is committed. #423 stays open.
+- **Waiting for licensed files: Q9 and Tasks 6–12.** They start when the user names the creator and says "usable" for three or more files (Community page says free, and the user accepts any brands or photos in it). AC1, AC4 and AC5 stay open; AC2 and AC3 are built and tested, with no held-out case to run them on yet.
+- **Q9 (user)**: per-case minimum in `test_marker_wraps_its_own_node`; keep 4 for the existing seven cases. Build it with Task 8.
+- **Q10 (user)**: raise `GateError` when a section is partly outside the root frame. Built here as `_partly_outside` in `score_rendered_case`: 1 px is allowed for rounding, a section wholly outside stays in `skipped`, and sections without a marker are not checked because the gate never crops them. No section in the seven cases or the five pulls extends past its root (observed, `run_case_conversion` against each root box).
+- **Q11 (user)**: test that `export_case` and `render_urls` use the manifest key. Built here; both mutants that survived review round 2 are now killed (observed, test agent).
+- **Task 6b rules (user; replace "stop and ask")**: a test that assumes Email Love structure excludes `held_out` cases, with the reason in the code and a row in the report, and does not change for the existing cases. A converter defect is skipped for `held_out` cases only, naming an open epic ticket or a new deferred-items entry; the converter is not fixed in this ticket.
+- **Staging (user)**: the PR 516 review and fix files are committed on this branch as their own docs commit.
+
+Carried over from the session handoff (deleted), for whoever resumes at Task 6:
+
+- Pulls are in `.tmpscratch/ce5/<key[:12]>/` and probe artefacts in `.tmpscratch/ce5-probe/` (`scores-before.json`, gate logs, `f6.py`). Both are gitignored and exist only on the user's machine; if they are gone, re-run Task 1.
+- Expected Task 6b failures: `test_every_parsed_node_has_sizing` on 11, 12, 14, 15; `test_root_frame_is_fixed` on 11, 14, 15; `test_root_width_is_container_width` on 15. Case 15 has only 3 sections, which is why Q9 needs a per-case minimum.
+- F5's four `divider` sections scored about 0.54 against full-width rows (observed 2026-12-03, probe); a report row (wrong segmentation).
+- Task 7's token step is one command for the user's own terminal: never `!`, never ask for a token in chat. Never run `prepare-fidelity-fixtures.py` on existing cases or without `--cases`.
+- A3 renders at a fixed 600 px (`fidelity_case_scorer.py:190`), hence unreliable for F1, F5 and F6 (Q7).
+- Of Task 12, `docs/fidelity-gate.md` is done here for what Phase 2 built (review L5, L6). Left: the new case rows, the `converter-fix` skill rule and the two ledger notes.
+- Phase 2 evidence (observed 2026-12-03, at `809759d3`): 51 failed / 121 passed before the build, 172 passed after, on the gate, runner and export test files; `make fidelity-gate` gave identical scores for all 7 cases / 92 sections before and after.

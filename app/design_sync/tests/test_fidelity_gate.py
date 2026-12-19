@@ -361,6 +361,109 @@ class TestRootFrameGeometry:
         assert run.cases["5"].frame_width == 800
 
 
+# ── Sections against the root frame's edges (CE-5 Q10) ───────────
+
+# Case 5 sections: first, a full-width one in the middle, last (ends on the root's bottom).
+_TOP, _MID, _LAST = "2833:1624", "2833:1655", "2833:1738"
+
+
+def _committed_boxes(case: str) -> dict[str, Box]:
+    return {n: s.design_box for n, s in load_baseline().cases[case].sections.items()}
+
+
+def _case5_moved(node_id: str, dx: float, dy: float) -> ConversionResult:
+    """The real case 5 conversion with one section's design position shifted."""
+    result = _convert("5")
+    assert result.layout is not None
+    sections: list[EmailSection] = []
+    for s in result.layout.sections:
+        if s.node_id == node_id:
+            assert s.x_position is not None and s.y_position is not None
+            s = replace(s, x_position=s.x_position + dx, y_position=s.y_position + dy)
+        sections.append(s)
+    return replace(result, layout=replace(result.layout, sections=sections))
+
+
+class TestSectionOutsideRoot:
+    """A clipped design crop against a whole render crop scores a perfect render low."""
+
+    @staticmethod
+    def _assert_refused(rendered: RenderedCase, node_id: str) -> None:
+        with pytest.raises(GateError) as exc:
+            score_rendered_case("5", rendered)
+        message = str(exc.value)
+        assert "case 5" in message
+        assert node_id in message
+        assert "outside the root frame" in message
+
+    @pytest.mark.parametrize(
+        ("node_id", "dx", "dy"),
+        [
+            pytest.param(_MID, -2, 0, id="left-2px"),
+            pytest.param(_TOP, 0, -2, id="top-2px"),
+            pytest.param(_MID, 2, 0, id="right-2px"),
+            pytest.param(_LAST, 0, 2, id="bottom-2px"),
+            pytest.param(_LAST, 0, 88, id="bottom-half-out"),
+            pytest.param(_LAST, 0, 172, id="bottom-4px-left-inside"),  # under the 8px crop minimum
+        ],
+    )
+    def test_partly_outside_refused(self, node_id: str, dx: int, dy: int) -> None:
+        result = _case5_moved(node_id, dx, dy)
+        self._assert_refused(_render_of(DEBUG_DIR / "5", result, _committed_boxes("5")), node_id)
+
+    @pytest.mark.parametrize("rbox", [None, (0, 0, 0, 0)], ids=["no-box", "empty-box"])
+    def test_partly_outside_refused_without_render_box(self, rbox: Box | None) -> None:
+        result = _case5_moved(_LAST, 0, 88)
+        rendered = _render_of(DEBUG_DIR / "5", result, _committed_boxes("5"))
+        marker = f"section_{result.section_node_ids.index(_LAST)}"
+        del rendered.boxes[marker]
+        if rbox is not None:
+            rendered.boxes[marker] = rbox
+        self._assert_refused(rendered, _LAST)
+
+    @pytest.mark.parametrize(
+        ("node_id", "dx", "dy"),
+        [
+            pytest.param(_MID, -1, 0, id="left"),
+            pytest.param(_TOP, 0, -1, id="top"),
+            pytest.param(_MID, 1, 0, id="right"),
+            pytest.param(_LAST, 0, 1, id="bottom"),
+        ],
+    )
+    def test_one_px_out_is_rounding(self, node_id: str, dx: int, dy: int) -> None:
+        result = _case5_moved(node_id, dx, dy)
+        committed = _committed_boxes("5")
+        scored = score_rendered_case("5", _render_of(DEBUG_DIR / "5", result, committed))
+        assert set(scored.sections) == set(committed) and scored.skipped == {}
+
+    @pytest.mark.parametrize(
+        ("node_id", "dx", "dy", "crop"),
+        [
+            pytest.param(_MID, -700, 0, "0x71", id="left"),
+            pytest.param(_TOP, 0, -900, "600x0", id="above"),
+            pytest.param(_MID, 700, 0, "0x71", id="right"),
+            pytest.param(_MID, 600, 0, "0x71", id="right-touching-edge"),
+            pytest.param(_LAST, 0, 300, "600x0", id="below"),
+        ],
+    )
+    def test_wholly_outside_skipped(self, node_id: str, dx: int, dy: int, crop: str) -> None:
+        result = _case5_moved(node_id, dx, dy)
+        committed = _committed_boxes("5")
+        scored = score_rendered_case("5", _render_of(DEBUG_DIR / "5", result, committed))
+        marker = f"section_{result.section_node_ids.index(node_id)}"
+        assert scored.skipped == {node_id: f"{marker}: design crop {crop} < 8px"}
+        assert set(scored.sections) == set(committed) - {node_id}
+        assert {s.score for s in scored.sections.values()} == {1.0}
+
+    @pytest.mark.parametrize("case", CASES)
+    def test_committed_cases_still_score(self, case: str) -> None:
+        committed = _committed_boxes(case)
+        scored = score_rendered_case(case, _render_of(DEBUG_DIR / case, _convert(case), committed))
+        assert {n: s.design_box for n, s in scored.sections.items()} == committed
+        assert {s.score for s in scored.sections.values()} == {1.0}
+        assert scored.skipped == load_baseline().cases[case].skipped
+
+
 def _drop_key(key: str) -> Callable[[dict[str, Any]], None]:
     def edit(data: dict[str, Any]) -> None:
         data["pages"][0]["children"][0][key] = None

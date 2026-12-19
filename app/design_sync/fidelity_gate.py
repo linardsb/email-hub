@@ -165,6 +165,14 @@ def design_box(
     return (x, y, max(x2 - x, 0), max(y2 - y, 0))
 
 
+def _partly_outside(section: EmailSection, dbox: Box) -> bool:
+    """Whether clipping to the reference cut part of the section off (1px is rounding)."""
+    _, _, width, height = dbox
+    if section.width is None or section.height is None or width == 0 or height == 0:
+        return False  # wholly outside, or a section without a size: skipped, not refused
+    return round(section.width) - width > 1 or round(section.height) - height > 1
+
+
 def _crop(img: Image.Image, box: Box) -> Image.Image:
     x, y, w, h = box
     return img.crop((x, y, x + w, y + h))
@@ -226,6 +234,12 @@ def score_rendered_case(
         marker = f"section_{idx}"
         rbox = rendered.boxes.get(marker)
         dbox = design_box(by_node[node_id], origin, reference.size)
+        if dbox is not None and _partly_outside(by_node[node_id], dbox):
+            # The render crop would not be clipped with it, so the pair could not match.
+            raise GateError(
+                f"case {case}: section {node_id} is partly outside the root frame "
+                f"({dbox[2]}x{dbox[3]}px of it is inside)"
+            )
         if rbox is None:
             skipped[node_id] = f"{marker}: no render box"
         elif rbox[2] < 1 or rbox[3] < 1:

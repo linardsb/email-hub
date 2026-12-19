@@ -4,12 +4,18 @@ and how it takes ``FIGMA_TOKEN``. No test reaches the network."""
 from __future__ import annotations
 
 import importlib.util
+import json
+import shutil
 import sys
+import urllib.request
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
+
+DEBUG_DIR = Path(__file__).resolve().parents[3] / "data/debug"
+PNG = b"\x89PNG\r\n\x1a\n"
 
 
 @pytest.fixture
@@ -71,6 +77,56 @@ class TestFileKey:
         assert loaded["figma_file"] == key  # YAML kept the whitespace
         with pytest.raises(SystemExit, match="figma_file"):
             script.file_key(case_dir)
+
+
+_KEYS = {"5": "AAAAkeyOfCase5", "6": "BBBBkeyOfCase6"}  # case -> figma_file
+
+
+class TestFigmaFileRequested:
+    """Q11: the manifest's key, not ``FILE_KEY``, is the file the Images API is asked for."""
+
+    @pytest.fixture
+    def api_urls(self, script: Any, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        """Images API URLs requested; ``_open`` answers them and every PNG download offline."""
+        urls: list[str] = []
+
+        def fake_open(req: urllib.request.Request | str, timeout: int = 120) -> bytes:
+            if isinstance(req, str):
+                return PNG
+            urls.append(req.full_url)
+            ids = req.full_url.split("ids=")[1].split("&")[0].split(",")
+            return json.dumps({"images": {i: f"https://img.invalid/{i}" for i in ids}}).encode()
+
+        monkeypatch.setattr(script, "_open", fake_open)
+        monkeypatch.setattr(script, "THROTTLE_S", 0)
+        return urls
+
+    def test_export_case_requests_each_manifest_key(
+        self, script: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, api_urls: list[str]
+    ) -> None:
+        monkeypatch.setattr(script, "ROOT", tmp_path)
+        for case, key in _KEYS.items():
+            case_dir = tmp_path / "data/debug" / case
+            case_dir.mkdir(parents=True)
+            shutil.copy(DEBUG_DIR / case / "expected.html", case_dir)
+            _case_dir(case_dir, figma_file=key)
+
+            api_urls.clear()
+            assert script.export_case("figd_x", case) == 0
+
+            assert [u.split("?")[0] for u in api_urls] == [f"https://api.figma.com/v1/images/{key}"]
+            node_ids = script.referenced_node_ids(case_dir / "expected.html")
+            assert node_ids
+            assert {p.name for p in (case_dir / "assets").iterdir()} == {
+                f"{n.replace(':', '_')}.png" for n in node_ids
+            }
+
+    def test_render_urls_uses_key_in_every_batch(self, script: Any, api_urls: list[str]) -> None:
+        node_ids = [f"1:{i}" for i in range(101)]  # 100 per batch
+        assert set(script.render_urls("figd_x", _KEYS["5"], node_ids)) == set(node_ids)
+        assert [u.split("?")[0] for u in api_urls] == [
+            f"https://api.figma.com/v1/images/{_KEYS['5']}"
+        ] * 2
 
 
 class TestMainToken:
