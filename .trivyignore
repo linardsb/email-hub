@@ -1,50 +1,9 @@
-# Trivy CVE suppression list
+# Trivy CVE suppression list. Both CI scan steps pass this file, so keep it even when it has no entries.
 #
-# Format: one CVE per line. Add `# expires:YYYY-MM-DD` and a justification.
-# Mirror entries into docs/dependency-debt.md (Trivy table) so the
-# rationale survives lint of this file.
-
-# === Go stdlib CVEs in the pgvector:pg16 base image ===
-# Trivy detects a Go-built binary inside the upstream pgvector image
-# (likely gosu, used by the postgres entrypoint for user switching).
-# We don't build or vendor this binary, so we can't bump its Go toolchain.
-# The CVE class is std-library DoS / memory exhaustion / cert validation
-# in network-input handling — the gosu binary doesn't take network input,
-# so reachability is effectively zero for our runtime. Re-evaluate once
-# pgvector publishes an updated image.
-CVE-2025-58183  # expires:2026-08-31 — go stdlib archive/tar DoS in pg16 base gobinary
-CVE-2025-61726  # expires:2026-08-31 — go stdlib net/url DoS in pg16 base gobinary
-CVE-2025-61728  # expires:2026-08-31 — go stdlib archive/zip DoS in pg16 base gobinary
-CVE-2025-61729  # expires:2026-08-31 — go stdlib crypto/x509 DoS in pg16 base gobinary
-CVE-2025-68121  # expires:2026-08-31 — go stdlib crypto/tls cert validation in pg16 base gobinary
-CVE-2026-25679  # expires:2026-08-31 — go stdlib net/url IPv6 parsing in pg16 base gobinary
-CVE-2026-32280  # expires:2026-08-31 — go stdlib crypto/tls DoS in pg16 base gobinary
-CVE-2026-32281  # expires:2026-08-31 — go stdlib crypto/x509 DoS in pg16 base gobinary
-CVE-2026-32283  # expires:2026-08-31 — go stdlib crypto/tls key-update DoS in pg16 base gobinary
-CVE-2026-33811  # expires:2026-08-31 — go stdlib net cgo LookupCNAME DoS in pg16 base gobinary
-CVE-2026-33814  # expires:2026-08-31 — go stdlib net/http HTTP/2 SETTINGS infinite loop in pg16 base gobinary
-CVE-2026-39820  # expires:2026-08-31 — go stdlib net/mail ParseAddress DoS in pg16 base gobinary
-CVE-2026-39836  # expires:2026-08-31 — go stdlib net Dial/LookupPort Windows NUL-byte panic in pg16 base gobinary
-CVE-2026-42499  # expires:2026-08-31 — go stdlib net/mail consumePhrase DoS in pg16 base gobinary
-CVE-2026-39823  # expires:2026-08-31 — go stdlib html/template <meta> refresh URL escaping in pg16 base gobinary
-CVE-2026-39825  # expires:2026-08-31 — go stdlib net/http/httputil ReverseProxy query-param forwarding in pg16 base gobinary
-CVE-2026-39826  # expires:2026-08-31 — go stdlib html/template <script> type-attr escaping in pg16 base gobinary
-CVE-2026-42504  # expires:2026-08-31 — go stdlib mime/textproto MIME-header decode DoS in pg16 base gobinary
-CVE-2026-27145  # expires:2026-08-31 — go stdlib crypto/x509 DoS via excessive DNS-name processing in pg16 base gobinary
-CVE-2026-39822  # expires:2026-08-31 — go stdlib os.Root symlink-following in pg16 base gobinary
-CVE-2026-33818  # expires:2026-12-31 — go stdlib encoding/asn1 DoS in pg16 base gobinary
-CVE-2026-39821  # expires:2026-12-31 — go stdlib vendored x/net/idna Punycode handling in pg16 base gobinary
-CVE-2026-56853  # expires:2026-12-31 — go stdlib net/http HTTP/2 DoS in pg16 base gobinary
-CVE-2026-56858  # expires:2026-12-31 — go stdlib html/template XSS in pg16 base gobinary
-CVE-2026-56859  # expires:2026-12-31 — go stdlib encoding/xml DoS in pg16 base gobinary
-CVE-2026-56860  # expires:2026-12-31 — go stdlib net/url DoS in pg16 base gobinary
-CVE-2026-56862  # expires:2026-12-31 — go stdlib crypto/tls KeyUpdate DoS in pg16 base gobinary
-CVE-2026-111943  # expires:2027-03-31 — go stdlib crypto/x509 MITM in pg16 base gobinary (gosu 1.20 upstream still Go 1.24.6)
-CVE-2026-78667  # expires:2027-03-31 — go stdlib net/http DoS in pg16 base gobinary
-CVE-2026-78669  # expires:2027-03-31 — go stdlib net/http HTTP/2 DoS in pg16 base gobinary
-CVE-2026-97031  # expires:2027-03-31 — go stdlib crypto/tls DoS in pg16 base gobinary
-CVE-2026-97044  # expires:2027-03-31 — go stdlib net/http DNS label length DoS in pg16 base gobinary
-CVE-2026-97047  # expires:2027-03-31 — go stdlib large-trailer response DoS in pg16 base gobinary
-CVE-2026-97048  # expires:2027-03-31 — go stdlib Content-Type/Content-Disposition parsing DoS in pg16 base gobinary
-CVE-2026-97049  # expires:2027-03-31 — go stdlib Content-Disposition field/file name DoS in pg16 base gobinary
-CVE-2026-97053  # expires:2027-03-31 — go stdlib HTTPS proxy content exposure in pg16 base gobinary
+# Format: one CVE per line, with a date and a reason:
+#   CVE-YYYY-NNNNN  exp:YYYY-MM-DD  # reason
+#
+# From 00:00 UTC on the `exp:` date Trivy reports the CVE again and CI goes red.
+# Trivy uses the first `exp:` on the line, even inside a comment, so do not write
+# `exp:` in the reason. It ignores `expires:`, and an entry without `exp:` never lapses.
+# Mirror entries into docs/dependency-debt.md (Trivy table).
