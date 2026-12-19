@@ -8,13 +8,17 @@ renders in Chromium and runs only in the pinned image (``make fidelity-gate``).
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 from dataclasses import replace
 from functools import cache
+from pathlib import Path
 
 import pytest
+from PIL import Image, ImageOps
 
-from app.design_sync import fidelity_runner
+from app.design_sync import fidelity_gate, fidelity_runner
 from app.design_sync.converter_service import ConversionResult
 from app.design_sync.fidelity_gate import (
     DEBUG_DIR,
@@ -139,6 +143,32 @@ class TestScoreConversion:
         with pytest.raises(GateError, match="not in the layout") as exc:
             score_conversion("5", bad, baseline=load_baseline())
         assert dropped in str(exc.value)
+
+    def test_renders_at_root_width(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """CE-5 F6 shape: an 800px root around case 5's 600px sections."""
+        case_dir = tmp_path / "5"
+        case_dir.mkdir()
+        shutil.copy(DEBUG_DIR / "5/manifest.yaml", case_dir)
+        structure = json.loads((DEBUG_DIR / "5/structure.json").read_text())
+        structure["pages"][0]["children"][0].update(x=169.0, width=800.0)
+        (case_dir / "structure.json").write_text(json.dumps(structure))
+        with Image.open(DEBUG_DIR / "5/reference_1x.png") as ref:
+            ImageOps.expand(ref.convert("RGB"), (100, 0)).save(case_dir / "reference_1x.png")
+        result = _convert("5")
+        monkeypatch.setattr(fidelity_gate, "DEBUG_DIR", tmp_path)
+        monkeypatch.setattr(fidelity_gate, "REPO", tmp_path)  # `reference` is relative to it
+        widths: list[int] = []
+
+        async def fake_render(case: str, result: ConversionResult, width: int) -> RenderedCase:
+            widths.append(width)
+            return RenderedCase((case_dir / "reference_1x.png").read_bytes(), {}, result)
+
+        monkeypatch.setattr(fidelity_runner, "render_case_sections", fake_render)
+
+        scored = score_conversion("5", result, baseline=load_baseline())
+
+        assert widths == [800]
+        assert scored.frame_width == 800
 
 
 class TestCheckConversion:

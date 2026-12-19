@@ -4,7 +4,7 @@
 For each gated case this script:
 
 1. writes ``data/debug/<case>/reference_1x.png``: the design reference PNG
-   resized (LANCZOS) to the case's frame width (max ``EmailSection.width``);
+   resized (LANCZOS) to the case's root frame width;
 2. for cases 6-10, backs up ``assets/`` to ``assets_fullres/`` (gitignored, once)
    and overwrites every asset the current converter output references with a
    copy at most 600px wide (case 5's assets are already committed: untouched);
@@ -31,6 +31,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from app.design_sync.fidelity_case_scorer import _ASSET_SRC_RE  # noqa: E402
+from app.design_sync.fidelity_gate import root_frame  # noqa: E402
 from app.design_sync.tests.regression_runner import run_case_conversion  # noqa: E402
 
 CASES = {
@@ -58,14 +59,14 @@ def main() -> None:
         result = run_case_conversion(case_dir)
         if result is None or result.layout is None:
             raise SystemExit(f"case {case}: missing structure.json/tokens.json")
-        frame_width = round(max(s.width or 0 for s in result.layout.sections))
+        width = root_frame(case).width
 
         ref_src = next((REF_ROOT / design).glob("*ual_design.png"))
         with Image.open(ref_src) as ref:
-            height = round(ref.height * frame_width / ref.width)
-            ref_1x = ref.convert("RGB").resize((frame_width, height), Image.Resampling.LANCZOS)
+            height = round(ref.height * width / ref.width)
+            ref_1x = ref.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
         ref_1x.save(case_dir / "reference_1x.png", optimize=True)
-        print(f"case {case}: reference {ref_src.name} -> {frame_width}x{height}")
+        print(f"case {case}: reference {ref_src.name} -> {width}x{height}")
 
         nodes = sorted({m.group(1).replace(":", "_") for m in _ASSET_SRC_RE.finditer(result.html)})
         assets = case_dir / "assets"

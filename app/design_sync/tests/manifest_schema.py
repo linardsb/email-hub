@@ -66,6 +66,7 @@ class CaseManifest(BaseModel):
     figma_node: str | None = None
     description: str = ""
     reference_only: bool = False
+    held_out: bool = False
     sections: SectionExpectations
     tokens: TokenExpectations | None = None
     ctas: list[CTAExpectation] = []

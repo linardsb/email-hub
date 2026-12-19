@@ -91,7 +91,7 @@ Combine all three agent results and write the implementation plan following the 
 - `app/{feature}/...` — {what changes}
 
 ## Implementation Steps
-1. {Step with exact code or clear instructions}
+1. {Clear instructions with `file:line` refs; no pasted code}
 2. ...
 
 ## Preflight Warnings
@@ -112,7 +112,7 @@ Save to `.agents/plans/{feature-slug}.md`.
 ## Rules
 
 - All three agents MUST run in parallel — do not wait for one before starting another
-- The plan file must not exceed 700 lines (use compact descriptions, tables, `file:line` refs)
+- The plan file must not exceed 300 lines (use compact descriptions, tables, `file:line` refs; no pasted code). Over it, write no plan: propose a ticket split, one line per ticket with the requirements it takes
 - Never fabricate synthetic email HTML — reference real golden templates and component seeds found by Agent 2
 - Include the pyright baseline in the plan so `/be-execute` can compare against it
 - Follow all conventions from @_shared/backend-conventions.md

@@ -26,9 +26,9 @@ from app.design_sync.fidelity_gate import (
     compare,
     current_commit,
     current_environment,
-    frame_width,
     load_baseline,
     render_case_sections,
+    root_frame,
     score_rendered_case,
 )
 
@@ -76,8 +76,7 @@ def score_conversion(
     absent = sorted(set(result.section_node_ids) - in_layout)
     if absent:
         raise GateError(f"case {case}: marked section ids not in the layout: {absent}")
-    width = frame_width(result.layout.sections)
-    rendered = asyncio.run(render_case_sections(case, result, width))
+    rendered = asyncio.run(render_case_sections(case, result, root_frame(case).width))
     return score_rendered_case(case, rendered)
 
 

@@ -69,7 +69,7 @@ Research → Plan → Implement → Validate, one ticket per loop. Skills in `.c
 
 | Artefact | Path |
 |---|---|
-| Implementation plans (≤ 700 lines; tables + `file:line`, not code blocks) | `.agents/plans/` |
+| Implementation plans (≤ 300 lines, over that split the ticket; tables + `file:line`, not code blocks) | `.agents/plans/` |
 | Implementation reports | `.claude/reports/` |
 | PR reviews (`pr-<N>-review.md`) | `.claude/code-reviews/` |
 | Execution reports | `.claude/execution-reports/` |
