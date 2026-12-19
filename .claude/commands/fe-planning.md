@@ -28,11 +28,11 @@ Research the codebase and create a self-contained frontend implementation plan.
    - **Read actual data** to verify structure and counts — never assume
 
 5. **Identify files to create/modify** — List every file that needs changes
-6. **Write the plan** — Step-by-step instructions that another agent can follow. All code examples must follow patterns found in existing codebase
+6. **Write the plan** — Step-by-step instructions that another agent can follow. All patterns cited must come from the existing codebase
 
 ## Plan Format
 
-Save the plan to `.agents/plans/{feature-name}.md` with this structure:
+Save the plan to `.agents/plans/{feature-name}.md` with this structure. The plan file must not exceed 300 lines (compact descriptions, tables, `file:line` refs; no pasted code). Over it, write no plan: propose a ticket split, one line per ticket with the requirements it takes.
 
 ```markdown
 # Plan: {Feature Name}
@@ -46,7 +46,7 @@ Save the plan to `.agents/plans/{feature-name}.md` with this structure:
 - ...
 
 ## Implementation Steps
-1. {Step with exact code or clear instructions}
+1. {Clear instructions with `file:line` refs; no pasted code}
 2. ...
 
 ## Security Checklist

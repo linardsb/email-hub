@@ -6,7 +6,7 @@ A central JSON ledger at `.agents/deferred-items.json` tracks acceptance criteri
 
 **Before** any of these actions, grep `.agents/deferred-items.json`:
 
-- `/be-planning`, `/fe-planning`, `/parallel-plan`, `/be-execute`, `/fe-execute` on a new phase or subtask → check for entries whose `phase` field overlaps the new work, or whose `code_refs` overlap files in the plan's "Files to Create/Modify" list.
+- `/be-planning`, `/fe-planning`, `/parallel-plan`, `/be-execute`, `/fe-execute` on a new phase or subtask → check for entries whose `phase` field overlaps the new work, or whose `code_refs` overlap files in the plan's "Tasks" or "Files to Create/Modify" section.
 - Investigating an unexpected bug → check for entries whose `symptom_if_broken` matches the symptom you're seeing. The cause may already be cataloged.
 - Writing a phase plan with acceptance criteria → check for `phase-*-ac-*` entries from upstream phases that the new plan should close.
 
@@ -54,6 +54,6 @@ Change `status` from `deferred` to `closed` and add a `closed_commit` field when
 
 ## Tooling
 
-The deferred-items grep is wired into `/preflight-check` as **Step 2** (`.claude/commands/preflight-check.md`) — every preflight run cross-references the plan's "Files to Create/Modify" list and matching phase against `.agents/deferred-items.json` and prints a "Deferred Items Touching This Plan" table (empty table if no matches — never silent). The agent or user must decide per match whether to **close**, **avoid**, or **carry forward** each one.
+The deferred-items grep is wired into `/preflight-check` as **Step 2** (`.claude/commands/preflight-check.md`) — every preflight run cross-references the files in the plan's "Tasks" or "Files to Create/Modify" section and matching phase against `.agents/deferred-items.json` and prints a "Deferred Items Touching This Plan" table (empty table if no matches — never silent). The agent or user must decide per match whether to **close**, **avoid**, or **carry forward** each one.
 
 If the table consistently surfaces noise (entries that match but are not relevant), tighten the `code_refs` on the noisy entry rather than weakening the grep.
