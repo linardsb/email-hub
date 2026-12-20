@@ -3,6 +3,13 @@
 Discovers ``data/debug/<case>/manifest.yaml`` files, runs the converter
 pipeline on each case, and collects per-case metrics.
 
+Report-only fields (never part of ``overall_score``, never failing): the HTML's
+UTF-8 byte size and its state against Gmail's clip limit (from
+``app.qa_engine.file_size_analyzer``), and the findings of the QA checks
+``css_support`` and ``html_validation`` run with the default QA config. A
+check's ``findings`` are its ``details`` lines as the QA gate reports them,
+summary lines and the ``max_issues_in_details`` cap included.
+
 Can also be invoked as a CLI to generate ``report.json`` per case::
 
     python -m app.design_sync.tests.regression_runner --report
@@ -10,6 +17,7 @@ Can also be invoked as a CLI to generate ``report.json`` per case::
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from dataclasses import asdict, dataclass, field
@@ -22,6 +30,15 @@ from app.design_sync.converter_service import ConversionResult, DesignConverterS
 from app.design_sync.diagnose.report import load_structure_from_json, load_tokens_from_json
 from app.design_sync.email_design_document import EmailDesignDocument
 from app.design_sync.tests.manifest_schema import CaseManifest
+from app.qa_engine.check_config import load_defaults
+from app.qa_engine.checks._factory import get_check
+from app.qa_engine.file_size_analyzer import (
+    GMAIL_CLIP_BYTES,
+    GmailClipState,
+    analyze_file_size,
+    gmail_clip_state,
+)
+from app.qa_engine.schemas import QACheckResult
 
 _DEFAULT_DEBUG_DIR = Path(__file__).resolve().parents[3] / "data" / "debug"
 
@@ -93,16 +110,56 @@ def compute_slot_fill_rate(html: str) -> float:
 
 
 @dataclass(frozen=True)
+class LintResult:
+    """One QA check's verdict on a case's HTML (report-only)."""
+
+    passed: bool
+    score: float
+    severity: str
+    findings: list[str]
+
+
+@dataclass(frozen=True)
 class CaseMetrics:
-    """Per-case quality scores (0.0-1.0)."""
+    """Per-case quality scores (0.0-1.0), plus report-only size and lint."""
 
     section_count_accuracy: float
     slot_fill_rate: float
     content_coverage: float
     overall_score: float
+    html_bytes: int
+    size_state: GmailClipState
+    size_limit_bytes: int
+    lint: dict[str, LintResult]
     details: dict[str, str | float | int] = field(
         default_factory=lambda: {}  # noqa: PIE807
     )
+
+
+_LINT_CHECKS = ("css_support", "html_validation")
+
+
+def run_output_checks(html: str) -> dict[str, LintResult]:
+    """Run the lint QA checks on *html* with the default QA config.
+
+    Sync bridge; do not call from inside a running event loop.
+    """
+    defaults = load_defaults()
+
+    async def _run_all() -> list[QACheckResult]:
+        return await asyncio.gather(
+            *(get_check(name).run(html, defaults.get_check_config(name)) for name in _LINT_CHECKS)
+        )
+
+    return {
+        name: LintResult(
+            passed=r.passed,
+            score=r.score,
+            severity=r.severity,
+            findings=r.details.split("; ") if r.details else [],
+        )
+        for name, r in zip(_LINT_CHECKS, asyncio.run(_run_all()), strict=True)
+    }
 
 
 def collect_metrics(manifest: CaseManifest, html: str, result: ConversionResult) -> CaseMetrics:
@@ -130,11 +187,17 @@ def collect_metrics(manifest: CaseManifest, html: str, result: ConversionResult)
     # Weighted overall, renormalised over the three measured metrics (weights sum to 0.60)
     overall = (section_acc * 0.25 + sfr * 0.15 + content_cov * 0.20) / 0.60
 
+    size = analyze_file_size(html)
+
     return CaseMetrics(
         section_count_accuracy=round(section_acc, 4),
         slot_fill_rate=round(sfr, 4),
         content_coverage=round(content_cov, 4),
         overall_score=round(overall, 4),
+        html_bytes=size.raw_size_bytes,
+        size_state=gmail_clip_state(size.raw_size_bytes),
+        size_limit_bytes=GMAIL_CLIP_BYTES,
+        lint=run_output_checks(html),
     )
 
 
@@ -161,7 +224,12 @@ def _cli_report() -> None:
             continue
         metrics = collect_metrics(manifest, result.html, result)
         write_report(case_dir, metrics)
-        print(f"  {case_dir.name}: overall={metrics.overall_score:.2%}")  # noqa: T201
+        lint = " ".join(f"{name}={len(r.findings)}" for name, r in metrics.lint.items())
+        print(  # noqa: T201
+            f"  {case_dir.name}: overall={metrics.overall_score:.2%} "
+            f"size={metrics.html_bytes:,}/{metrics.size_limit_bytes:,} B ({metrics.size_state}) "
+            f"{lint}"
+        )
 
 
 if __name__ == "__main__":

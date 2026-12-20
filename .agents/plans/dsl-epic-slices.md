@@ -68,7 +68,7 @@ CE-19 (#437) builds M3 (tree builder, FR1–FR6) and M4 (compiler) for maap plus
 | DSL-9 | Default flip: DSL path default for new imports (G4) | S4 | DSL-2 to DSL-7 | |
 | DSL-10 | Template retirement, one template at a time, only where a preset covers it and its per-section score holds | none | DSL-9 | closes #426, #430, #431, #435 |
 
-Size budget (80KB warn, 102KB fail) is part of DSL-1's done check, reusing CE-23 (#442)'s size check rather than a ticket of its own.
+Size budget (88,780-byte warn per CE-23 D3, 102KB fail) is part of DSL-1's done check, reusing CE-23 (#442)'s size check rather than a ticket of its own.
 
 ```mermaid
 flowchart LR
