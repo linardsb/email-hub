@@ -16,6 +16,11 @@ The repo's own rules apply in full: `CLAUDE.md` with its hooks and its Definitio
 - Open every pull request as a draft and leave it one. CI runs on drafts, and only CI's `ready` job takes a pull request out of draft.
 - No AI attribution in commits, pull requests, issues or reports, even where `conventions.md` or a skill asks for a trailer or footer.
 
+## Pushing
+
+- The pre-push hook runs `make check` when the newest Actions run has no steps. A skipped Dependabot run looks the same, so expect it. Run `pnpm --dir cms install --frozen-lockfile` first, and let the hook finish. Never use `--no-verify`.
+- The gate rewrites dates in `skill-versions.yaml` files. Restore them, do not commit them.
+
 ## Never
 
 - Deploy, start a deploy workflow, or call a live system. A root `index.html` pushed to `main` deploys a public page, so never add one.
