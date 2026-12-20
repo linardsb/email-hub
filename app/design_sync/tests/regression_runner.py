@@ -6,7 +6,9 @@ pipeline on each case, and collects per-case metrics.
 Report-only fields (never part of ``overall_score``, never failing): the HTML's
 UTF-8 byte size and its state against Gmail's clip limit (from
 ``app.qa_engine.file_size_analyzer``), and the findings of the QA checks
-``css_support`` and ``html_validation`` run with the default QA config.
+``css_support`` and ``html_validation`` run with the default QA config. A
+check's ``findings`` are its ``details`` lines as the QA gate reports them,
+summary lines and the ``max_issues_in_details`` cap included.
 
 Can also be invoked as a CLI to generate ``report.json`` per case::
 
@@ -125,10 +127,10 @@ class CaseMetrics:
     slot_fill_rate: float
     content_coverage: float
     overall_score: float
-    html_bytes: int = 0
-    size_state: GmailClipState = "ok"
-    size_limit_bytes: int = 0
-    lint: dict[str, LintResult] = field(default_factory=lambda: dict[str, LintResult]())
+    html_bytes: int
+    size_state: GmailClipState
+    size_limit_bytes: int
+    lint: dict[str, LintResult]
     details: dict[str, str | float | int] = field(
         default_factory=lambda: {}  # noqa: PIE807
     )

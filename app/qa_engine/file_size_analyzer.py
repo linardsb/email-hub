@@ -199,8 +199,8 @@ def _evaluate_thresholds(size_kb: float) -> list[str]:
 
 
 GMAIL_CLIP_BYTES: int = _CLIENT_THRESHOLDS[ClientThreshold.GMAIL] * 1024
-# Same line as the html_hygiene size warning in checks/deliverability.py;
-# pinned by app/design_sync/tests/test_regression_runner_output_checks.py.
+# Repeats the 85% html_hygiene size warning in checks/deliverability.py; change
+# both together. test_regression_runner_output_checks.py pins the clip size only.
 GMAIL_WARN_BYTES: int = int(GMAIL_CLIP_BYTES * 0.85)
 
 GmailClipState = Literal["ok", "warn", "over"]
