@@ -84,7 +84,7 @@ Research → Plan → Implement → Validate, one ticket per loop. Skills in `.c
 Live since #405 (`ready` + `codeql` jobs) and branch protection on `main` (10 required checks, admins included, 0 approvals), applied 2026-09-27 (plan `.agents/plans/ai-layer-import.md` D3/D4/D10). First non-Dependabot flip: #408.
 1. The agent opens every PR as a **draft**.
 2. CI's `ready` job flips the draft to ready only when all checks pass on that head commit.
-3. **Only the user merges.** The agent never runs `gh pr merge` or `gh pr ready`.
+3. **Only Linards decides a merge.** The factory's land stage may merge after Linards's recorded land answer for that change. Agents still never merge by hand: never run `gh pr merge` or `gh pr ready`.
 
 ## On-demand context
 
