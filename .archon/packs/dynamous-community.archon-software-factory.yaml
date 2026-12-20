@@ -1,0 +1,16 @@
+# Which document each factory stage follows. land_gate is left unset on purpose: every merge
+# waits for Linards's answer.
+settings:
+  triage_policy: .archon/factory/policy/direction.md
+  product_policy: .archon/factory/policy/direction.md
+  plan_policy: .archon/factory/policy/engineering.md
+  build_policy: .archon/factory/policy/engineering.md
+  review_policy: .archon/factory/policy/engineering.md
+  test_policy: .archon/factory/policy/engineering.md
+  land_policy: .archon/factory/policy/engineering.md
+  discoveries_policy: .archon/factory/policy/engineering.md
+  host_policy: .archon/factory/policy/host.md
+  # Quoted: a bare `off` is read as false.
+  shadows: "off"
+  drain: "off"
+  member_issues: "off"
