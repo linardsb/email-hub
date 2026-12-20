@@ -14,8 +14,8 @@ Short plan. The full plan, with the options weighed and the probe figures, is th
 |---|---|
 | `app/qa_engine/file_size_analyzer.py` | `GMAIL_CLIP_BYTES`, `GMAIL_WARN_BYTES`, `GmailClipState`, `gmail_clip_state()` next to `_CLIENT_THRESHOLDS`; "over" reuses `_evaluate_thresholds` |
 | `app/design_sync/tests/regression_runner.py` | `LintResult`, `run_output_checks()`; `CaseMetrics` gains `html_bytes`, `size_state`, `size_limit_bytes`, `lint`; `_cli_report` prints them |
-| `app/design_sync/tests/test_regression_runner_output_checks.py` | New tests: boundaries, equality with `deliverability._GMAIL_CLIP_SIZE`, per-case fields, report-only, `report.json` keys |
-| `docs/architecture/dsl-compiler.md` | Kill test 2: byte lines and mammut's observed size |
+| `app/design_sync/tests/test_regression_runner_output_checks.py` | New tests: boundaries, equality with `deliverability._GMAIL_CLIP_SIZE` and with its html_hygiene size lines, per-case fields, report-only, `report.json` keys |
+| `docs/architecture/dsl-compiler.md`, `.agents/plans/dsl-epic-slices.md` | Kill test 2: byte lines and mammut's observed size; HQ3 row and DSL-1 size budget name the 88,780-byte warning line |
 
 ## Not doing
 

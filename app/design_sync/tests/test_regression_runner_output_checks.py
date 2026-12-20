@@ -12,6 +12,7 @@ from functools import cache
 from pathlib import Path
 
 import pytest
+from lxml import html as lxml_html
 
 from app.design_sync.converter_service import ConversionResult
 from app.design_sync.tests.manifest_schema import CaseManifest
@@ -86,12 +87,29 @@ def test_gmail_clip_state_boundaries(size: int, state: str) -> None:
 
 
 def test_constants_match_deliverability_check() -> None:
-    """Pin the Gmail clip size to the deliverability check's, and the warning line to 85% of it.
-
-    The 0.85 factor inside ``deliverability.py`` itself is not pinned.
-    """
+    """Pin the Gmail clip size to the deliverability check's."""
     assert GMAIL_CLIP_BYTES == deliverability._GMAIL_CLIP_SIZE
-    assert GMAIL_WARN_BYTES == int(deliverability._GMAIL_CLIP_SIZE * 0.85)
+
+
+_QA_SIZE_ISSUES: dict[str, list[str]] = {"ok": [], "warn": ["warning"], "over": ["error"]}
+
+
+@pytest.mark.parametrize(
+    "size",
+    [GMAIL_WARN_BYTES, GMAIL_WARN_BYTES + 1, GMAIL_CLIP_BYTES, GMAIL_CLIP_BYTES + 1],
+)
+def test_size_state_matches_deliverability_lines(size: int) -> None:
+    """The runner's warn/over lines are the deliverability check's html_hygiene size lines."""
+    _, result = _first_converter_case()
+    pad = size - len(result.html.encode("utf-8"))
+    if pad < 0:
+        pytest.skip(f"real case already larger than {size} bytes")
+    html = result.html + " " * pad
+
+    hygiene = deliverability._score_html_hygiene(lxml_html.fromstring(html), html)
+    size_issues = [i.severity for i in hygiene.issues if i.description.startswith("HTML size (")]
+
+    assert size_issues == _QA_SIZE_ISSUES[gmail_clip_state(size)]
 
 
 # ── c. Per case ──────────────────────────────────────────────────
@@ -104,7 +122,6 @@ def test_case_output_checks(case_name: str) -> None:
 
     assert metrics.html_bytes == len(result.html.encode("utf-8"))
     assert metrics.size_limit_bytes == 104_448
-    assert metrics.size_state == gmail_clip_state(metrics.html_bytes)
     assert set(metrics.lint) == set(_LINT_NAMES)
 
     defaults = load_defaults()

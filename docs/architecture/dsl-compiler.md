@@ -225,7 +225,7 @@ Codes prefixed H are the 2026-10-02 handoff's D2/D3/Q1/Q3, renamed because the e
 | HD2 | Outlook render source for CE-4 (#422) | Q5 | no spend; markup inspection, marked inferred |
 | HD3 | 3+ non-Email-Love Figma files for CE-5 (#423) | Q6 (answered: 3+) | maap + best available held-out; boundary claim untested |
 | HQ1 | Kill test 3: fail on lost radius/stroke, or only on lost shape/clickability | none | keep as written (radius/stroke) |
-| HQ3 | Add new-Outlook stacking kill test and 80KB warning line | none | add both (applied above) |
+| HQ3 | Add new-Outlook stacking kill test and 80KB warning line | none | add both (applied above). The 80KB warning line was replaced by the QA engine's 88,780-byte line under CE-23 (#442) decision D3, 2026-12-20 |
 
 Decided 2026-10-02 (user, each as recommended):
 
