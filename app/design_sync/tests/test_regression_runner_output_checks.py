@@ -86,7 +86,10 @@ def test_gmail_clip_state_boundaries(size: int, state: str) -> None:
 
 
 def test_constants_match_deliverability_check() -> None:
-    """Pin the accepted duplicate of the 85% warning rule in the deliverability check."""
+    """Pin the Gmail clip size to the deliverability check's, and the warning line to 85% of it.
+
+    The 0.85 factor inside ``deliverability.py`` itself is not pinned.
+    """
     assert GMAIL_CLIP_BYTES == deliverability._GMAIL_CLIP_SIZE
     assert GMAIL_WARN_BYTES == int(deliverability._GMAIL_CLIP_SIZE * 0.85)
 
