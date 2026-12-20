@@ -11,6 +11,7 @@ import gzip
 import re
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Literal
 
 from app.core.logging import get_logger
 
@@ -195,6 +196,23 @@ _CLIENT_THRESHOLDS: dict[str, int] = {
 def _evaluate_thresholds(size_kb: float) -> list[str]:
     """Return list of client names whose thresholds are exceeded."""
     return [name for name, limit in _CLIENT_THRESHOLDS.items() if size_kb > limit]
+
+
+GMAIL_CLIP_BYTES: int = _CLIENT_THRESHOLDS[ClientThreshold.GMAIL] * 1024
+# Same line as the html_hygiene size warning in checks/deliverability.py;
+# pinned by app/design_sync/tests/test_regression_runner_output_checks.py.
+GMAIL_WARN_BYTES: int = int(GMAIL_CLIP_BYTES * 0.85)
+
+GmailClipState = Literal["ok", "warn", "over"]
+
+
+def gmail_clip_state(raw_size_bytes: int) -> GmailClipState:
+    """Classify a UTF-8 byte size against Gmail's clip limit and its warning line."""
+    if ClientThreshold.GMAIL in _evaluate_thresholds(raw_size_bytes / 1024):
+        return "over"
+    if raw_size_bytes > GMAIL_WARN_BYTES:
+        return "warn"
+    return "ok"
 
 
 # ─── Public API ──────────────────────────────────────────────────────────────

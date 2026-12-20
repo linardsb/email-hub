@@ -11,7 +11,7 @@ blocks a ship on its own number. How to state the numbers: `docs/converter-fidel
 reference PNG (`score_case_fidelity`, :91), prints `full_image / section_min / section_median` per case,
 and writes `case<n>_rendered.png`, `case<n>_side_by_side.png` and `scores.json` to `.tmpscratch/fidelity/`
 (gitignored, `.gitignore:205`). It converts through `run_case_conversion`
-(`app/design_sync/tests/regression_runner.py:48-61`), so it scores the code in the checkout it lives in:
+(`app/design_sync/tests/regression_runner.py:63-76`), so it scores the code in the checkout it lives in:
 `REPO` is derived from the script's own path.
 
 Composites: **LEFT = reference, RIGHT = render** (`scripts/score-fidelity-cases.py:78` pastes `ref_img` at `(0, 0)`).
