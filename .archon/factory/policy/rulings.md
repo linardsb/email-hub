@@ -5,3 +5,4 @@ Questions Linards has already answered. Read this before asking. One entry per r
 - **Who may merge?** Only Linards decides a merge. The factory's land stage may merge after Linards's recorded land answer for that change. (`engineering.md`, Merging)
 - **May the factory take a pull request out of draft?** No. Only CI's `ready` job does. (`host.md`)
 - **May a change edit the CI workflows, the Claude hooks or their settings?** No. (`engineering.md`, Never)
+- **Must stages use the repo's PIV skills?** Yes: R-PIV for bugs, PIV for features and tickets, with the steps the factory owns skipped. (`engineering.md`, PIV loop; Linards, 21 Dec 2026)
