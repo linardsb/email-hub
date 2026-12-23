@@ -48,7 +48,7 @@ class SectionResult(BaseModel):
 
 
 class CaseReport(BaseModel):
-    """What ``sections.json`` holds; ``diagnostics`` are those tied to no section."""
+    """What ``sections.json`` holds; ``diagnostics`` are the converter's, without a node id."""
 
     case: str
     environment: fidelity_gate.Environment

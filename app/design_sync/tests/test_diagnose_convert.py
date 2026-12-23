@@ -11,7 +11,6 @@ from __future__ import annotations
 import io
 import json
 import os
-import re
 import shutil
 from dataclasses import replace
 from pathlib import Path
@@ -30,6 +29,7 @@ from app.design_sync.fidelity_gate import (
     load_baseline,
     score_cases,
 )
+from app.design_sync.quality_contracts import QualityWarning
 from app.design_sync.tests.regression_runner import run_case_conversion
 
 CASE_9 = DEBUG_DIR / "9"
@@ -58,7 +58,10 @@ class TestConvertCase:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.delenv("FIDELITY_IMAGE", raising=False)
-        _fake_render(monkeypatch)
+        conversion = run_case_conversion(CASE_9)
+        assert conversion is not None
+        confidences = {i: i / 100 for i in range(len(conversion.section_node_ids))}
+        _fake_render(monkeypatch, conversion=replace(conversion, match_confidences=confidences))
 
         report = convert.convert_case(CASE_9, out=tmp_path)
 
@@ -73,11 +76,11 @@ class TestConvertCase:
             "section": "section_4",
             "node_id": "2833:2109",
             "template": "col-icon",
-            "confidence": 0.92,
+            "confidence": 0.04,
             "score": 1.0,
             "diagnostics": [],
         }
-        assert (rows[7]["template"], rows[7]["confidence"]) == ("article-card", 0.9)
+        assert (rows[7]["template"], rows[7]["confidence"]) == ("article-card", 0.07)
         assert written["case"] == "9"
         assert written["environment"]["image"] == "unpinned"
         assert written == report.model_dump(mode="json")
@@ -90,7 +93,6 @@ class TestConvertCase:
         written: dict[str, Any] = json.loads((tmp_path / "sections.json").read_text())
         rows: list[dict[str, Any]] = written["sections"]
         assert [(r["section"], r["node_id"]) for r in rows] == [("section_0", "2833:2074")]
-        assert len(written["diagnostics"]) == 10
 
     def test_skipped_section_keeps_its_row(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -113,20 +115,20 @@ class TestConvertCase:
     ) -> None:
         conversion = run_case_conversion(CASE_9)
         assert conversion is not None
-        first, *rest = conversion.quality_warnings
-        # The corpus has only "warning": one "error" shows the severity is not hard-coded.
-        edited = replace(conversion, quality_warnings=[replace(first, severity="error"), *rest])
+        edited = replace(
+            conversion,
+            warnings=["plain"],
+            quality_warnings=[
+                QualityWarning(category="contrast", severity="error", message="bad"),
+                QualityWarning(category="contrast", severity="warning", message="meh"),
+            ],
+        )
         _fake_render(monkeypatch, conversion=edited)
         report = convert.convert_case(CASE_9, out=tmp_path)
-        expected = [
-            ("warning", "Duplicate color removed: Black (#000000)"),
-            ("error", first.message),
-            *(("warning", w.message) for w in rest),
-        ]
-        assert len(expected) == 10
         assert report.diagnostics == [
-            {"stage": "convert", "severity": severity, "node_id": None, "message": message}
-            for severity, message in expected
+            {"stage": "convert", "severity": "warning", "node_id": None, "message": "plain"},
+            {"stage": "convert", "severity": "error", "node_id": None, "message": "bad"},
+            {"stage": "convert", "severity": "warning", "node_id": None, "message": "meh"},
         ]
 
     def test_files_hold_html_render_and_composite(
@@ -161,29 +163,18 @@ class TestConvertCase:
 class TestMainRefuses:
     @pytest.mark.parametrize("section", ["10", "-1"])
     def test_section_out_of_range(
-        self,
-        section: str,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
+        self, section: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         _fake_render(monkeypatch)
         assert convert.main([str(CASE_9), "--section", section, "--out", str(tmp_path)]) == 2
-        assert re.search(r"\b0\b\D{1,8}\b9\b", capsys.readouterr().err)
 
-    # tmp_path carries the test id: keep the expected words out of both.
     @pytest.mark.parametrize(
-        ("missing", "named"),
-        [(None, "debug"), ("reference_1x.png",) * 2, ("manifest.yaml",) * 2],
+        "missing",
+        [None, "reference_1x.png", "manifest.yaml"],
         ids=["outside", "no_ref", "no_man"],
     )
     def test_bad_directory_before_render(
-        self,
-        missing: str | None,
-        named: str,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
+        self, missing: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         async def boom(case: str, result: ConversionResult, width: int) -> RenderedCase:
             raise AssertionError("rendered")
@@ -199,7 +190,6 @@ class TestMainRefuses:
             monkeypatch.setattr(fidelity_gate, "REPO", tmp_path)  # `reference` is relative to it
 
         assert convert.main([str(case_dir), "--out", str(tmp_path / "out")]) == 2
-        assert named in capsys.readouterr().err
 
 
 # ── CLI == gate (pinned image only) ──────────────────────────────

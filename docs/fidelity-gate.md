@@ -148,7 +148,7 @@ Files, by default in `.tmpscratch/convert/<case>/`:
 | `crops/<case>/<node>.png` | design and render crop side by side, one per scored section |
 | `sections.json` | `case`, `environment` (the image, or `unpinned`, and the Playwright version), `sections`, `diagnostics` |
 
-A row in `sections` has `section`, `node_id` (Figma), `template` (matched component), `confidence` (of the match), `score` and `diagnostics`. A diagnostic is `{stage, severity, node_id, message}`. Stage `score` sits on its row: a section the gate skipped has `score: null` and the reason. Stage `convert` holds the converter's own warnings; they name no section today, so they are in the top-level `diagnostics` with `node_id: null`.
+A row in `sections` has `section`, `node_id` (Figma), `template` (matched component), `confidence` (of the match), `score` and `diagnostics`. A diagnostic is `{stage, severity, node_id, message}`. Stage `score` sits on its row: a section the gate skipped has `score: null` and the reason. Stage `convert` holds the converter's own warnings; they carry no node id, so they are all in the top-level `diagnostics` with `node_id: null`, also with `--section`. Some name a Figma layer in the message, so read them when checking one section.
 
 `TestCliEqualsGate` (`make fidelity-gate`) proves the command's scores equal the gate's on every gated case.
 
