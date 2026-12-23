@@ -10,6 +10,7 @@ Principles:
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Any
 
 from app.core.config import get_settings
@@ -31,8 +32,11 @@ def truncate_html(html: str, max_chars: int = 2000) -> str:
 
 
 def format_score_percent(score: float) -> str:
-    """Show the QA service's 0-1 score as a percentage, as the CMS shows it."""
-    return f"{round(score * 100)}%"
+    """Show the QA service's 0-1 score as a percentage, as the CMS shows it.
+
+    Exact halves round up, like the CMS's ``Math.round``; Python's ``round`` sends them to even.
+    """
+    return f"{math.floor(score * 100 + 0.5)}%"
 
 
 def format_qa_result(result: QAResultResponse) -> str:
