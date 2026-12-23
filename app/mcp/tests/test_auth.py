@@ -2,12 +2,30 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+import secrets
+from collections.abc import Iterator
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
+from starlette.types import Receive, Scope, Send
 
+from app.auth.token import create_access_token, create_refresh_token
 from app.core.config import MCPConfig
-from app.mcp.auth import _role_to_scopes, verify_mcp_token
+from app.mcp.auth import _role_to_scopes, current_scopes_var, verify_mcp_token
+from app.mcp.server import MCPAuthMiddleware
+
+_SECRET = secrets.token_urlsafe(32)
+
+
+@pytest.fixture
+def mock_token_settings() -> Iterator[MagicMock]:
+    """Patch app.auth.token.get_settings so real tokens can be minted and decoded."""
+    with patch("app.auth.token.get_settings") as mock:
+        mock.return_value.auth.jwt_secret_key = _SECRET
+        mock.return_value.auth.access_token_expire_minutes = 30
+        mock.return_value.auth.refresh_token_expire_days = 7
+        yield mock
 
 
 class TestRoleToScopes:
@@ -28,16 +46,14 @@ class TestVerifyMCPToken:
     """Async token verification tests."""
 
     @pytest.mark.anyio
+    @pytest.mark.usefixtures("mock_token_settings")
     async def test_valid_token_returns_access_info(self) -> None:
         """Valid JWT returns client_id, role, and scopes."""
-        mock_payload = MagicMock()
-        mock_payload.sub = "user-123"
-        mock_payload.role = "developer"
-
-        with patch("app.auth.token.decode_token", return_value=mock_payload):
-            result = await verify_mcp_token("valid-jwt-token")
+        token = create_access_token(user_id=123, role="developer")
+        with patch("app.auth.token.is_token_revoked", AsyncMock(return_value=False)):
+            result = await verify_mcp_token(token)
             assert result is not None
-            assert result["client_id"] == "user-123"
+            assert result["client_id"] == "123"
             assert result["role"] == "developer"
             assert "read" in result["scopes"]
             assert "write" in result["scopes"]
@@ -58,6 +74,52 @@ class TestVerifyMCPToken:
         ):
             result = await verify_mcp_token("bad-token")
             assert result is None  # No error details returned
+
+
+class TestMCPAuthMiddleware:
+    """The HTTP refusal a client sees, through the ASGI middleware."""
+
+    @staticmethod
+    async def _call(token: str) -> tuple[httpx.Response, list[frozenset[str] | None]]:
+        seen: list[frozenset[str] | None] = []
+
+        async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+            seen.append(current_scopes_var.get())
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"ok"})
+
+        transport = httpx.ASGITransport(app=MCPAuthMiddleware(inner))
+        async with httpx.AsyncClient(transport=transport, base_url="http://mcp") as client:
+            response = await client.post("/", headers={"Authorization": f"Bearer {token}"})
+        return response, seen
+
+    @pytest.mark.anyio
+    @pytest.mark.usefixtures("mock_token_settings")
+    async def test_refresh_token_gets_401(self) -> None:
+        response, seen = await self._call(create_refresh_token(user_id=1))
+        assert response.status_code == 401
+        assert response.json() == {"detail": "Invalid token"}
+        assert seen == []
+
+    @pytest.mark.anyio
+    @pytest.mark.usefixtures("mock_token_settings")
+    async def test_revoked_access_token_gets_401(self) -> None:
+        token = create_access_token(user_id=1, role="admin")
+        with patch("app.auth.token.is_token_revoked", AsyncMock(return_value=True)):
+            response, seen = await self._call(token)
+        assert response.status_code == 401
+        assert response.json() == {"detail": "Invalid token"}
+        assert seen == []
+
+    @pytest.mark.anyio
+    @pytest.mark.usefixtures("mock_token_settings")
+    async def test_valid_access_token_reaches_app_with_role_scopes(self) -> None:
+        # Viewer, not admin: the autouse conftest fixture already grants admin scopes.
+        token = create_access_token(user_id=1, role="viewer")
+        with patch("app.auth.token.is_token_revoked", AsyncMock(return_value=False)):
+            response, seen = await self._call(token)
+        assert response.status_code == 200
+        assert seen == [frozenset({"read"})]
 
 
 class TestStdioScope:

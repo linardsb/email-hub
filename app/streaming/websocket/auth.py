@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from app.auth.models import User
 from app.auth.repository import UserRepository
-from app.auth.token import decode_token, is_token_revoked
+from app.auth.token import AccessRefused, verify_access_token
 from app.core.logging import get_logger
 from app.core.scoped_db import get_scoped_db_context, get_system_db_context
 from app.projects.service import ProjectService
@@ -35,13 +35,14 @@ async def authenticate_websocket(
         logger.info("collab.ws.auth_failed", reason="missing_token")
         return None
 
-    payload = decode_token(token)
-    if payload is None or payload.type != "access":
-        logger.info("collab.ws.auth_failed", reason="invalid_token")
-        return None
-
-    if await is_token_revoked(payload.jti):
-        logger.info("collab.ws.auth_failed", reason="token_revoked", user_id=payload.sub)
+    payload = await verify_access_token(token)
+    if isinstance(payload, AccessRefused):
+        if payload.reason == "revoked" and payload.payload is not None:
+            logger.info(
+                "collab.ws.auth_failed", reason="token_revoked", user_id=payload.payload.sub
+            )
+        else:
+            logger.info("collab.ws.auth_failed", reason="invalid_token")
         return None
 
     # System-scoped: pre-auth resolver, no user yet. UserRepository is tenant-exempt.

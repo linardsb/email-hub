@@ -10,10 +10,13 @@ import jwt as pyjwt
 import pytest
 
 from app.auth.token import (
+    AccessRefused,
+    TokenPayload,
     create_access_token,
     create_refresh_token,
     decode_token,
     is_token_revoked,
+    verify_access_token,
 )
 
 _SECRET = secrets.token_urlsafe(32)
@@ -137,3 +140,38 @@ async def test_revocation_check_fails_open_emits_warning() -> None:
     assert call.args[0] == "auth.token.revocation_check_degraded"
     assert call.kwargs["error_type"] == "_Boom"
     assert "connection refused" in call.kwargs["error"]
+
+
+# ── verify_access_token: the access-token rule REST, websocket and MCP share ──
+
+
+@pytest.mark.usefixtures("mock_token_settings")
+async def test_verify_access_token_accepts_unrevoked_access_token() -> None:
+    token = create_access_token(user_id=7, role="developer")
+    with patch("app.auth.token.is_token_revoked", AsyncMock(return_value=False)):
+        result = await verify_access_token(token)
+    assert isinstance(result, TokenPayload)
+    assert result.sub == 7
+    assert result.role == "developer"
+
+
+@pytest.mark.usefixtures("mock_token_settings")
+async def test_verify_access_token_refuses_garbage() -> None:
+    result = await verify_access_token("not-a-jwt")
+    assert result == AccessRefused(reason="invalid", payload=None)
+
+
+@pytest.mark.usefixtures("mock_token_settings")
+async def test_verify_access_token_refuses_refresh_token() -> None:
+    result = await verify_access_token(create_refresh_token(user_id=7))
+    assert isinstance(result, AccessRefused)
+    assert result.reason == "wrong_type"
+
+
+@pytest.mark.usefixtures("mock_token_settings")
+async def test_verify_access_token_refuses_revoked_token() -> None:
+    token = create_access_token(user_id=7, role="admin")
+    with patch("app.auth.token.is_token_revoked", AsyncMock(return_value=True)):
+        result = await verify_access_token(token)
+    assert isinstance(result, AccessRefused)
+    assert result.reason == "revoked"
