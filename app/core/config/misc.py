@@ -3,6 +3,8 @@
 When any of these grow, promote to a dedicated file under app/core/config/.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -35,6 +37,10 @@ class VoiceConfig(BaseModel):
     rate_limit_run: str = "2/minute"  # VOICE__RATE_LIMIT_RUN
 
 
+# Lowest first: the order is the rank, and a scope includes the ones before it.
+MCPScope = Literal["read", "write", "admin"]
+
+
 class MCPConfig(BaseModel):
     """MCP (Model Context Protocol) server settings."""
 
@@ -49,6 +55,9 @@ class MCPConfig(BaseModel):
     cache_max_size: int = 100  # MCP__CACHE_MAX_SIZE — max cached responses
     cache_ttl: int = 300  # MCP__CACHE_TTL — seconds before cache entries expire
     compress_schemas: bool = True  # MCP__COMPRESS_SCHEMAS — strip verbose schema fields
+    # What a local stdio session (python -m app.mcp) may do, lower scopes included.
+    # HTTP ignores it: there the caller's role decides.
+    stdio_scope: MCPScope = "read"  # MCP__STDIO_SCOPE
 
 
 class EmailEngineConfig(BaseModel):
