@@ -1958,6 +1958,40 @@ class TestColumnWidthFractions:
         groups = [ColumnGroup(column_idx=1, node_id="a", node_name="A", width=600.0)]
         assert compute_column_width_fractions(groups) == ()
 
+    @staticmethod
+    def _sized_groups(spec: list[tuple[str | None, float]]) -> list[ColumnGroup]:
+        return [
+            ColumnGroup(
+                column_idx=idx,
+                node_id=f"c{idx}",
+                node_name=f"C{idx}",
+                width=width,
+                sizing_horizontal=sizing,
+            )
+            for idx, (sizing, width) in enumerate(spec, 1)
+        ]
+
+    def test_fill_columns_share_mean_width(self) -> None:
+        """CE-16 T4a: FILL columns split the FILL total equally; FIXED keeps its px."""
+        groups = self._sized_groups([("FILL", 300.0), ("FILL", 290.0), ("FIXED", 10.0)])
+        assert compute_column_width_fractions(groups) == pytest.approx(  # pyright: ignore[reportUnknownMemberType]
+            (295 / 600, 295 / 600, 10 / 600)
+        )
+
+    def test_hug_keeps_measured_width_beside_fill(self) -> None:
+        """CE-16 T4b: HUG keeps its measured width; the two FILLs average to 250."""
+        groups = self._sized_groups([("HUG", 100.0), ("FILL", 260.0), ("FILL", 240.0)])
+        assert compute_column_width_fractions(groups) == pytest.approx(  # pyright: ignore[reportUnknownMemberType]
+            (100 / 600, 250 / 600, 250 / 600)
+        )
+
+    def test_unknown_sizing_falls_back_to_geometry(self) -> None:
+        """CE-16 T4c: one column without sizing -> plain width / sum, FILLs not averaged."""
+        groups = self._sized_groups([("FILL", 300.0), ("FILL", 280.0), (None, 20.0)])
+        assert compute_column_width_fractions(groups) == pytest.approx(  # pyright: ignore[reportUnknownMemberType]
+            (300 / 600, 280 / 600, 20 / 600)
+        )
+
     def test_analyze_layout_surfaces_fractions(self) -> None:
         """End-to-end: a 400/200 horizontal split lands on the EmailSection."""
         # Sibling header keeps the page from unwrapping the row frame itself
