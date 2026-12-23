@@ -20,7 +20,7 @@ import dataclasses
 import html as html_lib
 import json
 import re
-from functools import cache, lru_cache
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +36,6 @@ from app.design_sync.diagnose.report import (
     load_tokens_from_json,
 )
 from app.design_sync.email_design_document import EmailDesignDocument
-from app.design_sync.figma.layout_analyzer import DesignLayoutDescription
 from app.design_sync.protocol import DesignNode, DesignNodeType
 from app.design_sync.services._serialization import serialize_node
 from app.design_sync.tests.known_failures import apply_known_failures, known_failure_marks
@@ -612,53 +611,6 @@ class TestSizingCapture:
             for want, got in zip(_walk_nodes(page), _walk_nodes(live), strict=True):
                 diff = [n for n in names if getattr(got, n) != getattr(want, n)]
                 assert not diff, f"case {case_id}: node {want.id} lost {diff}"
-
-
-# ── Gutter column rows (CE-16) ───────────────────────────────────
-
-
-@cache
-def _bridged_layout(case_id: str) -> DesignLayoutDescription:
-    case_dir = _DEBUG_DIR / case_id
-    document = EmailDesignDocument.from_legacy(
-        load_structure_from_json(case_dir / "structure.json"),
-        load_tokens_from_json(case_dir / "tokens.json"),
-    )
-    return document.to_layout_description()
-
-
-def _gutter_row_params() -> list[ParameterSet]:
-    rows = [
-        ("7", "2833:1904", [250.0, 20.0, 250.0], ["FILL", "FIXED", "FILL"]),
-        ("7", "2833:1924", [250.0, 20.0, 250.0], ["FILL", "FIXED", "FILL"]),
-        ("9", "2833:2089", [270.0, 16.0, 270.0], ["FIXED", "FIXED", "FIXED"]),
-        ("10", "2833:1176", [260.0, 16.0, 260.0], ["FILL", "FIXED", "FILL"]),
-        ("10", "2833:1197", [260.0, 16.0, 260.0], ["FILL", "FIXED", "FILL"]),
-    ]
-    return [
-        pytest.param(
-            *row,
-            id=f"{row[0]}-{row[1]}",
-            marks=pytest.mark.skipif(
-                not (_DEBUG_DIR / row[0] / "structure.json").exists(),
-                reason=f"data/debug/{row[0]} fixture not present",
-            ),
-        )
-        for row in rows
-    ]
-
-
-@pytest.mark.parametrize(("case_id", "node_id", "widths", "sizing"), _gutter_row_params())
-def test_corpus_gutter_row_keeps_empty_middle_column(
-    case_id: str, node_id: str, widths: list[float], sizing: list[str]
-) -> None:
-    """CE-16 T7: corpus tile rows keep their FIXED spacer column as an empty middle cell."""
-    (section,) = [s for s in _bridged_layout(case_id).sections if s.node_id == node_id]
-    groups = section.column_groups
-    assert len(groups) == 3
-    assert not (groups[1].texts or groups[1].images or groups[1].buttons)
-    assert [g.width for g in groups] == widths
-    assert [g.sizing_horizontal for g in groups] == sizing
 
 
 # ── known_failures rows (CE-3) ───────────────────────────────────

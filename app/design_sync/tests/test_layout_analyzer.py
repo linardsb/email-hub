@@ -1986,10 +1986,10 @@ class TestColumnWidthFractions:
         )
 
     def test_unknown_sizing_falls_back_to_geometry(self) -> None:
-        """CE-16 T4c: one column without sizing -> plain width / sum."""
-        groups = self._sized_groups([("FILL", 300.0), (None, 290.0), ("FIXED", 10.0)])
+        """CE-16 T4c: one column without sizing -> plain width / sum, FILLs not averaged."""
+        groups = self._sized_groups([("FILL", 300.0), ("FILL", 280.0), (None, 20.0)])
         assert compute_column_width_fractions(groups) == pytest.approx(  # pyright: ignore[reportUnknownMemberType]
-            (300 / 600, 290 / 600, 10 / 600)
+            (300 / 600, 280 / 600, 20 / 600)
         )
 
     def test_analyze_layout_surfaces_fractions(self) -> None:

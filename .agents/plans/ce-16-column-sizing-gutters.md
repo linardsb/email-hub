@@ -109,4 +109,4 @@ About 240 lines (expected): code about 70, tests about 170.
 
 ## Operator decisions (Linards, 2026-12-23, after the first build)
 - Q1, slate: accept. Slate's gutter row stays flat in the gate because its tile cards' stroke and radius are not rendered; ledgered as `ce-16-column-card-stroke-not-rendered`.
-- Q2, MJML: fix. `content_three_col.mjml.j2` sizes each column from `section.column_width_fractions` (33.33% when empty), so a gutter row keeps its widths on the MJML output path. Pinned by `test_mjml_templates.py::test_content_three_col_sizes_gutter_row_from_fractions`.
+- Q2, MJML: fix. `content_three_col.mjml.j2` sizes each column from `section.column_width_fractions` (33.33% when empty), each width rounded down so a row never totals over 100% (mjml wraps the last column otherwise), so a gutter row keeps its widths on the MJML output path. Pinned by `test_mjml_templates.py::test_content_three_col_widths_follow_fractions_within_100` over all six corpus cases.

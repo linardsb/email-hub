@@ -2,7 +2,7 @@
 <mj-section background-color="{{ section.bg_color or palette.background }}" padding="{{ section_padding }}">
 {% if section.column_groups %}
 {% for group in section.column_groups %}
-{% set pct = (section.column_width_fractions[loop.index0] * 100)|round(2) if section.column_width_fractions else 33.33 %}
+{% set pct = (section.column_width_fractions[loop.index0] * 100)|round(2, 'floor') if section.column_width_fractions else 33.33 %}
   <mj-column width="{{ pct }}%">
 {% for img in group.images %}
     <mj-image src="https://placehold.co/{{ (img.width or 170)|int }}x{{ (img.height or 170)|int }}" alt="{{ img.node_name }}" width="{{ (img.width or 170)|int }}px" padding="10px 10px" />

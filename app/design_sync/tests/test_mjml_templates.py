@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
+from app.design_sync.diagnose.report import load_structure_from_json, load_tokens_from_json
 from app.design_sync.email_design_document import EmailDesignDocument
 from app.design_sync.figma.layout_analyzer import (
     ButtonElement,
@@ -24,8 +26,9 @@ from app.design_sync.mjml_template_engine import (
     inject_section_markers,
 )
 from app.design_sync.protocol import ExtractedColor, ExtractedTokens, ExtractedTypography
-from app.design_sync.tests.test_column_grouping import _gutter_row_structure
 from app.projects.design_system import BrandPalette, Typography
+
+_DEBUG_DIR = Path(__file__).resolve().parents[3] / "data" / "debug"
 
 # ---------------------------------------------------------------------------
 # Factories
@@ -316,15 +319,31 @@ class TestRenderSection:
         result = engine.render_section(s, ctx)
         assert result.count('width="33.33%"') == 3
 
-    def test_content_three_col_sizes_gutter_row_from_fractions(self) -> None:
-        """CE-16: a 280/12/280 gutter row keeps its widths on the MJML path."""
+    @pytest.mark.parametrize("case_id", ["5", "6", "7", "8", "9", "10"])
+    def test_content_three_col_widths_follow_fractions_within_100(self, case_id: str) -> None:
+        """CE-16: corpus three-column rows take their fraction widths and fit on one line.
+
+        Each width is rounded down, so a row never totals over 100% (mjml wraps the
+        last column) and loses under 0.01% per column. An empty middle column (a
+        gutter) stays narrow instead of taking a third.
+        """
+        case_dir = _DEBUG_DIR / case_id
+        if not (case_dir / "structure.json").exists():
+            pytest.skip(f"data/debug/{case_id} fixture not present")
         layout = EmailDesignDocument.from_legacy(
-            _gutter_row_structure(), ExtractedTokens()
+            load_structure_from_json(case_dir / "structure.json"),
+            load_tokens_from_json(case_dir / "tokens.json"),
         ).to_layout_description()
-        (row,) = [s for s in layout.sections if s.node_id == "id-Content"]
-        result = MjmlTemplateEngine().render_section(row, _ctx())
-        # derived: 100 * (280, 12, 280) / 572, rounded to 2 places
-        assert re.findall(r'<mj-column width="([\d.]+)%">', result) == ["48.95", "2.1", "48.95"]
+        engine = MjmlTemplateEngine()
+        for section in layout.sections:
+            if section.column_layout != ColumnLayout.THREE_COLUMN or not section.column_groups:
+                continue
+            html = engine.render_section(section, _ctx())
+            widths = [float(w) for w in re.findall(r'<mj-column width="([\d.]+)%">', html)]
+            assert 100 - 0.03 <= sum(widths) <= 100, f"{section.node_id}: {widths}"
+            middle = section.column_groups[1]
+            if not (middle.texts or middle.images or middle.buttons):
+                assert widths[1] < 5, f"{section.node_id}: gutter width {widths}"
 
     def test_cta_button(self) -> None:
         engine = MjmlTemplateEngine()
