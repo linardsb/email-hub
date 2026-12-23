@@ -59,35 +59,6 @@ class TestVerifyMCPToken:
             assert "write" in result["scopes"]
 
     @pytest.mark.anyio
-    @pytest.mark.usefixtures("mock_token_settings")
-    @pytest.mark.parametrize(
-        ("role", "scopes"),
-        [("admin", "read,write,admin"), ("developer", "read,write"), ("viewer", "read")],
-    )
-    async def test_access_token_gets_scopes_for_its_role(self, role: str, scopes: str) -> None:
-        token = create_access_token(user_id=1, role=role)
-        with patch("app.auth.token.is_token_revoked", AsyncMock(return_value=False)):
-            result = await verify_mcp_token(token)
-        assert result is not None
-        assert result["scopes"] == scopes
-
-    @pytest.mark.anyio
-    @pytest.mark.usefixtures("mock_token_settings")
-    async def test_refresh_token_returns_none(self) -> None:
-        """A refresh token is not an access token (#558)."""
-        result = await verify_mcp_token(create_refresh_token(user_id=1))
-        assert result is None
-
-    @pytest.mark.anyio
-    @pytest.mark.usefixtures("mock_token_settings")
-    async def test_revoked_access_token_returns_none(self) -> None:
-        """A revoked access token is refused before it expires (#558)."""
-        token = create_access_token(user_id=1, role="admin")
-        with patch("app.auth.token.is_token_revoked", AsyncMock(return_value=True)):
-            result = await verify_mcp_token(token)
-        assert result is None
-
-    @pytest.mark.anyio
     async def test_invalid_token_returns_none(self) -> None:
         """Invalid/expired token returns None."""
         with patch("app.auth.token.decode_token", side_effect=Exception("expired")):

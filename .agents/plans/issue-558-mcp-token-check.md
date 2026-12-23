@@ -27,7 +27,7 @@ Nothing owned the rule "this bearer token is an acceptable access token". REST `
 | `app/mcp/auth.py` | `verify_mcp_token` calls it and logs `mcp.auth_failed` at warning with the reason. Return shape, `_role_to_scopes` and the catch-all unchanged. |
 | `app/auth/tests/test_token.py` | Four owner cases. |
 | `app/auth/tests/test_dependencies.py` | REST refusals for a refresh and a revoked token. |
-| `app/mcp/tests/test_auth.py` | Real tokens: role scopes, refresh and revoked refused, and the same three through `MCPAuthMiddleware`. |
+| `app/mcp/tests/test_auth.py` | Real tokens through `MCPAuthMiddleware`: refresh and revoked get 401, a viewer token reaches the app with `read` scope. The valid-token unit test uses a real token. |
 | `app/streaming/websocket/tests/test_auth.py` | Patch targets move to `app.auth.token.*`; a refresh-token case. |
 
 ## Not doing
