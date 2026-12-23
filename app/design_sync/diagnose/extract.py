@@ -471,7 +471,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         asyncio.run(_async_main(argv))
     except SyncFailedError as exc:
-        logger.error(str(exc))
+        logger.error("design_sync.extract_failed", reason=str(exc))
         sys.exit(1)
 
 

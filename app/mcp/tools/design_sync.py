@@ -10,10 +10,8 @@ Docs: ``docs/fidelity-gate.md`` (Converting one case).
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import os
-import signal
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -36,24 +34,26 @@ _REFUSAL_PREFIX = "convert: "  # the CLI's stderr line when it exits 2
 async def _run_cli(argv: list[str], timeout_s: float) -> tuple[int | None, str]:
     """Run ``argv`` from the repo root: ``(exit code, stderr)``, or ``(None, "")`` on timeout.
 
-    The child leads its own process group, so a timeout also ends the Chromium it started.
+    The child is killed on timeout or cancellation; a Chromium it launched exits when its
+    pipe to the child closes.
     """
     from app.design_sync import fidelity_gate
 
     proc = await asyncio.create_subprocess_exec(
         *argv,
         cwd=fidelity_gate.REPO,
+        stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.PIPE,
-        start_new_session=True,
     )
     try:
         _, stderr = await asyncio.wait_for(proc.communicate(), timeout_s)
     except TimeoutError:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(proc.pid, signal.SIGKILL)
-        await proc.wait()
         return None, ""
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
     return proc.returncode, stderr.decode(errors="replace")
 
 
@@ -62,14 +62,15 @@ async def _convert(case: str, section: int | None) -> tuple[CaseReport, CaseFile
     from app.design_sync import fidelity_gate
     from app.design_sync.diagnose.convert import CaseFiles, CaseReport
 
+    # The command validates the case and writes to its default directory, named from the
+    # validated case. The case path is relative, so refusals carry no server path, and
+    # starts with "./", so it is never read as an option.
     files = CaseFiles.default(case)
     argv = [
         sys.executable,
         "-m",
         "app.design_sync.diagnose.convert",
-        str(fidelity_gate.DEBUG_DIR / case),
-        "--out",
-        str(files.out),
+        f"./{_rel(fidelity_gate.DEBUG_DIR / case)}",
     ]
     if section is not None:
         argv += ["--section", str(section)]

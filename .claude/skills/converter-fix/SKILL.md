@@ -79,7 +79,7 @@ is on disk: no server restart after an edit.
    is still the report.
 
 `extract_design` (a Figma fetch into `data/debug/`) is off by default: the operator has to name it exactly
-in `MCP__TOOL_ALLOWLIST`.
+in `MCP__TOOL_ALLOWLIST`, and it needs `write` scope (`MCP__STDIO_SCOPE=write` over stdio) and `FIGMA_TOKEN`.
 
 ### 3. Regenerate and audit the baselines
 

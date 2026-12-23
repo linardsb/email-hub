@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import sys
+import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,7 @@ def _in_process_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[lis
     """Run the convert CLI in-process, record argv, send output under ``tmp_path``."""
     calls: list[list[str]] = []
     monkeypatch.delenv("FIDELITY_IMAGE", raising=False)
+    monkeypatch.chdir(fidelity_gate.REPO)
     monkeypatch.setattr(convert, "DEFAULT_OUT", tmp_path)
     _fake_render(monkeypatch)
 
@@ -93,9 +95,11 @@ class TestConvertTools:
         )
         assert set(payload["files"]) >= {"html", "render", "composite", "report"}
         for rel in payload["files"].values():
+            assert not Path(rel).is_absolute(), rel
             assert (fidelity_gate.REPO / rel).exists(), rel
         assert payload["crops"]["2833:2109"].endswith("crops/9/2833_2109.png")
         for rel in payload["crops"].values():
+            assert not Path(rel).is_absolute(), rel
             assert (fidelity_gate.REPO / rel).exists(), rel
 
     @pytest.mark.anyio
@@ -133,16 +137,31 @@ class TestConvertTools:
         _in_process_cli(monkeypatch, tmp_path)
         result = await _tool("convert_case")(case="../9", ctx=MagicMock())
         assert result.startswith("refused:")
+        assert str(fidelity_gate.REPO) not in result
+
+    @pytest.mark.anyio
+    async def test_convert_case_path_alias_leaves_fixture_untouched(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A path alias of case 9 must not make the out dir climb out of DEFAULT_OUT."""
+        _in_process_cli(monkeypatch, tmp_path)
+        # Same geometry as .tmpscratch/convert: two levels, so "../../data/debug/9"
+        # would land on tmp_path/data/debug/9 if the case name were joined into the out dir.
+        monkeypatch.setattr(convert, "DEFAULT_OUT", tmp_path / "a" / "b")
+        await _tool("convert_case")(case="../../data/debug/9", ctx=MagicMock())
+        assert not (tmp_path / "data").exists()
 
 
 class TestRunCli:
     @pytest.mark.anyio
     async def test_timeout_kills_child(self) -> None:
         """T9: a child that outlives the timeout yields (None, "")."""
+        start = time.monotonic()
         result = await design_sync._run_cli(
             [sys.executable, "-c", "import time; time.sleep(5)"], 0.2
         )
         assert result == (None, "")
+        assert time.monotonic() - start < 2
 
 
 class TestExtractDesign:
