@@ -2,6 +2,28 @@
 
 The repo's own rules apply in full: `CLAUDE.md` with its hooks and its Definition of Done, `.claude/rules/`, and `.claude/references/conventions.md`. This file adds only what differs for the factory. Where the two disagree, this file wins.
 
+## PIV loop
+
+Work every issue through the repo's PIV skills. Read the skill at `.claude/skills/<name>/SKILL.md` (or load it with the Skill tool) and follow its method. Name the loop and the skills you followed in the stage's result.
+
+- **R-PIV** (research first) for a bug, a regression or behaviour that is broken: the plan stage follows `piv-investigate-issue` and puts the root-cause analysis in its plan; the build stage follows `piv-implement-issue` on that analysis, with a regression test.
+- **PIV** for a feature, a ticket from an epic, or a docs or tooling change: the plan stage follows `piv-plan-implementation`; the build stage follows `piv-implement` on that plan.
+- When the type is unclear, the plan stage asks.
+
+By stage:
+
+- **Build:** before ending as built, run `piv-validate` and quote its verdict in the change's proof. When the change comes back from a check, follow `piv-fix-review-findings`.
+- **Review:** follow `piv-review-changes`. **Tests:** follow `piv-validate`.
+- **Land and discoveries:** no PIV skill.
+
+The factory owns these steps, so skip them in every skill and say you did:
+
+- Branches and worktrees: use the stage's checkout.
+- Never copy or read `.env`, even where `piv-implement` says to.
+- Commits, pushes and the draft pull request go through the build stage's own steps, following `conventions.md`. Do not run `piv-commit`, `piv-create-pr`, `piv-review-pr` or `piv-run-full-loop`.
+- No issue comments, label changes or new issues (`gh issue comment`, `gh issue edit`, `gh issue create`). Follow-ups go in the result, for the discoveries stage.
+- Report files: keep the root-cause analysis, the review and the plan in the stage's result. Write no `docs/issues/` or `.claude/code-reviews/` file. A plan file in `.agents/plans/` only where `CLAUDE.md` asks for one, written by the build stage.
+
 ## Merging
 
 - Only Linards decides a merge. The factory's land stage may merge after Linards's recorded land answer for that change.
