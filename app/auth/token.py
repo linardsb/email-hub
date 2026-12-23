@@ -2,7 +2,8 @@
 
 import datetime
 import uuid
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 
 import jwt
 from jwt import InvalidTokenError
@@ -157,3 +158,40 @@ def decode_token(token: str) -> TokenPayload | None:
     except (InvalidTokenError, KeyError, ValueError) as e:
         logger.warning("auth.token.decode_failed", error=str(e))
         return None
+
+
+AccessRefusalReason = Literal["invalid", "wrong_type", "revoked"]
+
+
+@dataclass(frozen=True)
+class AccessRefused:
+    """Why a bearer token is not an acceptable access token.
+
+    ``payload`` is None only when ``reason`` is ``"invalid"`` (the token did not decode).
+    """
+
+    reason: AccessRefusalReason
+    payload: TokenPayload | None
+
+
+async def verify_access_token(token: str) -> TokenPayload | AccessRefused:
+    """Decide whether a bearer token is an acceptable access token.
+
+    The one rule REST, websocket and MCP authentication share: the token decodes,
+    its type is ``access``, and its ``jti`` is not revoked. Callers keep their own
+    responses and log events.
+
+    Args:
+        token: The encoded JWT token string.
+
+    Returns:
+        The payload if the token is acceptable, otherwise the refusal and its reason.
+    """
+    payload = decode_token(token)
+    if payload is None:
+        return AccessRefused(reason="invalid", payload=None)
+    if payload.type != "access":
+        return AccessRefused(reason="wrong_type", payload=payload)
+    if await is_token_revoked(payload.jti):
+        return AccessRefused(reason="revoked", payload=payload)
+    return payload

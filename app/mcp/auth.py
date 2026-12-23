@@ -1,10 +1,10 @@
 """MCP authentication and per-tool scope enforcement.
 
 Over HTTP, clients pass the same bearer token used for REST API calls; it is
-verified with the Hub's JWT infrastructure and the caller's role decides the
-scopes. Over stdio there is no token: ``MCP__STDIO_SCOPE`` decides them. Either
-way the scopes land in ``current_scopes_var``, which ``require_scope`` checks
-before a tool runs.
+checked by the same rule as REST (``verify_access_token``: an unrevoked access
+token) and the caller's role decides the scopes. Over stdio there is no token:
+``MCP__STDIO_SCOPE`` decides them. Either way the scopes land in
+``current_scopes_var``, which ``require_scope`` checks before a tool runs.
 """
 
 from __future__ import annotations
@@ -45,11 +45,12 @@ async def verify_mcp_token(token: str) -> dict[str, str] | None:
 
     Returns a dict with client_id and scopes if valid, None otherwise.
     """
-    from app.auth.token import decode_token
+    from app.auth.token import AccessRefused, verify_access_token
 
     try:
-        payload = decode_token(token)
-        if payload is None:
+        payload = await verify_access_token(token)
+        if isinstance(payload, AccessRefused):
+            logger.warning("mcp.auth_failed", reason=payload.reason)
             return None
         return {
             "client_id": str(payload.sub),
