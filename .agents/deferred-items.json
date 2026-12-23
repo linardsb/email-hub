@@ -1495,7 +1495,7 @@
       "symptom_if_broken": "A CE-16 change that feeds FIXED/FILL/HUG into compute_column_width_fractions passes a RED test written against _build_column_groups, but on the real converter path every group reads sizing_horizontal=None and column widths fall back to geometry without any error (same inert-bridge trap as RC-A/RC-B).",
       "closes_when": "CE-16 or CE-26 carries sizing_horizontal across from_legacy -> to_layout_description (DocumentColumn and, if used, DocumentSection plus its cache canonical form), with a test that asserts the value on the to_layout_description output.",
       "fix_sketch": "Add sizing_horizontal to DocumentColumn (from_column_group/to_column_group/to_dict/from_dict) when CE-16 starts reading it; decide the DocumentSection side together with the section-cache canonical form.",
-      "notes": "2026-10-05 CE-26 (#466) left this open on purpose: adding the field changes v1 sections that nothing reads yet, and DSL nodes carry their own `sizing`. CE-16 is the first reader and closes it. 2026-12-23 CE-16 (#434) closes it: DocumentColumn carries sizing_horizontal (from_column_group/to_column_group/to_json/from_json, and the v1/v2 column schema def); compute_column_width_fractions reads it. test_bridge_roundtrip.py T5 asserts it on the to_layout_description output and after a JSON round trip. DocumentSection stays without it: nothing reads section sizing, and a gutter change already moves the section cache hash through column_count."
+      "notes": "2026-10-05 CE-26 (#466) left this open on purpose: adding the field changes v1 sections that nothing reads yet, and DSL nodes carry their own `sizing`. CE-16 is the first reader and closes it. 2026-12-23 CE-16 (#434) closes it: DocumentColumn carries sizing_horizontal (from_column_group/to_column_group/to_json/from_json, and the v1/v2 column schema def); compute_column_width_fractions reads it. test_bridge_roundtrip.py T5 asserts it on the to_layout_description output and after a JSON round trip. DocumentSection stays without it: nothing reads section sizing. A kept gutter moves the section cache hash through column_count, but _section_to_canonical (section_cache.py) leaves out column widths and sizing, so a fractions-only change on unchanged geometry can still serve a cached render until the Redis TTL expires (pre-existing since A8)."
     },
     {
       "id": "ce-26-whole-file-documents-exceed-v1-caps",
@@ -1612,7 +1612,8 @@
       "introduced_commit": "pending",
       "summary": "CE-16 keeps an interior FIXED empty column (a gutter) as an empty ColumnGroup, so 2 tiles and 1 gutter render as column-layout-3. When the tiles plus gutters would exceed 4 cells, the gutters are dropped, as before CE-16: a 5th cell has no seed and would lose a tile's content. Code-shape concession; no corpus case has such a row (observed: every gutter row in the corpus has 2 tiles and 1 gutter).",
       "code_refs": [
-        "app/design_sync/figma/layout_analyzer.py (_MAX_ROW_CELLS, _with_interior_gutters)",
+        "app/design_sync/figma/layout_analyzer.py:1278 (_MAX_ROW_CELLS)",
+        "app/design_sync/figma/layout_analyzer.py:1295 (_with_interior_gutters)",
         "app/design_sync/component_matcher.py:278 (_match_column_layout)"
       ],
       "symptom_if_broken": "3 or more tiles render with no gap between them in a design whose row has FIXED gutter columns.",
