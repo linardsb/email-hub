@@ -42,8 +42,6 @@ def register_qa_tools(mcp: FastMCP) -> None:
     async def qa_check(
         html: str,
         ctx: MCPContext,
-        target_clients: list[str] | None = None,
-        skip_checks: list[str] | None = None,
     ) -> str:
         """Validate HTML email against 11 quality gates: HTML structure, CSS client support \
 (Gmail strips <style> tags, Outlook uses Word rendering engine), file size (Gmail clips \

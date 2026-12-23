@@ -176,9 +176,8 @@ class ColumnGroup:
     # border-left divider between hug-row cells (c7 user-info #D9D9D9/1px).
     stroke_color: str | None = None
     stroke_weight: float | None = None
-    # CE-6 (#424) — source frame's layoutSizingHorizontal; read by CE-16.
-    # Dropped at the document bridge (to_layout_description rebuilds this
-    # without it): ledger ce-6-sizing-horizontal-dropped-at-document-bridge
+    # CE-6 (#424) — source frame's layoutSizingHorizontal. Carried by
+    # DocumentColumn; read by compute_column_width_fractions (CE-16).
     sizing_horizontal: str | None = None
 
 
@@ -283,9 +282,8 @@ class EmailSection:
     # blurs/blends are not reproducible in email HTML (ceiling doc §2); this
     # carries the loss into conversion warnings instead of silence.
     effects_summary: str | None = None
-    # CE-6 (#424) — source frame's layoutSizingHorizontal; read by CE-16.
-    # Dropped at the document bridge (to_layout_description rebuilds this
-    # without it): ledger ce-6-sizing-horizontal-dropped-at-document-bridge
+    # CE-6 (#424) — source frame's layoutSizingHorizontal. Not carried by
+    # DocumentSection, so it is lost on the production path; nothing reads it.
     sizing_horizontal: str | None = None
 
 
@@ -1262,19 +1260,57 @@ def _detect_column_layout_with_groups(
 
     # Strategy 2: Auto-layout HORIZONTAL means children are columns
     if node.layout_mode == "HORIZONTAL":
-        frame_children = [
-            c
-            for c in node.children
-            if c.type in _FRAME_TYPES and c.width is not None and c.width > 40
-        ]
-        if len(frame_children) >= 2:
-            columns = _build_column_groups(frame_children)
+        frames = [c for c in node.children if c.type in _FRAME_TYPES and c.width is not None]
+        wide = [c for c in frames if c.width is not None and c.width > 40]
+        if len(wide) >= 2:
+            columns = _build_column_groups(_with_interior_gutters(frames, wide))
             return _layout_from_count(len(columns)), len(columns), columns
 
     # Strategy 3: Position-based — group by Y-position (existing logic)
     columns = _detect_position_columns(node)
     count = len(columns) if columns else 1
     return _layout_from_count(count), count, columns
+
+
+# Widest column row a seed holds (column-layout-4). A row whose gutters would
+# push it past this keeps only its content columns (ledger
+# ce-16-gutters-dropped-above-four-cells).
+_MAX_ROW_CELLS = 4
+
+
+def _is_gutter_column(node: DesignNode) -> bool:
+    """A FIXED-width column with no extractable content: the design's gap (CE-16)."""
+    if node.layout_sizing_horizontal != "FIXED" or not node.width or node.width <= 0:
+        return False
+    buttons = _extract_buttons(node)
+    btn_ids = _collect_button_node_ids(buttons)
+    return not (
+        buttons
+        or _extract_texts(node, exclude_node_ids=btn_ids)
+        or _extract_images(node, exclude_node_ids=btn_ids)
+        or _column_divider_lines(node)
+    )
+
+
+def _with_interior_gutters(
+    children: list[DesignNode], columns: list[DesignNode]
+) -> list[DesignNode]:
+    """``columns`` plus the gutter columns between the first and last of them.
+
+    Returned in ``children`` order. Edge gutters are not kept, and neither are
+    gutters that would make the row wider than ``_MAX_ROW_CELLS``.
+    """
+    if len(columns) < 2:
+        return columns
+    kept = {id(c) for c in columns}
+    positions = [i for i, c in enumerate(children) if id(c) in kept]
+    first, last = positions[0], positions[-1]
+    merged = [
+        c
+        for i, c in enumerate(children)
+        if id(c) in kept or (first < i < last and _is_gutter_column(c))
+    ]
+    return merged if len(merged) <= _MAX_ROW_CELLS else columns
 
 
 def _layout_from_count(count: int) -> ColumnLayout:
@@ -1333,45 +1369,24 @@ def _detect_mj_columns(node: DesignNode) -> list[ColumnGroup]:
             section_node = child
             break
 
-    all_columns: list[ColumnGroup] = []
-    col_idx = 0
-    for child in section_node.children:
-        if child.name.lower().startswith("mj-column"):
-            buttons = _extract_buttons(child)
-            btn_ids = _collect_button_node_ids(buttons)
-            texts = _extract_texts(child, exclude_node_ids=btn_ids)
-            images = _extract_images(child, exclude_node_ids=btn_ids)
-            dividers = _column_divider_lines(child)
-
-            # Skip spacer-only columns (e.g., mj-column containing only mj-spacer)
-            has_content = bool(texts or images or buttons)
-            if not has_content:
-                # Check if all children are spacers
-                is_spacer = all(
-                    c.name.lower().startswith("mj-spacer") or c.name.lower().startswith("spacer")
-                    for c in child.children
-                )
-                if is_spacer:
-                    continue
-
-            col_idx += 1
-            all_columns.append(
-                ColumnGroup(
-                    column_idx=col_idx,
-                    node_id=child.id,
-                    node_name=child.name,
-                    texts=texts,
-                    images=images,
-                    buttons=buttons,
-                    width=child.width,
-                    dividers=dividers,
-                    content_order=_column_content_order(child, texts, images, buttons, dividers),
-                    stroke_color=child.stroke_color,
-                    stroke_weight=child.stroke_weight,
-                    sizing_horizontal=child.layout_sizing_horizontal,
-                )
-            )
-    return all_columns
+    mj_columns = [c for c in section_node.children if c.name.lower().startswith("mj-column")]
+    kept: list[DesignNode] = []
+    for child in mj_columns:
+        buttons = _extract_buttons(child)
+        btn_ids = _collect_button_node_ids(buttons)
+        has_content = bool(
+            buttons
+            or _extract_texts(child, exclude_node_ids=btn_ids)
+            or _extract_images(child, exclude_node_ids=btn_ids)
+        )
+        # Skip spacer-only columns (e.g., mj-column containing only mj-spacer)
+        is_spacer = all(
+            c.name.lower().startswith("mj-spacer") or c.name.lower().startswith("spacer")
+            for c in child.children
+        )
+        if has_content or not is_spacer:
+            kept.append(child)
+    return _build_column_groups(_with_interior_gutters(mj_columns, kept))
 
 
 def _build_column_groups(frame_children: list[DesignNode]) -> list[ColumnGroup]:
@@ -1403,10 +1418,15 @@ def _build_column_groups(frame_children: list[DesignNode]) -> list[ColumnGroup]:
 
 
 def compute_column_width_fractions(groups: list[ColumnGroup]) -> tuple[float, ...]:
-    """Normalize measured column widths into fractions summing to 1.0.
+    """Normalize column widths into fractions summing to 1.0.
 
     A8 (Phase 53 D2): returns ``()`` unless every column has a positive
     measured width — missing data falls back to the seed's equal widths.
+
+    CE-16: when every column carries its Figma horizontal sizing and at least
+    one is FILL, FIXED and HUG columns keep their measured width and the FILL
+    columns share the rest of the row equally. Otherwise the measured widths
+    are used as they are.
     """
     if len(groups) < 2:
         return ()
@@ -1416,6 +1436,11 @@ def compute_column_width_fractions(groups: list[ColumnGroup]) -> tuple[float, ..
             return ()
         widths.append(group.width)
     total = sum(widths)
+    sizings = [g.sizing_horizontal for g in groups]
+    if "FILL" in sizings and all(s in ("FIXED", "HUG", "FILL") for s in sizings):
+        fill_widths = [w for w, s in zip(widths, sizings, strict=True) if s == "FILL"]
+        fill_share = sum(fill_widths) / len(fill_widths)
+        widths = [fill_share if s == "FILL" else w for w, s in zip(widths, sizings, strict=True)]
     return tuple(w / total for w in widths)
 
 

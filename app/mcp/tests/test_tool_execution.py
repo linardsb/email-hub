@@ -108,8 +108,6 @@ class TestQAToolExecution:
             result = await tool_fn(
                 html="<html><body>Hello</body></html>",
                 ctx=ctx,
-                target_clients=None,
-                skip_checks=None,
             )
             assert "PASSED" in result
             assert "100%" in result
@@ -129,8 +127,6 @@ class TestQAToolExecution:
             result = await tool_fn(
                 html="<html><body>Hello</body></html>",
                 ctx=ctx,
-                target_clients=None,
-                skip_checks=None,
             )
             assert "dark_mode" in result
             assert "Missing 'color-scheme: light dark' CSS property on :root" in result
@@ -144,7 +140,7 @@ class TestQAToolExecution:
         _register_qa(mcp)
         tool_fn = mcp._tool_manager._tools["qa_check"].fn
         ctx = MagicMock()
-        result = await tool_fn(html="   ", ctx=ctx, target_clients=None, skip_checks=None)
+        result = await tool_fn(html="   ", ctx=ctx)
         assert "empty" in result.lower()
 
     @pytest.mark.anyio
@@ -154,8 +150,17 @@ class TestQAToolExecution:
         _register_qa(mcp)
         tool_fn = mcp._tool_manager._tools["qa_check"].fn
         ctx = MagicMock()
-        result = await tool_fn(html="x" * 600_000, ctx=ctx, target_clients=None, skip_checks=None)
+        result = await tool_fn(html="x" * 600_000, ctx=ctx)
         assert "too large" in result.lower()
+
+    def test_qa_check_schema_offers_only_supported_params(self) -> None:
+        """The QA engine cannot skip checks or target clients, so the schema must not offer them."""
+        mcp = FastMCP("test")
+        _register_qa(mcp)
+        properties = mcp._tool_manager._tools["qa_check"].parameters["properties"]
+        assert "html" in properties
+        assert "target_clients" not in properties
+        assert "skip_checks" not in properties
 
     async def _run_readiness(
         self, qa_result: QAResultResponse, deliverability: tuple[int, bool, list[str], None]
@@ -573,8 +578,6 @@ class TestToolErrorHandling:
             result = await tool_fn(
                 html="<html><body>Hello</body></html>",
                 ctx=ctx,
-                target_clients=None,
-                skip_checks=None,
             )
             assert "internal error" in result.lower()
             assert "DB connection refused" not in result
@@ -594,8 +597,6 @@ class TestToolErrorHandling:
             await tool_fn(
                 html="<html><body>Hello</body></html>",
                 ctx=ctx,
-                target_clients=None,
-                skip_checks=None,
             )
             mock_logger.exception.assert_called_once()
             call_kwargs = mock_logger.exception.call_args
