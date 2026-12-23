@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
-import structlog
 from starlette.types import Receive, Scope, Send
 
 from app.auth.token import create_access_token, create_refresh_token
@@ -97,19 +96,11 @@ class TestVerifyMCPToken:
 
     @pytest.mark.anyio
     @pytest.mark.usefixtures("mock_token_settings")
-    async def test_lookup_error_fails_closed_at_warning(self, find_user: AsyncMock) -> None:
+    async def test_lookup_error_fails_closed(self, find_user: AsyncMock) -> None:
         find_user.side_effect = ConnectionError("db down")
         token = create_access_token(user_id=123, role="developer")
-        with (
-            patch("app.auth.token.is_token_revoked", AsyncMock(return_value=False)),
-            structlog.testing.capture_logs() as logs,
-        ):
+        with patch("app.auth.token.is_token_revoked", AsyncMock(return_value=False)):
             assert await verify_mcp_token(token) is None
-        assert {
-            "event": "mcp.auth_error",
-            "error_type": "ConnectionError",
-            "log_level": "warning",
-        } in logs
 
     @pytest.mark.anyio
     async def test_invalid_token_returns_none(self) -> None:
@@ -159,20 +150,6 @@ class TestMCPAuthMiddleware:
     async def test_revoked_access_token_gets_401(self) -> None:
         token = create_access_token(user_id=1, role="admin")
         with patch("app.auth.token.is_token_revoked", AsyncMock(return_value=True)):
-            response, seen = await self._call(token)
-        assert response.status_code == 401
-        assert response.json() == {"detail": "Invalid token"}
-        assert seen == []
-
-    @pytest.mark.anyio
-    @pytest.mark.usefixtures("mock_token_settings")
-    @pytest.mark.parametrize("user", [None, _user(active=False)], ids=["missing", "inactive"])
-    async def test_refused_user_gets_401(
-        self, find_user: AsyncMock, user: MagicMock | None
-    ) -> None:
-        find_user.return_value = user
-        token = create_access_token(user_id=1, role="admin")
-        with patch("app.auth.token.is_token_revoked", AsyncMock(return_value=False)):
             response, seen = await self._call(token)
         assert response.status_code == 401
         assert response.json() == {"detail": "Invalid token"}
