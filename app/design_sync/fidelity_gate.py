@@ -275,17 +275,26 @@ def score_rendered_case(
     )
 
 
+def side_by_side(design: Image.Image, render: Image.Image) -> Image.Image:
+    """Design (left) and render (right) on one magenta canvas, 8px apart."""
+    pair = Image.new(
+        "RGB",
+        (design.width + 8 + render.width, max(design.height, render.height)),
+        "magenta",
+    )
+    pair.paste(design, (0, 0))
+    pair.paste(render, (design.width + 8, 0))
+    return pair
+
+
 def _dump_crop_pair(
     out: Path, node_id: str, reference: Image.Image, render: Image.Image, dbox: Box, rbox: Box
 ) -> None:
     """Write design (left) and resized render (right) crops side by side."""
     design_crop = _crop(reference, dbox)
     render_crop = _crop(render, rbox).resize(design_crop.size, Image.Resampling.LANCZOS)
-    pair = Image.new("RGB", (design_crop.width * 2 + 8, design_crop.height), "magenta")
-    pair.paste(design_crop, (0, 0))
-    pair.paste(render_crop, (design_crop.width + 8, 0))
     out.mkdir(parents=True, exist_ok=True)
-    pair.save(out / f"{node_id.replace(':', '_')}.png")
+    side_by_side(design_crop, render_crop).save(out / f"{node_id.replace(':', '_')}.png")
 
 
 # ── Compare ──────────────────────────────────────────────────────
@@ -516,18 +525,22 @@ def load_baseline(path: Path = BASELINE_PATH) -> FidelityBaseline:
     return FidelityBaseline.model_validate_json(path.read_text())
 
 
-def score_cases(cases: list[str], *, dump_crops: bool = False) -> ScoreRun:
-    """Render and score the given cases (pinned image only: needs Chromium)."""
+def render_case(case: str) -> RenderedCase:
+    """Convert a case through the default path and render it (needs Chromium)."""
     import asyncio
 
+    result = run_case_conversion(DEBUG_DIR / case)
+    if result is None or result.layout is None:
+        raise GateError(f"case {case}: missing structure.json/tokens.json")
+    return asyncio.run(render_case_sections(case, result, root_frame(case).width))
+
+
+def score_cases(cases: list[str], *, dump_crops: bool = False) -> ScoreRun:
+    """Render and score the given cases (pinned image only: needs Chromium)."""
     crops = OUT_DIR / "crops" if dump_crops else None
     scored: dict[str, CaseBaseline] = {}
     for case in cases:
-        result = run_case_conversion(DEBUG_DIR / case)
-        if result is None or result.layout is None:
-            raise GateError(f"case {case}: missing structure.json/tokens.json")
-        rendered = asyncio.run(render_case_sections(case, result, root_frame(case).width))
-        scored[case] = score_rendered_case(case, rendered, dump_crops=crops)
+        scored[case] = score_rendered_case(case, render_case(case), dump_crops=crops)
     return ScoreRun(environment=current_environment(), commit=current_commit(), cases=scored)
 
 

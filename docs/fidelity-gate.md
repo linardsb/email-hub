@@ -129,6 +129,29 @@ Each stamp appends `{date, commit, reason, cases}` to `stamps`. `commit` is the 
 - A path that marks a section the template path leaves unmarked (cases 7, 9, 10 have some) fails as `extra`. Adding those sections to the gate is a re-stamp decision for that case, not something the runner allows.
 - `TestRunnerReproducesGate` (`make fidelity-gate`) proves runner == gate on the template path: both score every gated case identically and hold the baseline.
 
+## Converting one case (CE-21)
+
+`app/design_sync/diagnose/convert.py` converts, renders and scores one case with the gate's own functions and writes the result out. It reports scores; it does not compare them with the baseline (`make fidelity-gate` does).
+
+- `make convert-case CASE=9 SECTION=4`: in the pinned image, so the scores are comparable with the baseline.
+- `uv run python -m app.design_sync.diagnose.convert data/debug/9 [--section 4] [--out DIR]`: in the local Chromium (`uv run playwright install chromium` once per Playwright version). Such scores compare only with other runs in the same environment, never with the baseline.
+
+The case must be a directory under `data/debug/` prepared as in "Adding a case"; it does not need a baseline entry. `--section N` (the number in the marker `section_N`, from 0) keeps that section's row; the images always cover the whole design. An unknown section, or a case the gate cannot score, exits 2 with the reason.
+
+Files, by default in `.tmpscratch/convert/<case>/`:
+
+| File | Holds |
+|---|---|
+| `out.html` | the converter's output, unmodified; its image srcs are API paths, so images do not load from disk |
+| `render.png` | the full-page render that was scored |
+| `composite.png` | `reference_1x.png` on the left, `render.png` on the right |
+| `crops/<case>/<node>.png` | design and render crop side by side, one per scored section |
+| `sections.json` | `case`, `environment` (the image, or `unpinned`, and the Playwright version), `sections`, `diagnostics` |
+
+A row in `sections` has `section`, `node_id` (Figma), `template` (matched component), `confidence` (of the match), `score` and `diagnostics`. A diagnostic is `{stage, severity, node_id, message}`. Stage `score` sits on its row: a section the gate skipped has `score: null` and the reason. Stage `convert` holds the converter's own warnings; they name no section today, so they are in the top-level `diagnostics` with `node_id: null`.
+
+`TestCliEqualsGate` (`make fidelity-gate`) proves the command's scores equal the gate's on every gated case.
+
 ## Fixture preparation
 
 `scripts/prepare-fidelity-fixtures.py` (one-shot, needs the untracked design exports) wrote the six references and downscaled the 71 referenced assets of cases 6–10 to ≤ 600px. The full-resolution originals stay at `data/debug/<case>/assets_fullres/` (gitignored); A3 now renders the downscaled copies; for a full-resolution A3 comparison, copy the originals over `assets/` for that run and restore the committed files afterwards with `git checkout -- data/debug`.
