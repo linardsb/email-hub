@@ -178,6 +178,36 @@ class TestExtractDesign:
         assert result == "extract failed: FIGMA_TOKEN is not set"
 
     @pytest.mark.anyio
+    async def test_bad_link_is_a_user_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A link with no file key is reported to the caller, not as an internal error."""
+        monkeypatch.setenv("FIGMA_TOKEN", "tok")
+        result = await _tool("extract_design")(
+            figma_url="https://www.figma.com/proto/ABCdef123/x", node_id="1-2", ctx=MagicMock()
+        )
+        assert result.startswith("extract failed: Could not extract file key")
+        assert "figma.com/design/" in result
+
+    @pytest.mark.anyio
+    async def test_calls_extract_with_key_and_node(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The tool runs diagnose.extract for the link's file key and node, and lists its files."""
+        monkeypatch.setenv("FIGMA_TOKEN", "tok")
+        calls: list[tuple[str, str, str | None]] = []
+
+        async def fake_extract(file_key: str, token: str, *, node_id: str | None = None) -> Path:
+            calls.append((file_key, token, node_id))
+            (tmp_path / "structure.json").write_text("{}")
+            return tmp_path
+
+        monkeypatch.setattr(extract, "extract", fake_extract)
+        raw = await _tool("extract_design")(figma_url=_FIGMA_URL, node_id="1-2", ctx=MagicMock())
+        payload: dict[str, Any] = json.loads(raw)
+        assert calls == [("ABCdef123", "tok", "1-2")]  # pragma: allowlist secret
+        assert payload["files"] == ["structure.json"]
+        assert not Path(payload["out_dir"]).is_absolute()
+
+    @pytest.mark.anyio
     async def test_fetch_403_raises_sync_failed(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """T11: Figma 403 raises SyncFailedError instead of exiting the process."""
         real = httpx.AsyncClient

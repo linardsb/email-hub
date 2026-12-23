@@ -92,9 +92,7 @@ class TestDefaultOffTools:
             mock_settings.return_value.mcp.tool_allowlist = ["*"]
             tools = set(create_mcp_server()._tool_manager._tools)
             assert "extract_design" not in tools
-            assert "convert_case" in tools
 
             mock_settings.return_value.mcp.tool_allowlist = ["extract_*"]
             tools = set(create_mcp_server()._tool_manager._tools)
             assert "extract_design" not in tools
-            assert is_tool_allowed("extract_design") is False

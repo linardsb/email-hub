@@ -51,8 +51,10 @@ def _extract_file_key(figma_url: str) -> str:
     # Handles: figma.com/design/{KEY}/..., figma.com/file/{KEY}/...
     match = re.search(r"figma\.com/(?:design|file)/([a-zA-Z0-9]+)", figma_url)
     if not match:
-        msg = f"Could not extract file key from URL: {figma_url}"
-        raise ValueError(msg)
+        raise SyncFailedError(
+            f"Could not extract file key from URL: {figma_url} "
+            "(expected a figma.com/design/<key>/... or figma.com/file/<key>/... link)"
+        )
     return match.group(1)
 
 
