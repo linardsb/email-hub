@@ -11,7 +11,7 @@ import asyncio
 import json
 import os
 import sys
-from asyncio.subprocess import PIPE, Process
+from asyncio.subprocess import DEVNULL, PIPE, Process
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -171,6 +171,7 @@ def test_read_scope_denies_write_tool(read_session: StdioSession) -> None:
     reply = read_session.chaos_test
     assert reply.is_error, reply.text
     assert "requires scope 'write'" in reply.text
+    assert "MCP__STDIO_SCOPE" in reply.text
 
 
 def test_stdout_carries_only_json_rpc(read_session: StdioSession) -> None:
@@ -216,3 +217,28 @@ async def test_claim_stdout_sends_stray_writers_to_stderr() -> None:
     assert stdout.decode() == "protocol\n"
     assert "stray print" in stderr.decode()
     assert "stray bytes" in stderr.decode()
+
+
+async def test_qa_check_tables_can_resolve_their_foreign_keys() -> None:
+    # An unresolved key fails qa_check when it saves its result. With no stdin, main() sets
+    # the process up, serves nothing and returns. The service is what qa_check loads on
+    # its first call. No database is needed.
+    script = (
+        "from app.mcp.__main__ import main\n"
+        "main()\n"
+        "import app.qa_engine.service\n"
+        "from app.core.database import Base\n"
+        "for table in Base.metadata.tables.values():\n"
+        "    for key in table.foreign_keys:\n"
+        "        key.column\n"
+    )
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", script, cwd=_REPO_ROOT, stdin=DEVNULL, stdout=DEVNULL, stderr=PIPE
+    )
+    try:
+        _, stderr = await asyncio.wait_for(proc.communicate(), _TIMEOUT_S)
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+    assert proc.returncode == 0, stderr.decode()

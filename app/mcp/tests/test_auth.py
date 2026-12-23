@@ -5,10 +5,9 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
-from pydantic import ValidationError
 
-from app.core.config import MCPConfig, MCPScope
-from app.mcp.auth import _role_to_scopes, scopes_up_to, verify_mcp_token
+from app.core.config import MCPConfig
+from app.mcp.auth import _role_to_scopes, verify_mcp_token
 
 
 class TestRoleToScopes:
@@ -62,21 +61,5 @@ class TestVerifyMCPToken:
 
 
 class TestStdioScope:
-    @pytest.mark.parametrize(
-        ("scope", "expected"),
-        [
-            ("read", ["read"]),
-            ("write", ["read", "write"]),
-            ("admin", ["read", "write", "admin"]),
-        ],
-    )
-    def test_scope_includes_lower_scopes(self, scope: MCPScope, expected: list[str]) -> None:
-        assert scopes_up_to(scope) == expected
-
     def test_defaults_to_read(self) -> None:
         assert MCPConfig().stdio_scope == "read"
-
-    def test_unknown_scope_is_rejected(self) -> None:
-        # model_validate, because the type checkers reject MCPConfig(stdio_scope="owner").
-        with pytest.raises(ValidationError):
-            MCPConfig.model_validate({"stdio_scope": "owner"})

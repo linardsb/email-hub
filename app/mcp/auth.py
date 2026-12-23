@@ -33,6 +33,10 @@ current_scopes_var: ContextVar[frozenset[str] | None] = ContextVar(
     "mcp_current_scopes", default=None
 )
 
+# What a refused caller can do about it, added to the refusal. Set by an entry
+# point whose scopes the operator configures; HTTP callers have a role instead.
+scope_hint_var: ContextVar[str] = ContextVar("mcp_scope_hint", default="")
+
 F = TypeVar("F", bound=Callable[..., Any])
 
 
@@ -102,7 +106,9 @@ def require_scope(scope: MCPScope) -> Callable[[F], F]:
                     required_scope=scope,
                     granted_scopes=sorted(scopes) if scopes else [],
                 )
-                raise ToolError(f"Permission denied: tool '{tool_name}' requires scope '{scope}'")
+                denied = f"Permission denied: tool '{tool_name}' requires scope '{scope}'"
+                hint = scope_hint_var.get()
+                raise ToolError(f"{denied}. {hint}" if hint else denied)
             return await fn(*args, **kwargs)
 
         wrapper._mcp_required_scope = scope  # type: ignore[attr-defined]

@@ -26,7 +26,16 @@ Local stdio sessions get a fixed scope from a setting, default `read`; no token.
 | `app/mcp/__main__.py` | `main()` claims stdout, loads settings, sets up logging, sets the scopes, serves. Claiming comes first because loading settings can log. |
 | `mcp-config.json` | Drop `HUB_API_KEY`, which nothing reads. The scope is not put here: it would override the operator's own setting. |
 | `docs/ARCHITECTURE.md`, `.env.example` | Describe stdio access; regenerate. |
-| `app/mcp/tests/test_stdio.py`, `app/mcp/tests/test_auth.py` | Subprocess sessions in raw JSON-RPC; unit tests for the scope rule and the setting. |
+| `app/mcp/tests/test_stdio.py`, `app/mcp/tests/test_auth.py` | Subprocess sessions in raw JSON-RPC; a unit test for the default scope. The existing role tests guard the scope rule. |
+
+Added after the first review:
+
+| Finding | Change |
+|---|---|
+| F1: tools that save a QA result always failed over stdio | `main()` imports the `email_engine` and `templates` models. `qa_results` has foreign keys to their tables, and only the web app's routes loaded them. Not at module top, because loading them logs. |
+| F2: the refusal did not say how to raise the scope | `scope_hint_var` in `app/mcp/auth.py`, empty by default and set only by the stdio entry point. The HTTP message is unchanged. |
+| F3: the client config block did not state its conditions | The docstring says where and with which Python the client must launch it. |
+| F4, F5: tests that guarded nothing new | Two tests removed from `test_auth.py`. |
 
 **Why the file descriptor and not the logger:** redirecting only structlog leaves prints, library handlers and child processes on stdout, and it would edit a function the HTTP app uses.
 
@@ -37,6 +46,7 @@ Local stdio sessions get a fixed scope from a setting, default `read`; no token.
 1. `test_stdio.py` fails on the unfixed code, then passes.
 2. `app/mcp/tests` passes with the existing role and scope tests unedited.
 3. `make check-full`.
+4. `qa_check` over stdio against a scratch Postgres (review F1).
 
 ## Not in this change
 
