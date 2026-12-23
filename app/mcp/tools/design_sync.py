@@ -158,7 +158,8 @@ same `environment`."""
             if isinstance(converted, str):
                 return converted
             report, files = converted
-            row = report.sections[0]
+            # By name: another call on this case may have rewritten sections.json since.
+            row = {r.section: r for r in report.sections}[f"section_{section}"]
             crop = files.crop(report.case, row.node_id) if row.score is not None else None
             payload = {
                 "case": report.case,
