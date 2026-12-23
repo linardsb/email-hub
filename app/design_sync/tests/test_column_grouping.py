@@ -436,6 +436,7 @@ class TestGutterColumns:
 
         section = _row_section(layout.sections)
         assert [g.node_name for g in section.column_groups] == ["Left", "Right"]
+        assert [g.column_idx for g in section.column_groups] == [1, 2]
 
     def test_gutters_dropped_when_row_exceeds_four_cells(self) -> None:
         """CE-16 T3b: 3 tiles + 2 gutters would be 5 cells, so the gutters are dropped."""
@@ -502,6 +503,7 @@ class TestGutterColumns:
             "mj-column-left",
             "mj-column-right",
         ]
+        assert [g.column_idx for g in section.column_groups] == [1, 2]
 
 
 _SECTION_RE = re.compile(r"<!-- section:(section_\d+) -->(.*?)<!-- /section:\1 -->", re.DOTALL)
