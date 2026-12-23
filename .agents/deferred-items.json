@@ -875,7 +875,7 @@
       ],
       "symptom_if_broken": "A design-width image inside a column that F9/G7 shrank renders wider than its cell in Outlook (columns misalign / image clips), while Chromium and the G9 attr==max-width gate stay green.",
       "closes_when": "The column rescalers also rewrite the contained <img>'s width= attr + inline max-width when they shrink the column, OR the G9 gate gains an 'img <= enclosing ghost-td width' check.",
-      "notes": "The uncovered half of the F3 latent that G9's attr==max-width lock (phase-53g-g9-img-width-attr-outlook) explicitly does NOT reach — see the Non-Goals of plan .agents/plans/53-g9-outlook-ghost-gate.md. The stronger img<=cell check was deliberately scoped out of G9. CE-8 (#426, 2026-12-02): image-over-caption peel cells (component_matcher.py _fills_image_caption_column) stamp width=\"272\" (the design width) with width:100% on web; 272 < the 296/295px peel cell, so no overflow in the current corpus. A column narrower than its image's design width would hit this entry's symptom."
+      "notes": "The uncovered half of the F3 latent that G9's attr==max-width lock (phase-53g-g9-img-width-attr-outlook) explicitly does NOT reach — see the Non-Goals of plan .agents/plans/53-g9-outlook-ghost-gate.md. The stronger img<=cell check was deliberately scoped out of G9. CE-8 (#426, 2026-12-02): image-over-caption peel cells (component_matcher.py _fills_image_caption_column) stamp width=\"272\" (the design width) with width:100% on web; 272 < the 296/295px peel cell, so no overflow in the current corpus. A column narrower than its image's design width would hit this entry's symptom. CE-16 (#434, 2026-12-23): gutter rows in cases 7, 9 and 10 now render as column-layout-3 and A8 rewrites them, but their tile images are width:100% with no width attribute (observed in the converted HTML), so a narrower column cannot overflow; the pinned icons are 24/28px."
     },
     {
       "id": "phase-53f-column-width-budget",
@@ -1477,10 +1477,11 @@
       "id": "ce-6-sizing-horizontal-dropped-at-document-bridge",
       "phase": "ce-6",
       "title": "sizing_horizontal is dropped at the EmailDesignDocument bridge, so CE-16 would read None on the production path",
-      "status": "deferred",
+      "status": "closed",
       "severity": "known-bug",
       "introduced": "2026-10-05",
       "introduced_commit": "pending",
+      "closed_commit": "pending",
       "summary": "PR #474 review F1. CE-6 sets sizing_horizontal on ColumnGroup and EmailSection, but production conversion goes through document.to_layout_description(), and DocumentColumn.from_column_group/to_column_group and DocumentSection.from_email_section rebuild both without it (read-confirmed). compute_column_width_fractions then reruns on the rebuilt groups. Keeping the field off DocumentSection was a CE-6 plan decision (GOTCHA :252), so this is a code-shape concession, not a CE-6 regression: nothing reads the field yet.",
       "code_refs": [
         "app/design_sync/email_design_document.py:953 (DocumentColumn.from_column_group)",
@@ -1494,7 +1495,7 @@
       "symptom_if_broken": "A CE-16 change that feeds FIXED/FILL/HUG into compute_column_width_fractions passes a RED test written against _build_column_groups, but on the real converter path every group reads sizing_horizontal=None and column widths fall back to geometry without any error (same inert-bridge trap as RC-A/RC-B).",
       "closes_when": "CE-16 or CE-26 carries sizing_horizontal across from_legacy -> to_layout_description (DocumentColumn and, if used, DocumentSection plus its cache canonical form), with a test that asserts the value on the to_layout_description output.",
       "fix_sketch": "Add sizing_horizontal to DocumentColumn (from_column_group/to_column_group/to_dict/from_dict) when CE-16 starts reading it; decide the DocumentSection side together with the section-cache canonical form.",
-      "notes": "2026-10-05 CE-26 (#466) left this open on purpose: adding the field changes v1 sections that nothing reads yet, and DSL nodes carry their own `sizing`. CE-16 is the first reader and closes it."
+      "notes": "2026-10-05 CE-26 (#466) left this open on purpose: adding the field changes v1 sections that nothing reads yet, and DSL nodes carry their own `sizing`. CE-16 is the first reader and closes it. 2026-12-23 CE-16 (#434) closes it: DocumentColumn carries sizing_horizontal (from_column_group/to_column_group/to_json/from_json, and the v1/v2 column schema def); compute_column_width_fractions reads it. test_bridge_roundtrip.py T5 asserts it on the to_layout_description output and after a JSON round trip. DocumentSection stays without it: nothing reads section sizing, and a gutter change already moves the section cache hash through column_count."
     },
     {
       "id": "ce-26-whole-file-documents-exceed-v1-caps",
@@ -1600,6 +1601,22 @@
       ],
       "symptom_if_broken": "A D2 hero with no button shows a coloured empty strip where the button cell was, while the rest of the section keeps the seed background.",
       "closes_when": "With the CTA pruned, the _outer colour lands on the outer table for every D2 seed, pinned by a rendered test with no CTA fill."
+    },
+    {
+      "id": "ce-16-gutters-dropped-above-four-cells",
+      "phase": "ce-16",
+      "title": "Rows of 3 or more tiles with FIXED gutters keep the fused rendering, because the widest column seed is column-layout-4",
+      "status": "deferred",
+      "severity": "speculative",
+      "introduced": "2026-12-23",
+      "introduced_commit": "pending",
+      "summary": "CE-16 keeps an interior FIXED empty column (a gutter) as an empty ColumnGroup, so 2 tiles and 1 gutter render as column-layout-3. When the tiles plus gutters would exceed 4 cells, the gutters are dropped, as before CE-16: a 5th cell has no seed and would lose a tile's content. Code-shape concession; no corpus case has such a row (observed: every gutter row in the corpus has 2 tiles and 1 gutter).",
+      "code_refs": [
+        "app/design_sync/figma/layout_analyzer.py (_MAX_ROW_CELLS, _with_interior_gutters)",
+        "app/design_sync/component_matcher.py:278 (_match_column_layout)"
+      ],
+      "symptom_if_broken": "3 or more tiles render with no gap between them in a design whose row has FIXED gutter columns.",
+      "closes_when": "A seed or renderer path holds more than 4 cells in one row and _MAX_ROW_CELLS is raised or removed, with a test on a 3-tile, 2-gutter row."
     }
   ],
   "tooling_followups": [
