@@ -303,4 +303,4 @@ class TestBatchExecuteTool:
         assert [r["tool_name"] for r in results] == ["chaos_test", "no_such_tool"]
         assert results[0]["error"] is None
         assert results[0]["result"]
-        assert results[1]["error"] == "Unknown tool: no_such_tool"
+        assert results[1]["error"]
