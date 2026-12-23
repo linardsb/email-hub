@@ -1111,7 +1111,8 @@ def _column_cta_row(btn: ButtonElement, *, column_width: float | None = None) ->
     The anchor markup (fill/text color, radius, stroke, design-sourced label
     typography) is unchanged from the pre-B2 bare ``<a>`` — only the enclosing
     ``<tr><td>`` is new. CE-11 pairs the anchor with a VML twin for classic
-    Outlook, never wider than the column.
+    Outlook, never wider than the column. The cell carries the design's
+    alignment (#566) for both twins; without one it inherits the seed's.
     """
     btn_url = html.escape(_safe_url(btn.url))
     bg = _safe_color(btn.fill_color, "#0066cc")
@@ -1135,7 +1136,10 @@ def _column_cta_row(btn: ButtonElement, *, column_width: float | None = None) ->
         stroke_weight_px=max(1, stroke_px) if border_css else None,
         max_width=int(column_width) if column_width is not None else 600,
     )
-    return f"<tr><td>{render_vml_button(vml, anchor)}</td></tr>"
+    cell = "<td>"
+    if btn.align in _ALLOWED_TEXT_ALIGN:
+        cell = f'<td align="{btn.align}" style="text-align:{btn.align};">'
+    return f"<tr>{cell}{render_vml_button(vml, anchor)}</td></tr>"
 
 
 _MAX_COMPOSITE_DEPTH = 3

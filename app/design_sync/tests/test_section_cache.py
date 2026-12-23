@@ -162,6 +162,18 @@ class TestComputeSectionHash:
             s2, tokens, container_width=600
         )
 
+    def test_different_button_align(self) -> None:
+        """#566: a button moved in the design must not reuse the cached section."""
+        left, center = (
+            compute_section_hash(
+                _make_section(buttons=[ButtonElement(node_id="b1", text="Go", align=align)]),
+                _make_tokens(),
+                container_width=600,
+            )
+            for align in ("left", "center")
+        )
+        assert left != center
+
     def test_different_container_width(self) -> None:
         """Different container width produces different hash."""
         section = _make_section()
