@@ -1,5 +1,5 @@
-import type { NextAuthRequest } from "next-auth";
-import { auth } from "../../../../../auth";
+import { NextRequest } from "next/server";
+import { readSession } from "../../../../../auth";
 
 const BACKEND_URL = (() => {
   const url = process.env.BACKEND_URL;
@@ -12,11 +12,11 @@ const BACKEND_URL = (() => {
 
 /**
  * Proxy all /api/v1/* requests to the FastAPI backend.
- * Injects the JWT access token from the NextAuth session. Wrapped in `auth()` so a
- * session refreshed here writes its cookie back: the backend rotates refresh tokens,
- * and this route sits outside the middleware matcher.
+ * Injects the JWT access token from the NextAuth session. Never refreshes the session
+ * or writes its cookie: a slow response would overwrite or delay a rotated refresh token.
+ * The client refreshes through /api/auth/session before it calls (see lib/auth-fetch.ts).
  */
-async function proxy(req: NextAuthRequest) {
+async function proxy(req: NextRequest) {
   const url = new URL(req.url);
   const target = `${BACKEND_URL}${url.pathname}${url.search}`;
 
@@ -34,10 +34,14 @@ async function proxy(req: NextAuthRequest) {
 
   // Always overwrite Authorization with the session token when a session exists.
   // Never trust a client-supplied Authorization header on this proxy.
-  const accessToken = req.auth?.accessToken;
-  if (accessToken) {
-    headers.set("Authorization", `Bearer ${accessToken}`);
-  } else {
+  try {
+    const session = await readSession();
+    if (session?.accessToken) {
+      headers.set("Authorization", `Bearer ${session.accessToken}`);
+    } else {
+      headers.delete("Authorization");
+    }
+  } catch {
     headers.delete("Authorization");
   }
 
@@ -56,10 +60,8 @@ async function proxy(req: NextAuthRequest) {
   });
 }
 
-const handler = auth(proxy);
-
-export const GET = handler;
-export const POST = handler;
-export const PUT = handler;
-export const PATCH = handler;
-export const DELETE = handler;
+export const GET = proxy;
+export const POST = proxy;
+export const PUT = proxy;
+export const PATCH = proxy;
+export const DELETE = proxy;

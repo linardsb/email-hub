@@ -191,7 +191,6 @@ class AuthService:
             logger.warning("auth.refresh_locked", user_id=user_id)
             raise AccountLockedError("Account is temporarily locked")
 
-        logger.info("auth.token_refreshed", user_id=user.id)
         return RefreshResponse(
             access_token=create_access_token(user.id, user.role),
             refresh_token=create_refresh_token(user.id),

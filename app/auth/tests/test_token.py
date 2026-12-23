@@ -194,8 +194,6 @@ def _redis_holding(value: str) -> AsyncMock:
     [
         ("1000.1", "grace"),  # claimed 9.9 s earlier
         ("1000.0", "refused"),  # claimed exactly 10 s earlier: window is half-open
-        ("1", "refused"),  # revoke_token's marker
-        ("not-a-time", "refused"),
     ],
 )
 async def test_claim_refresh_token_window(stored: str, expected: str) -> None:

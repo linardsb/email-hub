@@ -150,11 +150,7 @@ async def claim_refresh_token(jti: str, ttl_seconds: int) -> RefreshClaim:
             detail="Redis unavailable - token revocation check skipped (fail-open)",
         )
         return "claimed"
-    try:
-        claimed_at = float(value) if value is not None else None
-    except ValueError:
-        claimed_at = None
-    if claimed_at is not None and now - claimed_at < _REFRESH_REUSE_GRACE_SECONDS:
+    if value is not None and now - float(value) < _REFRESH_REUSE_GRACE_SECONDS:
         return "grace"
     return "refused"
 

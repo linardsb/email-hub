@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Generator
+from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -16,6 +17,7 @@ from app.auth.service import AuthService
 from app.auth.token import create_refresh_token, decode_token, revoke_token
 from app.core.rate_limit import limiter
 from app.main import app
+from app.shared.models import utcnow
 
 URL = "/api/v1/auth/refresh"
 _SECRET = secrets.token_urlsafe(32)
@@ -27,6 +29,7 @@ class FakeRedis:
 
     def __init__(self) -> None:
         self.store: dict[str, str] = {}
+        self.ttl: dict[str, int | None] = {}
         self.fail = False
 
     async def get(self, key: str) -> str | None:
@@ -43,18 +46,23 @@ class FakeRedis:
     async def set(
         self, key: str, value: str, *, nx: bool = False, ex: int | None = None
     ) -> bool | None:
-        _ = ex
         if self.fail:
             raise ConnectionError("redis down")
         if nx and key in self.store:
             return None
         self.store[key] = value
+        self.ttl[key] = ex
         return True
 
     def age_claims(self, seconds: float) -> None:
-        """Move every stored claim time `seconds` into the past (no-op for revoked `"1"`)."""
-        for key, value in self.store.items():
-            if key.startswith(_REVOKED_PREFIX) and value != "1":
+        """Let `seconds` pass: expire claims whose TTL ran out, age the rest (not revoked `"1"`)."""
+        for key, value in list(self.store.items()):
+            if not key.startswith(_REVOKED_PREFIX) or value == "1":
+                continue
+            ttl = self.ttl.get(key)
+            if ttl is not None and ttl <= seconds:
+                del self.store[key]
+            else:
                 self.store[key] = str(float(value) - seconds)
 
 
@@ -75,11 +83,16 @@ def redis() -> Generator[FakeRedis]:
 
 
 @pytest.fixture
-def client(redis: FakeRedis) -> Generator[TestClient]:
+def user() -> User:
+    return _user()
+
+
+@pytest.fixture
+def client(redis: FakeRedis, user: User) -> Generator[TestClient]:
     _ = redis
     service = AuthService(AsyncMock())
     service.repo = MagicMock()
-    service.repo.find_by_id = AsyncMock(return_value=_user())
+    service.repo.find_by_id = AsyncMock(return_value=user)
     app.dependency_overrides[get_service] = lambda: service
     limiter.enabled = False
     with (
@@ -108,7 +121,7 @@ class TestRefreshReplay:
         token = create_refresh_token(1)
         assert _refresh(client, token)[0] == 200
 
-        redis.age_claims(11)
+        redis.age_claims(7 * 86400 - 60)  # a minute before the token itself expires
         status, body = _refresh(client, token)
 
         assert status == 401
@@ -125,6 +138,20 @@ class TestRefreshReplay:
         assert first_status == second_status == 200
         assert second["refresh_token"] not in (token, first["refresh_token"])
         assert second["access_token"]
+
+
+class TestRefreshFailure:
+    def test_token_survives_a_refresh_refused_by_lockout(
+        self, client: TestClient, redis: FakeRedis, user: User
+    ) -> None:
+        token = create_refresh_token(1)
+        user.locked_until = utcnow() + timedelta(minutes=15)
+        assert _refresh(client, token)[0] == 423
+
+        user.locked_until = None
+        redis.age_claims(15 * 60)
+
+        assert _refresh(client, token)[0] == 200
 
 
 class TestRefreshRotation:

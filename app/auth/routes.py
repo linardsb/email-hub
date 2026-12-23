@@ -98,6 +98,8 @@ async def refresh_token(
             detail="Invalid or expired refresh token",
         )
 
+    # Issue before claiming: a locked account or database error must not use up the token.
+    response = await service.refresh_tokens(payload.sub)
     claim = await claim_refresh_token(payload.jti, ttl_seconds=_refresh_ttl_seconds())
     if claim == "refused":
         logger.warning("auth.token.refresh_failed", reason="reused_or_revoked")
@@ -106,7 +108,6 @@ async def refresh_token(
             detail="Invalid or expired refresh token",
         )
 
-    response = await service.refresh_tokens(payload.sub)
     logger.info("auth.token.refresh_completed", user_id=payload.sub, grace=claim == "grace")
     return response
 
