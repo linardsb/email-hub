@@ -13,6 +13,7 @@ upstream CVE may appear in both registries when both gates flag it.
 |---|---|---|---|---|---|---|
 | pip | [CVE-2026-3219](https://github.com/advisories/GHSA-58qw-9mgm-455v) (GHSA-58qw-9mgm-455v) | medium | 26.0.1 | No upstream patch released; vulnerability is in pip's parsing of attacker-crafted package files (tar+ZIP). We resolve only against PyPI through `uv` and do not pip-install attacker-controlled URLs. Same item tracked as Dependabot #101 in `docs/dependabot-status.md`. | pip releases a patched version | Linards |
 | pip | [PYSEC-2026-196](https://osv.dev/vulnerability/PYSEC-2026-196) | high | 26.1.1 | Newly disclosed (fix: pip 26.1.2). pip is the installer, not a project dependency; we resolve only against PyPI through `uv` and do not pip-install attacker-controlled URLs. Same low-reachability rationale as CVE-2026-3219 above. | bump pip to >=26.1.2 | Linards |
+| pillow | [CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) (GHSA-rr9w-vmjp-9cg9) | medium | 13.0.0 | No patched release (affects <= 13.0.0, the latest). The crash needs ImageMath integer division or modulo by -1 on a crafted image. No tracked Python file calls ImageMath, and no other installed package references it. | Pillow releases a patched version | Linards |
 
 CI invocation lives at `.github/workflows/ci.yml` (backend job, `pip-audit` step) and `Makefile :: ci-be`.
 
