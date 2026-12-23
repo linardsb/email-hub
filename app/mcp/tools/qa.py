@@ -2,14 +2,23 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from mcp.server.fastmcp import FastMCP
 
 from app.core.logging import get_logger
 from app.mcp import MCPContext
 from app.mcp.auth import require_scope
-from app.mcp.formatting import format_qa_result, format_simple_result, to_dict, truncate_html
+from app.mcp.formatting import (
+    format_qa_result,
+    format_score_percent,
+    format_simple_result,
+    to_dict,
+    truncate_html,
+)
+
+if TYPE_CHECKING:
+    from app.qa_engine.schemas import QAResultResponse
 
 logger = get_logger(__name__)
 
@@ -57,7 +66,7 @@ Output: Markdown report with overall score, failed checks with fixes, and recomm
                 service = QAEngineService(db)
                 request = QARunRequest(html=html)  # pyright: ignore[reportCallIssue]
                 result = await service.run_checks(request)
-            return format_qa_result(to_dict(result))
+            return format_qa_result(result)
         except Exception:
             logger.exception("mcp.tool_error", tool="qa_check")
             return "QA check failed due to an internal error. Please try again."
@@ -96,7 +105,6 @@ Output: Markdown report with go/no-go verdict, per-dimension scores, and priorit
             async with get_db_context() as db:
                 qa_service = QAEngineService(db)
                 qa_result = await qa_service.run_checks(QARunRequest(html=html))  # pyright: ignore[reportCallIssue]
-            results["qa"] = to_dict(qa_result)
 
             # Deliverability
             await ctx.report_progress(progress=0.4, total=1.0)
@@ -129,7 +137,7 @@ Output: Markdown report with go/no-go verdict, per-dimension scores, and priorit
             results["outlook"] = to_dict(detector.analyze(html))
 
             await ctx.report_progress(progress=1.0, total=1.0)
-            return _format_production_readiness(results)
+            return _format_production_readiness(qa_result, results)
         except Exception:
             logger.exception("mcp.tool_error", tool="email_production_readiness")
             return "Production readiness check failed due to an internal error."
@@ -236,29 +244,32 @@ Output: Predicted summary, category with confidence, clipping risk, and optimiza
             return "Gmail prediction failed due to an internal error."
 
 
-def _format_production_readiness(results: dict[str, Any]) -> str:
+def _format_production_readiness(qa: QAResultResponse, results: dict[str, Any]) -> str:
     """Format combined production readiness report."""
     lines: list[str] = []
 
-    qa_score = results.get("qa", {}).get("overall_score", 0)
-    deliv_score = results.get("deliverability", {}).get("score", 0)
+    deliv = results.get("deliverability", {})
+    deliv_score = deliv.get("score", 0)
     outlook_deps = len(results.get("outlook", {}).get("dependencies", []))
 
-    # Go/no-go verdict
-    go = qa_score >= 85 and deliv_score >= 70
+    # Go/no-go verdict: QA and deliverability each decide their own pass
+    go = qa.passed and bool(deliv.get("passed"))
     verdict = "READY FOR PRODUCTION" if go else "NOT READY — fixes required"
     lines.append(f"## {verdict}")
-    lines.append(f"- **QA Score:** {qa_score}/100")
+    lines.append(
+        f"- **QA Score:** {format_score_percent(qa.overall_score)} "
+        f"({qa.checks_passed}/{qa.checks_total} checks passed)"
+    )
     lines.append(f"- **Deliverability:** {deliv_score}/100")
     lines.append(f"- **Outlook Dependencies:** {outlook_deps}")
     lines.append("")
 
     # Detail sections
     lines.append("### QA Results")
-    lines.append(format_qa_result(results.get("qa", {})))
+    lines.append(format_qa_result(qa))
     lines.append("")
     lines.append("### Deliverability")
-    lines.append(format_simple_result(results.get("deliverability", {}), "Deliverability"))
+    lines.append(format_simple_result(deliv, "Deliverability"))
 
     if gmail := results.get("gmail"):
         lines.append("\n### Gmail Prediction")
