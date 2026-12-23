@@ -106,3 +106,7 @@ About 240 lines (expected): code about 70, tests about 170.
 - AC5: 600px side-by-side of cases 10, 9 (and 7) against the hand builds shows the tiles separated.
 - AC6: full-corpus A3 before/after and `make fidelity-gate`; no non-target drop beyond jitter; gutter-row sections reported by node id.
 - AC7: `make check-full` green on head.
+
+## Operator decisions (Linards, 2026-12-23, after the first build)
+- Q1, slate: accept. Slate's gutter row stays flat in the gate because its tile cards' stroke and radius are not rendered; ledgered as `ce-16-column-card-stroke-not-rendered`.
+- Q2, MJML: fix. `content_three_col.mjml.j2` sizes each column from `section.column_width_fractions` (33.33% when empty), so a gutter row keeps its widths on the MJML output path. Pinned by `test_mjml_templates.py::test_content_three_col_sizes_gutter_row_from_fractions`.

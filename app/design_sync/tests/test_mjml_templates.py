@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
+from app.design_sync.email_design_document import EmailDesignDocument
 from app.design_sync.figma.layout_analyzer import (
     ButtonElement,
     ColumnGroup,
@@ -21,6 +24,7 @@ from app.design_sync.mjml_template_engine import (
     inject_section_markers,
 )
 from app.design_sync.protocol import ExtractedColor, ExtractedTokens, ExtractedTypography
+from app.design_sync.tests.test_column_grouping import _gutter_row_structure
 from app.projects.design_system import BrandPalette, Typography
 
 # ---------------------------------------------------------------------------
@@ -311,6 +315,16 @@ class TestRenderSection:
         )
         result = engine.render_section(s, ctx)
         assert result.count('width="33.33%"') == 3
+
+    def test_content_three_col_sizes_gutter_row_from_fractions(self) -> None:
+        """CE-16: a 280/12/280 gutter row keeps its widths on the MJML path."""
+        layout = EmailDesignDocument.from_legacy(
+            _gutter_row_structure(), ExtractedTokens()
+        ).to_layout_description()
+        (row,) = [s for s in layout.sections if s.node_id == "id-Content"]
+        result = MjmlTemplateEngine().render_section(row, _ctx())
+        # derived: 100 * (280, 12, 280) / 572, rounded to 2 places
+        assert re.findall(r'<mj-column width="([\d.]+)%">', result) == ["48.95", "2.1", "48.95"]
 
     def test_cta_button(self) -> None:
         engine = MjmlTemplateEngine()

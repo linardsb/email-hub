@@ -1618,6 +1618,23 @@
       ],
       "symptom_if_broken": "3 or more tiles render with no gap between them in a design whose row has FIXED gutter columns.",
       "closes_when": "A seed or renderer path holds more than 4 cells in one row and _MAX_ROW_CELLS is raised or removed, with a test on a 3-tile, 2-gutter row."
+    },
+    {
+      "id": "ce-16-column-card-stroke-not-rendered",
+      "phase": "ce-16",
+      "title": "A column frame with a uniform stroke and corner radius (a tile card) renders with no border or radius, so a kept gutter between same-colour tiles is invisible",
+      "status": "deferred",
+      "severity": "known-bug",
+      "introduced": "2026-12-23",
+      "introduced_commit": "pending",
+      "summary": "CE-16 keeps the FIXED gutter between slate's two tiles (case 9 2833:2089) as a 15px empty cell, but the per-section gate score stays flat (0.9452 -> 0.9451, observed, pinned image): each tile is an mj-column with a 1px #545454 stroke and a 12px radius in structure.json, and the converter draws neither. Tile and gutter are the same dark colour, so the gap cannot be seen. ColumnGroup carries stroke_color/stroke_weight, but _apply_column_dividers only turns it into a border-left divider on hug rows, and the column corner radius is not captured on ColumnGroup at all. Accepted at CE-16 (Linards, 2026-12-23) as a separate defect.",
+      "code_refs": [
+        "app/design_sync/component_renderer.py:2503 (_apply_column_dividers - hug-row border-left only)",
+        "app/design_sync/figma/layout_analyzer.py:177 (ColumnGroup.stroke_color - no corner radius field)"
+      ],
+      "symptom_if_broken": "Two tiles drawn as bordered cards with a FIXED gutter between them render as one undivided dark block: the gutter cell exists in the HTML but nothing separates the tiles visually (slate Place|Temperature).",
+      "closes_when": "A non-hug column frame with a uniform stroke (and its corner radius) renders as a bordered cell, and slate's 2833:2089 per-section gate score rises beyond the margin.",
+      "notes": "Sibling of phase-53g-g7-per-side-stroke-capture, whose summary names the same c9 row: there the uniform stroke on a full-width column is treated as a box, not a divider, and gets no border. That entry is about per-side strokes; this one is about drawing the box."
     }
   ],
   "tooling_followups": [
