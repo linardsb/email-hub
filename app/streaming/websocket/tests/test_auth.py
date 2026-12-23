@@ -25,18 +25,26 @@ async def test_authenticate_missing_token() -> None:
 
 
 @pytest.mark.anyio
-@patch("app.streaming.websocket.auth.decode_token", return_value=None)
+@patch("app.auth.token.decode_token", return_value=None)
 async def test_authenticate_invalid_token(mock_decode: AsyncMock) -> None:
     result = await authenticate_websocket("bad-token")
     assert result is None
 
 
 @pytest.mark.anyio
-@patch("app.streaming.websocket.auth.is_token_revoked", new_callable=AsyncMock, return_value=True)
-@patch("app.streaming.websocket.auth.decode_token")
+@patch("app.auth.token.is_token_revoked", new_callable=AsyncMock, return_value=True)
+@patch("app.auth.token.decode_token")
 async def test_authenticate_revoked_token(mock_decode: AsyncMock, mock_revoked: AsyncMock) -> None:
     mock_decode.return_value = _make_payload()
     result = await authenticate_websocket("revoked-token")
+    assert result is None
+
+
+@pytest.mark.anyio
+@patch("app.auth.token.decode_token")
+async def test_authenticate_refresh_token(mock_decode: AsyncMock) -> None:
+    mock_decode.return_value = _make_payload(token_type="refresh")
+    result = await authenticate_websocket("refresh-token")
     assert result is None
 
 
@@ -54,8 +62,8 @@ def _mock_db_ctx() -> MagicMock:
 
 @pytest.mark.anyio
 @patch("app.streaming.websocket.auth.get_system_db_context", new_callable=_mock_db_ctx)
-@patch("app.streaming.websocket.auth.is_token_revoked", new_callable=AsyncMock, return_value=False)
-@patch("app.streaming.websocket.auth.decode_token")
+@patch("app.auth.token.is_token_revoked", new_callable=AsyncMock, return_value=False)
+@patch("app.auth.token.decode_token")
 async def test_authenticate_user_not_found(
     mock_decode: AsyncMock,
     mock_revoked: AsyncMock,
@@ -72,8 +80,8 @@ async def test_authenticate_user_not_found(
 
 @pytest.mark.anyio
 @patch("app.streaming.websocket.auth.get_system_db_context", new_callable=_mock_db_ctx)
-@patch("app.streaming.websocket.auth.is_token_revoked", new_callable=AsyncMock, return_value=False)
-@patch("app.streaming.websocket.auth.decode_token")
+@patch("app.auth.token.is_token_revoked", new_callable=AsyncMock, return_value=False)
+@patch("app.auth.token.decode_token")
 async def test_authenticate_success_admin(
     mock_decode: AsyncMock,
     mock_revoked: AsyncMock,
@@ -93,8 +101,8 @@ async def test_authenticate_success_admin(
 
 @pytest.mark.anyio
 @patch("app.streaming.websocket.auth.get_system_db_context", new_callable=_mock_db_ctx)
-@patch("app.streaming.websocket.auth.is_token_revoked", new_callable=AsyncMock, return_value=False)
-@patch("app.streaming.websocket.auth.decode_token")
+@patch("app.auth.token.is_token_revoked", new_callable=AsyncMock, return_value=False)
+@patch("app.auth.token.decode_token")
 async def test_authenticate_success_viewer(
     mock_decode: AsyncMock,
     mock_revoked: AsyncMock,

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
 from app.auth.repository import UserRepository
-from app.auth.token import decode_token, is_token_revoked
+from app.auth.token import AccessRefused, verify_access_token
 from app.core.database import get_db
 from app.core.logging import get_logger
 
@@ -63,21 +63,20 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    payload = decode_token(credentials.credentials)
-    if payload is None or payload.type != "access":
+    # Revocation is checked here on every request, never cached.
+    payload = await verify_access_token(credentials.credentials)
+    if isinstance(payload, AccessRefused):
+        if payload.reason == "revoked" and payload.payload is not None:
+            logger.warning("auth.token_revoked", jti=payload.payload.jti)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token has been revoked",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         logger.warning("auth.token_invalid", reason="decode_failed_or_wrong_type")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    # Check token revocation denylist (always, never cached)
-    if await is_token_revoked(payload.jti):
-        logger.warning("auth.token_revoked", jti=payload.jti)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token has been revoked",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
