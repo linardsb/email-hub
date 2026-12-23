@@ -261,10 +261,11 @@ class TestWordBoxArithmetic:
 
     def test_gate_catches_overflow(self) -> None:
         """Inflating a c7 ghost past ``container - inset`` (Sum td still == W) -> OVERFLOW."""
-        # Keep Σtd == W while inflating: 512->560 and every 256->280 (280+280=560),
+        # Keep Σtd == W while inflating the first 512 ghost (the CE-16 gutter row,
+        # 245+19+248): 512->560 and its first column 245->293 (293+19+248=560),
         # so the ghost stays self-consistent and only the container-fit check trips.
         over = _mutate(_load("7"), 'width="512"', 'width="560"', n=1)
-        over = _mutate(over, 'width="256" valign="top"', 'width="280" valign="top"', n=-1)
+        over = _mutate(over, 'width="245" valign="top"', 'width="293" valign="top"', n=1)
         assert any("OVERFLOW" in v for v in _check(over))
 
     def test_gate_catches_self_inconsistency(self) -> None:

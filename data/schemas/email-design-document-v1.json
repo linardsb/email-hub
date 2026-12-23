@@ -451,6 +451,11 @@
         "content_order": { "type": "array", "items": { "type": "string" }, "default": [] },
         "stroke_color": { "type": ["string", "null"], "default": null },
         "stroke_weight": { "type": ["number", "null"], "default": null },
+        "sizing_horizontal": {
+          "type": ["string", "null"],
+          "enum": ["FIXED", "HUG", "FILL", null],
+          "default": null
+        },
         "texts": {
           "type": "array",
           "items": { "$ref": "#/$defs/text" },
