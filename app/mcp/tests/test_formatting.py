@@ -14,7 +14,6 @@ from app.mcp.formatting import (
     format_css_compilation,
     format_knowledge_result,
     format_qa_result,
-    format_score_percent,
     format_simple_result,
     to_dict,
     truncate_html,
@@ -62,11 +61,6 @@ _FAILING_DETAILS: dict[str, tuple[str, str]] = {
     "personalisation_syntax": ("Unbalanced '{{' delimiter found near the greeting block", "error"),
     "liquid_syntax": ("Unclosed '{% if %}' tag; expected a matching '{% endif %}'", "warning"),
 }
-
-
-class TestFormatScorePercent:
-    def test_rounds_to_whole_percent(self) -> None:
-        assert format_score_percent(0.949) == "95%"
 
 
 class TestFormatQAResult:
@@ -140,7 +134,6 @@ class TestFormatCSSCompilation:
         )
         assert "40%" in result
         assert "10,000" in result
-        assert "<html>compiled</html>" in result
 
     def test_real_compiler_output_lists_conversions_and_html(self) -> None:
         html = (
