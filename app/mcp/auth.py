@@ -1,8 +1,9 @@
 """MCP authentication and per-tool scope enforcement.
 
 Over HTTP, clients pass the same bearer token used for REST API calls; it is
-checked by the same rule as REST (``verify_access_token``: an unrevoked access
-token) and the caller's role decides the scopes. Over stdio there is no token:
+checked by the same rules as REST (``verify_access_token``: an unrevoked access
+token; ``resolve_active_user``: its user exists and is active) and the token's
+role decides the scopes. Over stdio there is no token:
 ``MCP__STDIO_SCOPE`` decides them. Either way the scopes land in
 ``current_scopes_var``, which ``require_scope`` checks before a tool runs.
 """
@@ -45,20 +46,29 @@ async def verify_mcp_token(token: str) -> dict[str, str] | None:
 
     Returns a dict with client_id and scopes if valid, None otherwise.
     """
+    # Lazy: app.core.scoped_db imports app.auth.dependencies, and this module loads early.
+    from app.auth.dependencies import UserRefused, resolve_active_user
     from app.auth.token import AccessRefused, verify_access_token
+    from app.core.scoped_db import get_system_db_context
 
     try:
         payload = await verify_access_token(token)
         if isinstance(payload, AccessRefused):
             logger.warning("mcp.auth_failed", reason=payload.reason)
             return None
+        # System-scoped: pre-auth resolver, no user yet. UserRepository is tenant-exempt.
+        async with get_system_db_context() as db:
+            user = await resolve_active_user(db, payload.sub)
+        if isinstance(user, UserRefused):
+            logger.warning("mcp.auth_failed", reason=user.reason, user_id=user.user_id)
+            return None
         return {
             "client_id": str(payload.sub),
             "role": payload.role,
             "scopes": ",".join(_role_to_scopes(payload.role)),
         }
-    except Exception:
-        logger.debug("mcp.auth_failed", reason="token_decode_error")
+    except Exception as exc:
+        logger.warning("mcp.auth_error", error_type=type(exc).__name__)
         return None
 
 
