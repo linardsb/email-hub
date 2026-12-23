@@ -1,9 +1,10 @@
-"""MCP authentication via existing Hub bearer tokens.
+"""MCP authentication and per-tool scope enforcement.
 
-MCP clients pass the same bearer token used for REST API calls.
-This module provides token verification using the Hub's JWT infrastructure
-plus the per-tool scope-enforcement decorator that gates write/admin tools
-against the caller's role-derived scopes.
+Over HTTP, clients pass the same bearer token used for REST API calls; it is
+verified with the Hub's JWT infrastructure and the caller's role decides the
+scopes. Over stdio there is no token: ``MCP__STDIO_SCOPE`` decides them. Either
+way the scopes land in ``current_scopes_var``, which ``require_scope`` checks
+before a tool runs.
 """
 
 from __future__ import annotations
@@ -11,25 +12,30 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable
 from contextvars import ContextVar
-from typing import Any, Literal, TypeVar
+from typing import Any, TypeVar, get_args
 
 from mcp.server.fastmcp.exceptions import ToolError
 
+from app.core.config import MCPScope
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
-Scope = Literal["read", "write", "admin"]
-_ALLOWED_SCOPES: frozenset[str] = frozenset({"read", "write", "admin"})
+_SCOPES: tuple[MCPScope, ...] = get_args(MCPScope)  # lowest first
 
-# Per-request scope set, populated by ``MCPAuthMiddleware`` before the
-# request reaches the FastMCP tool dispatcher. The middleware and the
-# tool handler run in the same asyncio task chain, so ContextVar is the
-# cleanest cross-cutting transport that does not require touching the
-# FastMCP context object's internals.
+# Scopes granted to the current caller. ``MCPAuthMiddleware`` sets it per HTTP
+# request, before the request reaches the FastMCP tool dispatcher; the stdio
+# entry point sets it once per process. The setter and the tool handler run in
+# the same asyncio task chain, so ContextVar is the cleanest cross-cutting
+# transport that does not require touching the FastMCP context object's
+# internals.
 current_scopes_var: ContextVar[frozenset[str] | None] = ContextVar(
     "mcp_current_scopes", default=None
 )
+
+# What a refused caller can do about it, added to the refusal. Set by an entry
+# point whose scopes the operator configures; HTTP callers have a role instead.
+scope_hint_var: ContextVar[str] = ContextVar("mcp_scope_hint", default="")
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -57,18 +63,19 @@ async def verify_mcp_token(token: str) -> dict[str, str] | None:
 
 def _role_to_scopes(role: str) -> list[str]:
     """Map Hub roles to MCP scopes."""
-    scope_map = {
-        "admin": ["read", "write", "admin"],
-        "developer": ["read", "write"],
-        "viewer": ["read"],
-    }
-    return scope_map.get(role, ["read"])
+    highest: dict[str, MCPScope] = {"admin": "admin", "developer": "write", "viewer": "read"}
+    return scopes_up_to(highest.get(role, "read"))
 
 
-def require_scope(scope: Scope) -> Callable[[F], F]:
+def scopes_up_to(scope: MCPScope) -> list[str]:
+    """Return ``scope`` and every scope below it, lowest first."""
+    return list(_SCOPES[: _SCOPES.index(scope) + 1])
+
+
+def require_scope(scope: MCPScope) -> Callable[[F], F]:
     """Marker decorator: declare the scope a tool requires to execute.
 
-    Wraps the tool with a permission check that reads the per-request
+    Wraps the tool with a permission check that reads the caller's
     scope set from ``current_scopes_var`` and raises ``ToolError`` if
     the required scope is missing. Also tags the wrapper with
     ``_mcp_required_scope`` so the server-side default-deny startup
@@ -84,8 +91,8 @@ def require_scope(scope: Scope) -> Callable[[F], F]:
     ``_wrap_cacheable_tools`` runs *inside* this scope check (deny
     before cache lookup).
     """
-    if scope not in _ALLOWED_SCOPES:
-        raise ValueError(f"unknown scope {scope!r}; expected one of {sorted(_ALLOWED_SCOPES)}")
+    if scope not in _SCOPES:
+        raise ValueError(f"unknown scope {scope!r}; expected one of {sorted(_SCOPES)}")
 
     def decorator(fn: F) -> F:
         @functools.wraps(fn)
@@ -99,7 +106,9 @@ def require_scope(scope: Scope) -> Callable[[F], F]:
                     required_scope=scope,
                     granted_scopes=sorted(scopes) if scopes else [],
                 )
-                raise ToolError(f"Permission denied: tool '{tool_name}' requires scope '{scope}'")
+                denied = f"Permission denied: tool '{tool_name}' requires scope '{scope}'"
+                hint = scope_hint_var.get()
+                raise ToolError(f"{denied}. {hint}" if hint else denied)
             return await fn(*args, **kwargs)
 
         wrapper._mcp_required_scope = scope  # type: ignore[attr-defined]

@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from app.core.config import MCPConfig
 from app.mcp.auth import _role_to_scopes, verify_mcp_token
 
 
@@ -57,3 +58,8 @@ class TestVerifyMCPToken:
         ):
             result = await verify_mcp_token("bad-token")
             assert result is None  # No error details returned
+
+
+class TestStdioScope:
+    def test_defaults_to_read(self) -> None:
+        assert MCPConfig().stdio_scope == "read"
