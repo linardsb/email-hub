@@ -63,6 +63,24 @@ Make the smallest change that turns the tests green. While iterating, lint only 
 Keep email HTML table-only (CLAUDE.md "Email HTML is table-only"); `make golden-conformance`
 (Makefile:154) enforces it.
 
+**Iterate on one section through the hub MCP tools (optional).** The tools run the CE-21 command
+(`docs/fidelity-gate.md` § Converting one case) in a child process, so each call converts the code as it
+is on disk: no server restart after an edit.
+
+1. Connect once, local scope (the default), not committed: `claude mcp add email-hub -- uv run python -m app.mcp`.
+2. Before the change, call `convert_case(case)`. Keep its rows and `environment` as "before".
+3. After each change, look at the target with `score_section(case, N)` and open the crop at the path it
+   returns.
+4. Keep a change only when the target section's score rises and a fresh `convert_case(case)` shows no
+   other section dropping by more than the gate's `margin` (`data/debug/fidelity_baseline.json`; the rule
+   is in `docs/fidelity-gate.md` § The rule). Read a drop on a target case by `references/a3-scoring.md`
+   § The jitter rule.
+5. Compare only runs with the same `environment`. These are gate scores, not A3: step 5's full-corpus A3
+   is still the report.
+
+`extract_design` (a Figma fetch into `data/debug/`) is off by default: the operator has to name it exactly
+in `MCP__TOOL_ALLOWLIST`, and it needs `write` scope (`MCP__STDIO_SCOPE=write` over stdio) and `FIGMA_TOKEN`.
+
 ### 3. Regenerate and audit the baselines
 
 Follow `references/baselines-and-gates.md` § Regen-and-audit exactly. In short: capture every corpus case

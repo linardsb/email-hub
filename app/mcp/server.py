@@ -25,6 +25,7 @@ from app.mcp.optimization import (
 from app.mcp.resources import register_resources
 from app.mcp.tools.agents import register_agent_tools
 from app.mcp.tools.ai import register_ai_tools
+from app.mcp.tools.design_sync import register_design_sync_tools
 from app.mcp.tools.email import register_email_tools
 from app.mcp.tools.knowledge import register_knowledge_tools
 from app.mcp.tools.qa import register_qa_tools
@@ -89,6 +90,7 @@ def create_mcp_server() -> FastMCP:
     register_knowledge_tools(mcp)
     register_email_tools(mcp)
     register_rendering_tools(mcp)
+    register_design_sync_tools(mcp)
     register_template_tools(mcp)
     register_ai_tools(mcp)
     register_agent_tools(mcp)

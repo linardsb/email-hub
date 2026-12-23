@@ -254,7 +254,7 @@ def score_rendered_case(
             score = score_section(reference, render, dbox, rbox)
             sections[node_id] = SectionBaseline(marker=marker, score=score, design_box=dbox)
             if dump_crops is not None:
-                _dump_crop_pair(dump_crops / case, node_id, reference, render, dbox, rbox)
+                _dump_crop_pair(crop_path(dump_crops, case, node_id), reference, render, dbox, rbox)
 
     manifest: CaseManifest = load_case_manifest(case_dir)
     logger.info(
@@ -287,14 +287,19 @@ def side_by_side(design: Image.Image, render: Image.Image) -> Image.Image:
     return pair
 
 
+def crop_path(crops_dir: Path, case: str, node_id: str) -> Path:
+    """Where a section's crop pair is written under ``crops_dir``."""
+    return crops_dir / case / f"{node_id.replace(':', '_')}.png"
+
+
 def _dump_crop_pair(
-    out: Path, node_id: str, reference: Image.Image, render: Image.Image, dbox: Box, rbox: Box
+    path: Path, reference: Image.Image, render: Image.Image, dbox: Box, rbox: Box
 ) -> None:
     """Write design (left) and resized render (right) crops side by side."""
     design_crop = _crop(reference, dbox)
     render_crop = _crop(render, rbox).resize(design_crop.size, Image.Resampling.LANCZOS)
-    out.mkdir(parents=True, exist_ok=True)
-    side_by_side(design_crop, render_crop).save(out / f"{node_id.replace(':', '_')}.png")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    side_by_side(design_crop, render_crop).save(path)
 
 
 # ── Compare ──────────────────────────────────────────────────────
