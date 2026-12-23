@@ -1291,6 +1291,19 @@
           ],
           "default": null
         },
+        "sizing_horizontal": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "FIXED",
+            "HUG",
+            "FILL",
+            null
+          ],
+          "default": null
+        },
         "texts": {
           "type": "array",
           "items": {

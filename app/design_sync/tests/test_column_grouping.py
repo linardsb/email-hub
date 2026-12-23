@@ -3,16 +3,30 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 
+import pytest
+
+from app.design_sync.converter_service import DesignConverterService
+from app.design_sync.email_design_document import EmailDesignDocument
 from app.design_sync.figma.layout_analyzer import (
     ColumnGroup,
     ColumnLayout,
+    EmailSection,
+    NamingConvention,
     _build_column_groups,
     _detect_column_layout_with_groups,
     _detect_mj_columns,
+    _detect_naming_convention,
+    _get_section_candidates,
     analyze_layout,
 )
-from app.design_sync.protocol import DesignFileStructure, DesignNode, DesignNodeType
+from app.design_sync.protocol import (
+    DesignFileStructure,
+    DesignNode,
+    DesignNodeType,
+    ExtractedTokens,
+)
 
 
 def _node(
@@ -65,6 +79,118 @@ def _image_node(name: str, *, width: float = 300, height: float = 200) -> Design
 def _make_structure(sections: list[DesignNode]) -> DesignFileStructure:
     page = _node("Page 1", ntype=DesignNodeType.PAGE, children=sections, height=None)
     return DesignFileStructure(file_name="test.fig", pages=[page])
+
+
+def _sized(node: DesignNode, sizing: str) -> DesignNode:
+    return dataclasses.replace(node, layout_sizing_horizontal=sizing)
+
+
+# CE-16: two 280px tiles around a 12px FIXED gutter (sum 572).
+_GUTTER_FRACTIONS = (280 / 572, 12 / 572, 280 / 572)
+
+
+def _gutter_row_structure() -> DesignFileStructure:
+    """CE-16 T1 tree: generic HORIZONTAL row [FILL 280 text+image, FIXED 12 empty, FILL 280 text].
+
+    The sibling header keeps the page from unwrapping the row into separate sections.
+    """
+    header = _node("Header", y=0, height=80, children=[_text_node("header-text", "Header copy")])
+    row = _node(
+        "Content",
+        y=80,
+        height=200,
+        width=572,
+        layout_mode="HORIZONTAL",
+        children=[
+            _sized(
+                _node(
+                    "Left",
+                    width=280,
+                    x=0,
+                    children=[
+                        _image_node("left-image", width=280, height=150),
+                        _text_node("left-text", "Left tile copy"),
+                    ],
+                ),
+                "FILL",
+            ),
+            _sized(_node("Gutter", width=12, x=280), "FIXED"),
+            _sized(
+                _node(
+                    "Right",
+                    width=280,
+                    x=292,
+                    children=[_text_node("right-text", "Right tile copy")],
+                ),
+                "FILL",
+            ),
+        ],
+    )
+    return _make_structure([header, row])
+
+
+def _mj_gutter_row_structure() -> DesignFileStructure:
+    """CE-16 T2 tree: T1's row mj-named; the middle mj-column holds only an mj-spacer."""
+    header = _node(
+        "mj-section-header",
+        y=0,
+        height=80,
+        children=[
+            _node("mj-column-header", children=[_text_node("mj-text-header", "Header copy")]),
+        ],
+    )
+    row = _node(
+        "mj-section-row",
+        y=80,
+        height=200,
+        width=572,
+        layout_mode="HORIZONTAL",
+        children=[
+            _sized(
+                _node(
+                    "mj-column-left",
+                    width=280,
+                    x=0,
+                    children=[
+                        _image_node("mj-image-left", width=280, height=150),
+                        _text_node("mj-text-left", "Left tile copy"),
+                    ],
+                ),
+                "FILL",
+            ),
+            _sized(
+                _node(
+                    "mj-column-gutter",
+                    width=12,
+                    x=280,
+                    children=[_node("mj-spacer-gutter", width=12, height=20)],
+                ),
+                "FIXED",
+            ),
+            _sized(
+                _node(
+                    "mj-column-right",
+                    width=280,
+                    x=292,
+                    children=[_text_node("mj-text-right", "Right tile copy")],
+                ),
+                "FILL",
+            ),
+        ],
+    )
+    return _make_structure([header, row])
+
+
+def _assert_gutter_row(section: EmailSection) -> None:
+    """The CE-16 gutter row: 3 cells, empty FIXED middle, measured fractions."""
+    groups = section.column_groups
+    assert [g.sizing_horizontal for g in groups] == ["FILL", "FIXED", "FILL"]
+    middle = groups[1]
+    assert not (middle.texts or middle.images or middle.buttons)
+    assert [g.column_idx for g in groups] == [1, 2, 3]
+    assert section.column_layout == ColumnLayout.THREE_COLUMN
+    assert section.column_count == 3
+    assert section.column_width_fractions == pytest.approx(_GUTTER_FRACTIONS)  # pyright: ignore[reportUnknownMemberType]
 
 
 # ── MJML Column Detection ──
@@ -257,6 +383,158 @@ class TestColumnGroupSizing:
         ]
         layout = analyze_layout(_make_structure(sections))
         assert layout.sections[1].sizing_horizontal == "FILL"
+
+
+# ── Gutter Columns (CE-16) ──
+
+
+def _horizontal_row(columns: list[DesignNode]) -> DesignFileStructure:
+    header = _node("Header", y=0, height=80, children=[_text_node("header-text", "Header copy")])
+    row = _node("Content", y=80, height=200, layout_mode="HORIZONTAL", children=columns)
+    return _make_structure([header, row])
+
+
+def _row_section(layout_sections: list[EmailSection]) -> EmailSection:
+    (section,) = [s for s in layout_sections if s.node_id in ("id-Content", "id-mj-section-row")]
+    return section
+
+
+class TestGutterColumns:
+    def test_auto_layout_interior_fixed_gutter_is_kept(self) -> None:
+        """CE-16 T1: a FIXED empty column between two tiles is an empty ColumnGroup."""
+        structure = _gutter_row_structure()
+        page = structure.pages[0]
+        assert _detect_naming_convention(_get_section_candidates(page)) != NamingConvention.MJML
+
+        layout = analyze_layout(structure)
+
+        section_ids = {s.node_id for s in layout.sections}
+        assert section_ids.isdisjoint({"id-Left", "id-Gutter", "id-Right"})
+        _assert_gutter_row(_row_section(layout.sections))
+
+    def test_mj_interior_fixed_spacer_column_is_kept(self) -> None:
+        """CE-16 T2: the same row mj-named; the FIXED spacer-only mj-column is a gutter."""
+        structure = _mj_gutter_row_structure()
+        page = structure.pages[0]
+        assert _detect_naming_convention(_get_section_candidates(page)) == NamingConvention.MJML
+
+        layout = analyze_layout(structure)
+
+        _assert_gutter_row(_row_section(layout.sections))
+
+    @pytest.mark.parametrize("position", ["leading", "trailing"])
+    def test_edge_fixed_empty_column_is_not_a_gutter(self, position: str) -> None:
+        """CE-16 T3a: a FIXED empty column before the first / after the last tile is dropped."""
+        tiles = [
+            _sized(_node("Left", width=280, children=[_text_node("lt", "Left")]), "FILL"),
+            _sized(_node("Right", width=280, children=[_text_node("rt", "Right")]), "FILL"),
+        ]
+        edge = _sized(_node("Edge", width=12), "FIXED")
+        columns = [edge, *tiles] if position == "leading" else [*tiles, edge]
+
+        layout = analyze_layout(_horizontal_row(columns))
+
+        section = _row_section(layout.sections)
+        assert [g.node_name for g in section.column_groups] == ["Left", "Right"]
+        assert [g.column_idx for g in section.column_groups] == [1, 2]
+
+    def test_gutters_dropped_when_row_exceeds_four_cells(self) -> None:
+        """CE-16 T3b: 3 tiles + 2 gutters would be 5 cells, so the gutters are dropped."""
+        columns: list[DesignNode] = []
+        for idx, name in enumerate(("A", "B", "C")):
+            if idx:
+                columns.append(_sized(_node(f"Gutter {idx}", width=12), "FIXED"))
+            columns.append(
+                _sized(_node(name, width=180, children=[_text_node(f"t-{name}", name)]), "FILL")
+            )
+
+        layout = analyze_layout(_horizontal_row(columns))
+
+        section = _row_section(layout.sections)
+        assert [g.node_name for g in section.column_groups] == ["A", "B", "C"]
+        assert [g.column_idx for g in section.column_groups] == [1, 2, 3]
+
+    def test_mj_interior_fill_spacer_column_still_skipped(self) -> None:
+        """CE-16 T3c: a non-FIXED spacer-only mj-column is not a gutter."""
+        header = _node(
+            "mj-section-header",
+            y=0,
+            height=80,
+            children=[
+                _node("mj-column-header", children=[_text_node("mj-text-header", "Header")]),
+            ],
+        )
+        row = _node(
+            "mj-section-row",
+            y=80,
+            height=200,
+            children=[
+                _sized(
+                    _node(
+                        "mj-column-left",
+                        width=280,
+                        children=[_text_node("mj-text-left", "Left")],
+                    ),
+                    "FILL",
+                ),
+                _sized(
+                    _node(
+                        "mj-column-spacer",
+                        width=12,
+                        children=[_node("mj-spacer-mid", width=12, height=20)],
+                    ),
+                    "FILL",
+                ),
+                _sized(
+                    _node(
+                        "mj-column-right",
+                        width=280,
+                        children=[_text_node("mj-text-right", "Right")],
+                    ),
+                    "FILL",
+                ),
+            ],
+        )
+
+        layout = analyze_layout(_make_structure([header, row]))
+
+        section = _row_section(layout.sections)
+        assert [g.node_name for g in section.column_groups] == [
+            "mj-column-left",
+            "mj-column-right",
+        ]
+        assert [g.column_idx for g in section.column_groups] == [1, 2]
+
+
+_SECTION_RE = re.compile(r"<!-- section:(section_\d+) -->(.*?)<!-- /section:\1 -->", re.DOTALL)
+_MSO_BLOCK_RE = re.compile(r"<!--\[if mso\]>(.*?)<!\[endif\]-->", re.DOTALL)
+_GHOST_TD_WIDTH_RE = re.compile(r'<td width="(\d+)" valign="top">')
+
+
+class TestGutterRowRender:
+    def test_gutter_row_renders_three_ghost_cells(self) -> None:
+        """CE-16 T6: the gutter row renders column-layout-3 with a narrow empty middle.
+
+        No connection_id, so convert_document never reads or writes the section
+        cache; output_format "html" keeps the default (non-tree) render path.
+        """
+        document = EmailDesignDocument.from_legacy(_gutter_row_structure(), ExtractedTokens())
+        result = DesignConverterService().convert_document(document)
+
+        (row_html,) = [
+            body for _sid, body in _SECTION_RE.findall(result.html) if "Left tile copy" in body
+        ]
+        widths = [
+            int(w)
+            for block in _MSO_BLOCK_RE.findall(row_html)
+            for w in _GHOST_TD_WIDTH_RE.findall(block)
+        ]
+        # derived: column-layout-3's ghost total is 3 x 200 = 600 and the row has
+        # no padding or card surface, so no inset. _distribute_widths gives
+        # int(600*280/572)=293, int(600*12/572)=12, last = 600-305=295.
+        assert widths == [293, 12, 295]
+        for placeholder in ("Column 1 content", "Column 2 content", "Column 3 content"):
+            assert placeholder not in result.html
 
 
 # ── Full Pipeline Column Groups ──
