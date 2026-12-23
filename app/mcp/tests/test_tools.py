@@ -39,6 +39,8 @@ class TestMCPServerCreation:
             "ai_cost_status",
             "deliverability_score",
             "bimi_check",
+            "convert_case",
+            "score_section",
         }
         assert expected.issubset(tools), f"Missing tools: {expected - tools}"
 

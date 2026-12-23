@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import io
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -34,6 +35,40 @@ from app.shared.imaging import safe_image_open
 DEFAULT_OUT = Path(".tmpscratch/convert")  # under the repo root, one directory per case
 
 Diagnostic = dict[str, str | None]  # stage, severity, node_id, message
+
+
+@dataclass(frozen=True)
+class CaseFiles:
+    """Where ``convert_case`` writes one case's files; listed in the module docstring."""
+
+    out: Path
+
+    @classmethod
+    def default(cls, case: str) -> CaseFiles:
+        return cls(fidelity_gate.REPO / DEFAULT_OUT / case)
+
+    @property
+    def html(self) -> Path:
+        return self.out / "out.html"
+
+    @property
+    def render(self) -> Path:
+        return self.out / "render.png"
+
+    @property
+    def composite(self) -> Path:
+        return self.out / "composite.png"
+
+    @property
+    def report(self) -> Path:
+        return self.out / "sections.json"
+
+    @property
+    def crops(self) -> Path:
+        return self.out / "crops"
+
+    def crop(self, case: str, node_id: str) -> Path:
+        return fidelity_gate.crop_path(self.crops, case, node_id)
 
 
 class SectionResult(BaseModel):
@@ -100,14 +135,14 @@ def convert_case(
     Synchronous, and calls ``asyncio.run``: from async code use ``asyncio.to_thread``.
     """
     case = _gated_case(case_dir)
-    out = out if out is not None else fidelity_gate.REPO / DEFAULT_OUT / case
+    files = CaseFiles(out) if out is not None else CaseFiles.default(case)
     rendered = fidelity_gate.render_case(case)
     result = rendered.result
     count = len(result.section_node_ids)
     if section is not None and section not in range(count):
         raise fidelity_gate.GateError(f"case {case}: no section {section}, use 0 to {count - 1}")
 
-    scored = fidelity_gate.score_rendered_case(case, rendered, dump_crops=out / "crops")
+    scored = fidelity_gate.score_rendered_case(case, rendered, dump_crops=files.crops)
     rows = _section_rows(result, scored)
     report = CaseReport(
         case=case,
@@ -119,13 +154,13 @@ def convert_case(
         ],
     )
 
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "out.html").write_text(result.html, encoding="utf-8")
-    (out / "render.png").write_bytes(rendered.png)
+    files.out.mkdir(parents=True, exist_ok=True)
+    files.html.write_text(result.html, encoding="utf-8")
+    files.render.write_bytes(rendered.png)
     reference = safe_image_open(fidelity_gate.DEBUG_DIR / case / fidelity_gate.REFERENCE_NAME)
     render = safe_image_open(io.BytesIO(rendered.png))
-    fidelity_gate.side_by_side(reference, render).save(out / "composite.png")
-    (out / "sections.json").write_text(report.model_dump_json(indent=1) + "\n", encoding="utf-8")
+    fidelity_gate.side_by_side(reference, render).save(files.composite)
+    files.report.write_text(report.model_dump_json(indent=1) + "\n", encoding="utf-8")
     return report
 
 

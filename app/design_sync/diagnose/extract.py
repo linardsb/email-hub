@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from app.design_sync.protocol import DesignFileStructure
 
 from app.core.logging import get_logger
+from app.design_sync.exceptions import SyncFailedError
 
 logger = get_logger(__name__)
 
@@ -53,6 +54,14 @@ def _extract_file_key(figma_url: str) -> str:
         msg = f"Could not extract file key from URL: {figma_url}"
         raise ValueError(msg)
     return match.group(1)
+
+
+def credentials_from_url(figma_url: str) -> tuple[str, str]:
+    """The file key in ``figma_url`` and the token in ``FIGMA_TOKEN``."""
+    token = os.environ.get("FIGMA_TOKEN", "")
+    if not token:
+        raise SyncFailedError("FIGMA_TOKEN is not set")
+    return _extract_file_key(figma_url), token
 
 
 async def _fetch_figma_json(
@@ -81,11 +90,9 @@ async def _fetch_figma_json(
 
         resp = await client.get(url, headers=headers, params=params)
         if resp.status_code == 403:
-            logger.error("Figma token is invalid or expired.")
-            sys.exit(1)
+            raise SyncFailedError("Figma token is invalid or expired.")
         if resp.status_code == 404:
-            logger.error(f"File not found: {file_key}")
-            sys.exit(1)
+            raise SyncFailedError(f"File not found: {file_key}")
         resp.raise_for_status()
         return resp.json()  # type: ignore[no-any-return]
 
@@ -441,11 +448,7 @@ async def _async_main(argv: list[str] | None = None) -> None:
         file_key, token = await _get_connection_creds(args.connection_id)
         label = str(args.connection_id)
     else:
-        file_key = _extract_file_key(args.figma_url)
-        token = os.environ.get("FIGMA_TOKEN", "")
-        if not token:
-            logger.error("Set FIGMA_TOKEN env var or use --connection-id.")
-            sys.exit(1)
+        file_key, token = credentials_from_url(args.figma_url)
         label = file_key[:12]
 
     if args.list_frames:
@@ -464,8 +467,12 @@ async def _async_main(argv: list[str] | None = None) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Synchronous entry point."""
-    asyncio.run(_async_main(argv))
+    """Synchronous entry point; exits 1 when Figma refuses or no token is set."""
+    try:
+        asyncio.run(_async_main(argv))
+    except SyncFailedError as exc:
+        logger.error(str(exc))
+        sys.exit(1)
 
 
 if __name__ == "__main__":

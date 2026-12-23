@@ -48,7 +48,8 @@ class MCPConfig(BaseModel):
     max_response_tokens: int = 4000  # MCP__MAX_RESPONSE_TOKENS — truncate responses beyond this
     tool_timeout_s: int = 120  # MCP__TOOL_TIMEOUT_S
     audit_log_enabled: bool = True  # MCP__AUDIT_LOG_ENABLED
-    # Tool allowlist — empty means all tools exposed
+    # Tool allowlist — empty exposes every tool except DEFAULT_OFF_TOOLS (app/mcp/config.py),
+    # which are listed only when named exactly (a pattern never matches them)
     # Operators can restrict to e.g. ["qa_*", "knowledge_*"]
     tool_allowlist: list[str] = []  # MCP__TOOL_ALLOWLIST
     cache_enabled: bool = True  # MCP__CACHE_ENABLED — in-memory response cache

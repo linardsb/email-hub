@@ -65,3 +65,36 @@ class TestAllowlistFiltering:
             assert is_tool_allowed("qa_check") is True
             assert is_tool_allowed("bimi_check") is True
             assert is_tool_allowed("css_optimize") is False
+
+
+class TestDefaultOffTools:
+    """CE-22: ``extract_design`` is hidden unless named exactly."""
+
+    def test_empty_allowlist_hides_default_off_tool(self) -> None:
+        """T1: empty allowlist exposes the design-sync convert tools but not extract_design."""
+        with patch("app.mcp.config.get_settings") as mock_settings:
+            mock_settings.return_value.mcp.tool_allowlist = []
+            server = create_mcp_server()
+            tools = set(server._tool_manager._tools)
+            assert "extract_design" not in tools
+            assert {"convert_case", "score_section"} <= tools
+
+    def test_exact_name_exposes_default_off_tool(self) -> None:
+        """T2: the exact name opts in, and only that tool is registered."""
+        with patch("app.mcp.config.get_settings") as mock_settings:
+            mock_settings.return_value.mcp.tool_allowlist = ["extract_design"]
+            server = create_mcp_server()
+            assert set(server._tool_manager._tools) == {"extract_design"}
+
+    def test_patterns_never_expose_default_off_tool(self) -> None:
+        """T3: ``*`` and ``extract_*`` do not match a default-off tool."""
+        with patch("app.mcp.config.get_settings") as mock_settings:
+            mock_settings.return_value.mcp.tool_allowlist = ["*"]
+            tools = set(create_mcp_server()._tool_manager._tools)
+            assert "extract_design" not in tools
+            assert "convert_case" in tools
+
+            mock_settings.return_value.mcp.tool_allowlist = ["extract_*"]
+            tools = set(create_mcp_server()._tool_manager._tools)
+            assert "extract_design" not in tools
+            assert is_tool_allowed("extract_design") is False
