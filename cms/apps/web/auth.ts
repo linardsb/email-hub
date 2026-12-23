@@ -51,6 +51,8 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
       accessToken: data.access_token,
       refreshToken: data.refresh_token,
       accessTokenExpires: getExpFromToken(data.access_token),
+      // Clear an error left by an earlier failed refresh: middleware signs out on it.
+      error: undefined,
     };
   } catch {
     return { ...token, error: "RefreshAccessTokenError" };

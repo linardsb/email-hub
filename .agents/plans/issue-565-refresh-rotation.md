@@ -6,9 +6,9 @@ Loop: R-PIV (bug). Source: https://github.com/linardsb/email-hub/issues/565
 
 | Metric | Value | Why |
 |---|---|---|
-| Severity | Medium | A refresh token, used or revoked, could be exchanged again for new access tokens until it expired (7 days). |
+| Severity | Medium | A refresh token, used or revoked, could be exchanged again for new access tokens until it expired (7 days, derived from the `refresh_token_expire_days` default). |
 | Complexity | Medium | One owner in the backend, plus the web app, which has to store the rotated token and save it in the session cookie. |
-| Confidence | High | `app/auth/tests/test_routes.py::TestRefreshReplay::test_token_reused_after_grace_window_is_refused` fails on the unfixed route (`assert 200 == 401`). |
+| Confidence | High | `app/auth/tests/test_routes.py::TestRefreshReplay::test_token_reused_after_grace_window_is_refused` fails on the unfixed route (`assert 200 == 401`, observed). |
 
 `refresh_token` in `app/auth/routes.py` wrote `auth:revoked:{jti}` after use and never read it.
 
@@ -26,9 +26,11 @@ Loop: R-PIV (bug). Source: https://github.com/linardsb/email-hub/issues/565
 | `app/auth/service.py` | `refresh_access_token` becomes `refresh_tokens -> RefreshResponse` with a new refresh token. |
 | `app/auth/schemas.py` | `RefreshResponse.refresh_token`. |
 | `cms/packages/sdk/` | Regenerated snapshot and client. |
-| `cms/apps/web/auth.ts` | `refreshAccessToken` stores `refresh_token`. |
+| `cms/apps/web/auth.ts` | `refreshAccessToken` stores `refresh_token` and clears an `error` left by an earlier failed refresh (middleware now signs out on it). |
 | `cms/apps/web/middleware.ts` | `auth(handler)` wrapper form, so the refreshed session cookie reaches the browser; a `RefreshAccessTokenError` session goes to `/login`. Static, API and public-route returns stay outside the wrapper. |
 | `cms/apps/web/src/app/api/v1/[[...path]]/route.ts` | Same wrapper. This route is outside the middleware matcher and every SWR fetch goes through it; a bare `auth()` here would rotate the token and drop the cookie. |
+| `cms/apps/web/src/app/api/v1/[[...path]]/route.test.ts` | Real next-auth: an expired session through the proxy gets a cookie holding the rotated token and no stale error. |
+| `cms/apps/web/vitest.config.ts` | Inline `next-auth` so it loads under vitest (it imports `next/server` without an extension). |
 
 ## Not doing
 

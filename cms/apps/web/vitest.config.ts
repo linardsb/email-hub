@@ -10,6 +10,8 @@ export default defineConfig({
     setupFiles: ["./vitest.setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     css: false,
+    // next-auth imports "next/server" without an extension, which Node ESM cannot resolve.
+    server: { deps: { inline: ["next-auth"] } },
   },
   resolve: {
     alias: {
