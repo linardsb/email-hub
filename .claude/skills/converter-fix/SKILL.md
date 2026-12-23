@@ -78,6 +78,10 @@ is on disk: no server restart after an edit.
 5. Compare only runs with the same `environment`. These are gate scores, not A3: step 5's full-corpus A3
    is still the report.
 
+When a section stays low and its crop and diagnostics do not explain why, pull the Figma node itself:
+`references/figma-mcp-debug.md` (remote Figma MCP server, `get_screenshot` and `get_metadata` on the row's
+`node_id`; a debug aid, not pipeline input).
+
 `extract_design` (a Figma fetch into `data/debug/`) is off by default: the operator has to name it exactly
 in `MCP__TOOL_ALLOWLIST`, and it needs `write` scope (`MCP__STDIO_SCOPE=write` over stdio) and `FIGMA_TOKEN`.
 
@@ -174,6 +178,9 @@ Tag every figure `observed` (name the run), `derived` or `expected` (CLAUDE.md "
   whitespace mechanism, ladder regen, and exactly which converter tests run in CI and why.
 - `references/a3-scoring.md`: read at step 5. Asset setup for a worktree, the before/after stash recipe,
   the CLI and stale-`scores.json` trap, the section-cache flag, and the jitter rule in full.
+- `references/figma-mcp-debug.md`: read at step 2 when a section fails. Connecting the remote Figma MCP
+  server, mapping a row's `node_id` to a Figma link, `get_screenshot` / `get_metadata`, dated access
+  limits, why it is not pipeline input, and a worked example on maap section 10.
 - `docs/converter-fidelity-ceiling.md`: the fidelity contract and residual register (external; § 5 before
   quoting any number).
 - `.claude/commands/be-validate.md` Level 7 and `.claude/commands/preflight-check.md` Step 2: pointed to,
