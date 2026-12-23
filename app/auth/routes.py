@@ -20,7 +20,7 @@ from app.auth.schemas import (
     UserResponse,
 )
 from app.auth.service import AuthService
-from app.auth.token import decode_token, revoke_token
+from app.auth.token import claim_refresh_token, decode_token, revoke_token
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.logging import get_logger
@@ -87,7 +87,7 @@ async def refresh_token(
     body: RefreshRequest,
     service: AuthService = Depends(get_service),
 ) -> RefreshResponse:
-    """Exchange a valid refresh token for a new access token."""
+    """Exchange a valid refresh token for a new access token and a rotated refresh token."""
     _ = request
     logger.info("auth.token.refresh_started")
     payload = decode_token(body.refresh_token)
@@ -98,11 +98,17 @@ async def refresh_token(
             detail="Invalid or expired refresh token",
         )
 
-    access_token = await service.refresh_access_token(payload.sub)
-    # Revoke the used refresh token to prevent replay attacks
-    await revoke_token(payload.jti, ttl_seconds=_refresh_ttl_seconds())
-    logger.info("auth.token.refresh_completed", user_id=payload.sub)
-    return RefreshResponse(access_token=access_token)
+    claim = await claim_refresh_token(payload.jti, ttl_seconds=_refresh_ttl_seconds())
+    if claim == "refused":
+        logger.warning("auth.token.refresh_failed", reason="reused_or_revoked")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired refresh token",
+        )
+
+    response = await service.refresh_tokens(payload.sub)
+    logger.info("auth.token.refresh_completed", user_id=payload.sub, grace=claim == "grace")
+    return response
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

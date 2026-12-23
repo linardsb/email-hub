@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import type { NextAuthRequest } from "next-auth";
 import { auth } from "../../../../../auth";
 
 const BACKEND_URL = (() => {
@@ -12,9 +12,11 @@ const BACKEND_URL = (() => {
 
 /**
  * Proxy all /api/v1/* requests to the FastAPI backend.
- * Injects the JWT access token from the NextAuth session.
+ * Injects the JWT access token from the NextAuth session. Wrapped in `auth()` so a
+ * session refreshed here writes its cookie back: the backend rotates refresh tokens,
+ * and this route sits outside the middleware matcher.
  */
-async function proxy(req: NextRequest) {
+async function proxy(req: NextAuthRequest) {
   const url = new URL(req.url);
   const target = `${BACKEND_URL}${url.pathname}${url.search}`;
 
@@ -32,14 +34,10 @@ async function proxy(req: NextRequest) {
 
   // Always overwrite Authorization with the session token when a session exists.
   // Never trust a client-supplied Authorization header on this proxy.
-  try {
-    const session = await auth();
-    if (session?.accessToken) {
-      headers.set("Authorization", `Bearer ${session.accessToken}`);
-    } else {
-      headers.delete("Authorization");
-    }
-  } catch {
+  const accessToken = req.auth?.accessToken;
+  if (accessToken) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
+  } else {
     headers.delete("Authorization");
   }
 
@@ -58,8 +56,10 @@ async function proxy(req: NextRequest) {
   });
 }
 
-export const GET = proxy;
-export const POST = proxy;
-export const PUT = proxy;
-export const PATCH = proxy;
-export const DELETE = proxy;
+const handler = auth(proxy);
+
+export const GET = handler;
+export const POST = handler;
+export const PUT = handler;
+export const PATCH = handler;
+export const DELETE = handler;

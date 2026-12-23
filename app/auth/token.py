@@ -1,6 +1,7 @@
 """JWT token creation and validation utilities."""
 
 import datetime
+import time
 import uuid
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -17,6 +18,15 @@ logger = get_logger(__name__)
 # Pinned algorithm — never read from config to prevent algorithm confusion attacks.
 # HS256 (HMAC-SHA256) with a strong secret is sufficient for single-service JWT.
 _JWT_ALGORITHM: str = "HS256"
+
+# A refresh token presented again within this many seconds of its first use still gets
+# a fresh pair, so concurrent refreshes from one web session do not sign it out.
+_REFRESH_REUSE_GRACE_SECONDS = 10
+
+
+def _revoked_key(jti: str) -> str:
+    """Redis key that marks a token JTI as used or revoked."""
+    return f"auth:revoked:{jti}"
 
 
 class TokenPayload(BaseModel):
@@ -89,7 +99,7 @@ async def revoke_token(jti: str, ttl_seconds: int = 1800) -> None:
         from app.core.redis import get_redis
 
         redis_client = await get_redis()
-        await redis_client.setex(f"auth:revoked:{jti}", ttl_seconds, "1")
+        await redis_client.setex(_revoked_key(jti), ttl_seconds, "1")
     except Exception as e:
         logger.warning(
             "auth.token.revocation_failed",
@@ -97,6 +107,56 @@ async def revoke_token(jti: str, ttl_seconds: int = 1800) -> None:
             error=str(e),
             error_type=type(e).__name__,
         )
+
+
+RefreshClaim = Literal["claimed", "grace", "refused"]
+
+
+async def claim_refresh_token(jti: str, ttl_seconds: int) -> RefreshClaim:
+    """Mark a refresh token JTI as used, and say whether it may be exchanged.
+
+    One atomic ``SET NX`` on the denylist key writes the claim time as its value.
+    A token already claimed less than ``_REFRESH_REUSE_GRACE_SECONDS`` ago is let
+    through once more (``"grace"``); any older claim is refused. ``revoke_token``
+    writes ``"1"`` (epoch 1, always outside the window) over the claim time, so a
+    revoked token is refused even inside the window.
+
+    Fails open like ``is_token_revoked``: if Redis is unavailable the token is
+    accepted and the degradation is logged.
+
+    Args:
+        jti: The refresh token's unique identifier.
+        ttl_seconds: How long to keep the claim (the refresh token's lifetime).
+
+    Returns:
+        ``"claimed"`` on first use, ``"grace"`` for a reuse inside the window,
+        otherwise ``"refused"``.
+    """
+    now = time.time()
+    try:
+        from app.core.redis import get_redis
+
+        redis_client = await get_redis()
+        key = _revoked_key(jti)
+        if await redis_client.set(key, str(now), nx=True, ex=ttl_seconds):
+            return "claimed"
+        value = await redis_client.get(key)
+    except Exception as exc:  # bare except — the import inside try can also raise ImportError
+        logger.warning(
+            "auth.token.revocation_check_degraded",
+            jti=jti,
+            error=str(exc),
+            error_type=type(exc).__name__,
+            detail="Redis unavailable - token revocation check skipped (fail-open)",
+        )
+        return "claimed"
+    try:
+        claimed_at = float(value) if value is not None else None
+    except ValueError:
+        claimed_at = None
+    if claimed_at is not None and now - claimed_at < _REFRESH_REUSE_GRACE_SECONDS:
+        return "grace"
+    return "refused"
 
 
 async def is_token_revoked(jti: str) -> bool:
@@ -114,7 +174,7 @@ async def is_token_revoked(jti: str) -> bool:
         from app.core.redis import get_redis
 
         redis_client = await get_redis()
-        result = await redis_client.get(f"auth:revoked:{jti}")
+        result = await redis_client.get(_revoked_key(jti))
         return result is not None
     except Exception as exc:  # bare except — the import inside try can also raise ImportError
         logger.warning(

@@ -1,16 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { NextRequest } from "next/server";
+import { NextRequest, type NextFetchEvent } from "next/server";
 
 const mockAuth = vi.fn();
 
+// Mirrors next-auth's wrapper form: auth(handler) resolves the session onto req.auth.
 vi.mock("@/auth", () => ({
-  auth: () => mockAuth(),
+  auth: (handler: (req: NextRequest & { auth: unknown }) => Response) => async (req: NextRequest) =>
+    handler(Object.assign(req, { auth: await mockAuth() })),
 }));
 
 async function callMiddleware(pathname: string) {
   const { default: middleware } = await import("../middleware");
   const request = new NextRequest(new URL(`https://app.test${pathname}`));
-  return middleware(request);
+  // The wrapper is typed as NextMiddleware (Response | void); it always returns a Response.
+  return (await middleware(request, {} as NextFetchEvent)) as Response;
 }
 
 describe("middleware", () => {
@@ -24,6 +27,14 @@ describe("middleware", () => {
       expect(res.headers.get("location")).toBeNull();
       expect(res.headers.get("x-middleware-next")).toBe("1");
       expect(mockAuth).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("session refresh failed", () => {
+    it("redirects to /login when the refresh token was refused", async () => {
+      mockAuth.mockResolvedValue({ user: { role: "admin" }, error: "RefreshAccessTokenError" });
+      const res = await callMiddleware("/projects");
+      expect(res.headers.get("location")).toBe("https://app.test/login?callbackUrl=%2Fprojects");
     });
   });
 

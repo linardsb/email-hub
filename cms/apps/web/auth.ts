@@ -42,11 +42,14 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
       return { ...token, error: "RefreshAccessTokenError" };
     }
 
-    // RefreshResponse only returns access_token (refresh token stays the same)
-    const data: { access_token: string } = await res.json();
+    // The backend rotates the refresh token: the one sent is refused after a
+    // 10-second grace window, so store the new one. It reaches the browser only
+    // through a response that sets the session cookie (see middleware.ts).
+    const data: { access_token: string; refresh_token: string } = await res.json();
     return {
       ...token,
       accessToken: data.access_token,
+      refreshToken: data.refresh_token,
       accessTokenExpires: getExpFromToken(data.access_token),
     };
   } catch {
