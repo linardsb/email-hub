@@ -35,6 +35,7 @@ everything else lives here. Run from the repo root.
 | `make test-collab` | CRDT collaboration tests (convergence + Hypothesis property-based) |
 | `make snapshot-test` | Snapshot regression tests (included in `make test`; standalone convenience) |
 | `make snapshot-capture CASE=5` | Capture converter output for visual review |
+| `make convert-case CASE=5 SECTION=3` | Convert, render and score one converter case with the fidelity gate's scorer, in its pinned Docker image; `SECTION` optional (`docs/fidelity-gate.md`) |
 | `make snapshot-visual` | Visual fidelity metrics (requires Playwright, separate from CI) |
 
 ## Golden / conformance

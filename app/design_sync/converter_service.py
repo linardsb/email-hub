@@ -158,6 +158,9 @@ class ConversionResult:
     # wraps the section ``section_node_ids[i]`` (CE-1 fidelity gate). Set by the
     # component render path only; other paths leave it empty.
     section_node_ids: tuple[str, ...] = ()
+    # Matched component slug per flat section index, parallel to
+    # ``section_node_ids`` and set by the component render path only.
+    section_templates: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -505,6 +508,7 @@ class DesignConverterService:
             verification_initial_fidelity=vr.initial_fidelity,
             verification_final_fidelity=vr.final_fidelity,
             section_node_ids=result.section_node_ids,
+            section_templates=result.section_templates,
         )
 
     async def _convert_mjml_from_layout(
@@ -1091,6 +1095,7 @@ class DesignConverterService:
             quality_warnings=quality_warnings,
             match_confidences=match_confidences,
             section_node_ids=tuple(m.section.node_id for m in match.matches),
+            section_templates=tuple(m.component_slug for m in match.matches),
         )
 
     @staticmethod

@@ -1,4 +1,4 @@
-.PHONY: fidelity-gate fidelity-restamp bootstrap check-env check-env-drift ci ci-be ci-fe dev dev-be dev-fe dev-mock-esp dev-observe docker docker-down test test-integration test-fe lint types check check-fe db e2e install-hooks security-check sdk seed-knowledge ontology-sync ontology-sync-dry sync-ontology eval-verify eval-run eval-judge eval-labels eval-labeling-tool eval-analysis eval-blueprint eval-regression eval-check eval-calibrate eval-qa-calibrate eval-qa-coverage eval-dry-run eval-full eval-baseline eval-skill-test eval-golden eval-suggest cli-setup cli-list cli-search cli docker-logs test-properties e2e-ui sdk-local db-migrate db-revision db-squash eval-refresh seed-demo demo bench e2e-firefox e2e-webkit e2e-all-browsers e2e-smoke skill-versions skill-pin skill-unpin skill-rollback grafana lint-polling mutate help
+.PHONY: fidelity-gate fidelity-restamp convert-case bootstrap check-env check-env-drift ci ci-be ci-fe dev dev-be dev-fe dev-mock-esp dev-observe docker docker-down test test-integration test-fe lint types check check-fe db e2e install-hooks security-check sdk seed-knowledge ontology-sync ontology-sync-dry sync-ontology eval-verify eval-run eval-judge eval-labels eval-labeling-tool eval-analysis eval-blueprint eval-regression eval-check eval-calibrate eval-qa-calibrate eval-qa-coverage eval-dry-run eval-full eval-baseline eval-skill-test eval-golden eval-suggest cli-setup cli-list cli-search cli docker-logs test-properties e2e-ui sdk-local db-migrate db-revision db-squash eval-refresh seed-demo demo bench e2e-firefox e2e-webkit e2e-all-browsers e2e-smoke skill-versions skill-pin skill-unpin skill-rollback grafana lint-polling mutate help
 
 # === Local Development ===
 
@@ -178,11 +178,15 @@ FIDELITY_RUN = docker run --rm --ipc=host -v "$(CURDIR)":/work -w /work \
 FIDELITY_SETUP = pip install -q uv==0.9.18 && uv sync --frozen -q
 
 fidelity-gate: ## Per-section fidelity gate in the pinned Playwright image
-	$(FIDELITY_RUN) "$(FIDELITY_SETUP) && uv run pytest -m fidelity_gate app/design_sync/tests/test_fidelity_gate.py app/design_sync/tests/test_fidelity_runner.py -v -p no:cacheprovider"
+	$(FIDELITY_RUN) "$(FIDELITY_SETUP) && uv run pytest -m fidelity_gate app/design_sync/tests/test_fidelity_gate.py app/design_sync/tests/test_fidelity_runner.py app/design_sync/tests/test_diagnose_convert.py -v -p no:cacheprovider"
 
 fidelity-restamp: ## Re-stamp the fidelity baseline (REASON="..." required; CASES="5 6", FROM=path optional)
 	@test -n "$(REASON)" || (echo 'REASON="..." is required'; exit 1)
 	$(FIDELITY_RUN) "$(FIDELITY_SETUP) && uv run python scripts/fidelity-gate.py restamp --reason \"$(REASON)\" $(if $(CASES),--cases $(CASES)) $(if $(FROM),--from $(FROM))"
+
+convert-case: ## Convert, render and score one case in the pinned image (CASE=9 required, SECTION=4 optional)
+	@test -n "$(CASE)" || (echo 'CASE=<id> is required'; exit 1)
+	$(FIDELITY_RUN) "$(FIDELITY_SETUP) && uv run python -m app.design_sync.diagnose.convert data/debug/$(CASE) $(if $(SECTION),--section $(SECTION))"
 
 converter-regression: ## Converter quality regression check against baseline
 	python -m app.design_sync.converter_regression

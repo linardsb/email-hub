@@ -38,6 +38,7 @@ def _make_result(html: str = "<html>original</html>") -> ConversionResult:
         figma_url="https://figma.com/file/abc",
         node_id="root",
         design_tokens_used={"bg": "#fff"},
+        section_templates=("hero-block", "text-block"),
     )
 
 
@@ -200,6 +201,7 @@ class TestApplyVerification:
         assert result.figma_url == original.figma_url
         assert result.node_id == original.node_id
         assert result.design_tokens_used == original.design_tokens_used
+        assert result.section_templates == ("hero-block", "text-block")
 
     @pytest.mark.asyncio
     async def test_verification_exception_returns_original(self) -> None:
