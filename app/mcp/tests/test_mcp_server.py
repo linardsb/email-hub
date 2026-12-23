@@ -264,3 +264,43 @@ class TestMCPRateLimiting:
             results.append(r)
 
         assert all("Invalid operation" in r for r in results)
+
+
+# ── Batch Execute ──
+
+
+class TestBatchExecuteTool:
+    """mcp_batch_execute takes only ``calls`` from the client; FastMCP injects ``ctx``."""
+
+    def test_schema_requires_only_calls(self) -> None:
+        from app.mcp.server import create_mcp_server
+
+        params = create_mcp_server()._tool_manager._tools["mcp_batch_execute"].parameters
+        assert params["required"] == ["calls"]
+        assert "ctx" not in params["properties"]
+
+    @pytest.mark.anyio
+    async def test_call_with_only_calls_returns_inner_results(self) -> None:
+        from app.mcp.server import create_mcp_server
+
+        mcp = create_mcp_server()
+        html = (
+            "<html><body><table><tr><td>batch execute regression for issue 556</td></tr>"
+            "</table></body></html>"
+        )
+        raw = await mcp._tool_manager.call_tool(
+            "mcp_batch_execute",
+            {
+                "calls": [
+                    {"tool_name": "chaos_test", "params": {"html": html}},
+                    {"tool_name": "no_such_tool", "params": {}},
+                ]
+            },
+            context=mcp.get_context(),
+        )
+
+        results = json.loads(raw)
+        assert [r["tool_name"] for r in results] == ["chaos_test", "no_such_tool"]
+        assert results[0]["error"] is None
+        assert results[0]["result"]
+        assert results[1]["error"] == "Unknown tool: no_such_tool"
