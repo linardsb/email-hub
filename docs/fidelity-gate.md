@@ -113,6 +113,14 @@ Each stamp appends `{date, commit, reason, cases}` to `stamps`. `commit` is the 
 - 7 `2833:1942` −0.0059 (beyond the 0.005 margin, ratified at planning): the 30px Noto Sans heading renders in Liberation Sans instead of Liberation Serif; the design reference is a sans.
 - In margin: 6 `2833:1430` +0.0004; 7 `2833:1870` −0.0024, `2833:1882` −0.0034, `2833:1898` −0.0011; 10 `2833:1141` −0.0007, `2833:1176` +0.0001, `2833:1197` +0.0003, `2833:1227` −0.0004.
 
+**#566 stamp (2026-12-23, branch commit `577d9d7e`).** Cases 5 and 7. Column buttons take the design's horizontal place instead of the seed's centring. The check passed on the old baseline before the stamp, and the stamp takes its scores from that run (`FROM=`). Observed, against the old baseline:
+
+- 5 `2833:1697` 0.7645 to 0.8429; 5 `2833:1710` 0.6600 to 0.9497.
+- 7 `2833:1904` 0.8207 to 0.8425; 7 `2833:1924` 0.8545 to 0.9079. Of these, +0.0013 and +0.0300 come from CE-16 (#434), which was not re-stamped.
+- In margin: 7 `2833:1946`, `2833:1969`, `2833:1992`, `2833:2015` −0.0001 to −0.0003 from this change; 7 `2833:2057` −0.0003 and `2833:2067` +0.0001 from before it.
+
+CE-16's gains on case 10 (`2833:1176` +0.0161, `2833:1197` +0.0075) are still not stamped.
+
 ## Adding a case (CE-3, CE-5)
 
 1. Commit `data/debug/<case>/structure.json`, `tokens.json` and `manifest.yaml`. `structure.json` needs exactly one page holding one root frame, with a position and a width; anything else raises `GateError`. In the manifest, `figma_file` is the Figma file key that `scripts/export-case-assets.py` fetches assets from (without it the script uses the Email Love file). A held-out case sets `held_out: true`, and the export then refuses to run without `figma_file`.
