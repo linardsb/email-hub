@@ -753,6 +753,9 @@ class DocumentButton:
     padding_right: float | None = None
     padding_bottom: float | None = None
     padding_left: float | None = None
+    # #566 — bridged from ButtonElement: left|center|right, None = unknown. The
+    # DSL's ButtonNode has its own ``align``; a body builder fills it from here.
+    align: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         d: dict[str, Any] = {"node_id": self.node_id, "text": self.text}
@@ -791,6 +794,8 @@ class DocumentButton:
             d["padding_bottom"] = self.padding_bottom
         if self.padding_left is not None:
             d["padding_left"] = self.padding_left
+        if self.align is not None:
+            d["align"] = self.align
         return d
 
     @classmethod
@@ -818,6 +823,7 @@ class DocumentButton:
             padding_right=data.get("padding_right"),
             padding_bottom=data.get("padding_bottom"),
             padding_left=data.get("padding_left"),
+            align=data.get("align"),
         )
 
     @classmethod
@@ -846,6 +852,7 @@ class DocumentButton:
             padding_right=b.padding_right,
             padding_bottom=b.padding_bottom,
             padding_left=b.padding_left,
+            align=b.align,
         )
 
     def to_button_element(self) -> ButtonElement:
@@ -871,6 +878,7 @@ class DocumentButton:
             padding_right=self.padding_right,
             padding_bottom=self.padding_bottom,
             padding_left=self.padding_left,
+            align=self.align,
         )
 
 

@@ -75,7 +75,8 @@ interactive-only workaround for the Variables REST API, which needs a Full seat 
 **The row** (observed: `uv run python -m app.design_sync.diagnose.convert data/debug/5 --out <scratch>`
 at `0caa31e8`, environment `{'image': 'unpinned', 'playwright': '1.63.0'}`): `section_10`, `node_id`
 `2833:1710`, template `column-layout-4`, confidence 1.0, score 0.6639, no diagnostics. Lowest in the case.
-The pinned baseline for this node is 0.66, `design_box [24, 2105, 552, 40]` (`fidelity_baseline.json`).
+The pinned baseline for this node was 0.66 then, `design_box [24, 2105, 552, 40]` (`fidelity_baseline.json`).
+#566 has since fixed the centring described below; the bolder labels remain.
 The two scores come from different environments and are not compared (`docs/fidelity-gate.md` § Converting
 one case).
 

@@ -18,7 +18,7 @@
 {% endif %}
 {% endfor %}
 {% for btn in group.buttons %}
-    <mj-button background-color="{{ palette.primary }}" color="#ffffff" font-family="{{ typo.body_font }}" href="#" border-radius="4px" inner-padding="12px 20px" height="44px">
+    <mj-button background-color="{{ palette.primary }}" color="#ffffff" font-family="{{ typo.body_font }}" href="#" border-radius="4px" inner-padding="12px 20px" height="44px"{% if btn.align %} align="{{ btn.align }}"{% endif %}>
       {{ btn.text }}
     </mj-button>
 {% endfor %}

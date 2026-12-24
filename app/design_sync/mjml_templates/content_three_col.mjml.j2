@@ -19,7 +19,7 @@
 {% endif %}
 {% endfor %}
 {% for btn in group.buttons %}
-    <mj-button background-color="{{ palette.primary }}" color="#ffffff" font-size="14px" href="#" border-radius="4px" inner-padding="10px 16px" height="44px">
+    <mj-button background-color="{{ palette.primary }}" color="#ffffff" font-size="14px" href="#" border-radius="4px" inner-padding="10px 16px" height="44px"{% if btn.align %} align="{{ btn.align }}"{% endif %}>
       {{ btn.text }}
     </mj-button>
 {% endfor %}
