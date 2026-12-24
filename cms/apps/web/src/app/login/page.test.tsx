@@ -26,14 +26,19 @@ describe("LoginPage before its scripts load", () => {
 });
 
 describe("LoginPage sign-in", () => {
-  it("sends the user to the page middleware sent them from", async () => {
+  // Auth.js limits redirectTo to this site and returns it on its own origin (AUTH_URL),
+  // which can differ from the address the user opened. Only the path is pushed.
+  it.each([
+    ["http://auth.example/projects", "/projects"],
+    ["http://auth.example//evil.example/x?a=1#b", "/evil.example/x?a=1#b"],
+  ])("sends the user to the path of %s", async (url, path) => {
     window.history.pushState({}, "", "/login?callbackUrl=%2Fprojects");
     vi.mocked(signIn).mockResolvedValue({
       error: undefined,
       code: undefined,
       status: 200,
       ok: true,
-      url: "http://localhost:3000/projects",
+      url,
     });
     render(<LoginPage />);
 
@@ -41,8 +46,7 @@ describe("LoginPage sign-in", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "dummy-pass" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
 
-    // Auth.js checks redirectTo against this site and returns the result as result.url.
-    await waitFor(() => expect(push).toHaveBeenCalledWith("http://localhost:3000/projects"));
+    await waitFor(() => expect(push).toHaveBeenLastCalledWith(path));
     expect(signIn).toHaveBeenCalledWith(
       "credentials",
       expect.objectContaining({ redirect: false, redirectTo: "/projects" }),

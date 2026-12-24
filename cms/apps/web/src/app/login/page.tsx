@@ -36,7 +36,8 @@ export default function LoginPage() {
     }
     setFieldErrors({});
 
-    // Middleware sets callbackUrl. Auth.js limits it to this site and returns it as result.url.
+    // Middleware sets callbackUrl. Auth.js limits it to this site and returns it as result.url,
+    // on AUTH_URL's origin, which can differ from the address the user opened: push only the path.
     const redirectTo = new URLSearchParams(window.location.search).get("callbackUrl") ?? "/";
 
     startTransition(async () => {
@@ -50,7 +51,9 @@ export default function LoginPage() {
       if (result?.error) {
         setError("Invalid email or password");
       } else {
-        router.push(result?.url ?? "/");
+        const to = new URL(result?.url ?? "/", window.location.href);
+        // One leading slash, so a "//host" path cannot leave the site.
+        router.push(`/${to.pathname.replace(/^\/+/, "")}${to.search}${to.hash}`);
         router.refresh();
       }
     });
