@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { createElement } from "react";
 import { decode, encode } from "next-auth/jwt";
+import { useSession } from "next-auth/react";
 import { act, cleanup, render } from "@testing-library/react";
 import { handlers } from "@/auth";
 import RootLayout from "@/app/layout";
-import { getAccessToken } from "@/lib/auth-fetch";
+import { clearTokenCache, getAccessToken } from "@/lib/auth-fetch";
 import { GET } from "./route";
 
 // Real next-auth against a fake backend that rotates refresh tokens the way
@@ -28,6 +30,12 @@ function accessToken(expiresAt: number): string {
   return `h.${btoa(JSON.stringify({ exp: Math.floor(expiresAt / 1000) }))}.s`;
 }
 
+/** What role-dependent controls (approve, feedback, QA override) read. */
+function RoleProbe() {
+  return createElement("output", null, useSession().data?.user?.role ?? "signed out");
+}
+const shownRole = () => document.querySelector("output")?.textContent;
+
 describe("session refresh around the /api/v1 proxy", () => {
   let jar: string;
   let accessLifetimeMs: number;
@@ -36,6 +44,8 @@ describe("session refresh around the /api/v1 proxy", () => {
   let refreshCalls: number;
   let locked: boolean;
   let sessionReads: number; // in flight
+  let webServerDown: boolean;
+  let failedReads: number;
   let proxiedAuth: (string | null)[];
   let releaseSlow: () => void;
 
@@ -47,9 +57,15 @@ describe("session refresh around the /api/v1 proxy", () => {
     refreshCalls = 0;
     locked = false;
     sessionReads = 0;
+    webServerDown = false;
+    failedReads = 0;
     proxiedAuth = [];
     vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
       if (input === "/api/auth/session") {
+        if (webServerDown) {
+          if (++failedReads % 2) throw new TypeError("Failed to fetch");
+          return new Response("<html>Bad Gateway</html>", { status: 502 });
+        }
         sessionReads++;
         const res = await handlers.GET(browserRequest(input));
         storeCookies(res);
@@ -80,8 +96,10 @@ describe("session refresh around the /api/v1 proxy", () => {
 
   afterEach(() => {
     cleanup();
+    clearTokenCache();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   async function signedIn(expiresInMs: number) {
@@ -181,9 +199,16 @@ describe("session refresh around the /api/v1 proxy", () => {
           await new Promise((resolve) => setTimeout(resolve, 5)); // real time
         while (sessionReads > 0);
       });
-    render(await RootLayout({ children: null }), { container: document });
+    render(await RootLayout({ children: createElement(RoleProbe) }), { container: document });
     await passTime(0);
     return () => passTime(1000);
+  }
+
+  async function expectImageLoads(message: string) {
+    await GET(browserRequest("/api/v1/design-sync/assets/1/hero.png"));
+    const sent = proxiedAuth.at(-1)?.split(".")[1] ?? "";
+    const { exp } = JSON.parse(atob(sent)) as { exp: number };
+    expect(exp * 1000, message).toBeGreaterThan(Date.now());
   }
 
   it("keeps images loading on a page left open past expiry with no client fetch", async () => {
@@ -192,24 +217,47 @@ describe("session refresh around the /api/v1 proxy", () => {
     const passOneSecond = await openPage();
 
     for (let second = 0; second < 200; second++) {
-      await GET(browserRequest("/api/v1/design-sync/assets/1/hero.png"));
-      const sent = proxiedAuth.at(-1)?.split(".")[1] ?? "";
-      const { exp } = JSON.parse(atob(sent)) as { exp: number };
-      expect(exp * 1000, `token sent after ${second} s`).toBeGreaterThan(Date.now());
-
+      await expectImageLoads(`token sent after ${second} s`);
       await passOneSecond();
     }
   });
 
-  it("ends a session whose refresh token was refused, so an open page stops retrying", async () => {
+  it("keeps an open page signed in and renewed after session reads fail for a while", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {}); // next-auth logs each failed read
+    accessLifetimeMs = 60_000;
     await signedIn(-1000);
+    const passOneSecond = await openPage();
+
+    webServerDown = true;
+    for (let second = 0; second < 50; second++) {
+      await passOneSecond();
+      expect(shownRole()).toBe("admin");
+    }
+    expect(failedReads).toBeGreaterThanOrEqual(3);
+    webServerDown = false;
+    for (let second = 0; second < 15; second++) await passOneSecond();
+
+    for (let second = 0; second < 90; second++) {
+      await expectImageLoads(`token sent ${second} s after recovery`);
+      expect(shownRole()).toBe("admin");
+      await passOneSecond();
+    }
+  });
+
+  it("ends a session whose refresh token was refused, and the open page learns of it", async () => {
+    await signedIn(60_000);
     usedAt.set("R0", 0); // used long ago
     const passOneSecond = await openPage();
+    for (let second = 0; second < 60; second++) await passOneSecond();
     expect(jar).toBe("");
-    const afterRefusal = refreshCalls;
+    expect(refreshCalls).toBe(1);
 
     for (let second = 0; second < 60; second++) await passOneSecond();
-    expect(refreshCalls).toBe(afterRefusal);
+    expect(refreshCalls).toBe(1); // reads go on, the backend is left alone
+
+    expect(await getAccessToken()).toBeNull(); // what any client fetch does first
+    await passOneSecond();
+    expect(shownRole()).toBe("signed out");
   });
 
   it("retries a failed refresh at a bounded rate from any number of tabs, then recovers", async () => {

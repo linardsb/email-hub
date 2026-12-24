@@ -4,6 +4,7 @@ import { Toaster } from "sonner";
 import { SWRConfig } from "swr";
 import { ThemeProvider } from "@email-hub/ui/components/theme-provider";
 import { SESSION_POLL_SECONDS } from "@/auth";
+import { SessionKeepAlive } from "@/components/session-keep-alive";
 import "@email-hub/ui/globals.css";
 
 export const metadata: Metadata = {
@@ -18,7 +19,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" dir="ltr" suppressHydrationWarning>
       <body className="bg-surface text-foreground antialiased">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          <SessionProvider refetchInterval={SESSION_POLL_SECONDS}>
+          <SessionProvider>
+            <SessionKeepAlive intervalSeconds={SESSION_POLL_SECONDS} />
             <SWRConfig value={swrConfig}>
               {children}
               <Toaster position="top-right" />
