@@ -1635,6 +1635,22 @@
       "symptom_if_broken": "Two tiles drawn as bordered cards with a FIXED gutter between them render as one undivided dark block: the gutter cell exists in the HTML but nothing separates the tiles visually (slate Place|Temperature).",
       "closes_when": "A non-hug column frame with a uniform stroke (and its corner radius) renders as a bordered cell, and slate's 2833:2089 per-section gate score rises beyond the margin.",
       "notes": "Sibling of phase-53g-g7-per-side-stroke-capture, whose summary names the same c9 row: there the uniform stroke on a full-width column is treated as a box, not a divider, and gets no border. That entry is about per-side strokes; this one is about drawing the box."
+    },
+    {
+      "id": "598-stacked-link-icon-flush-top",
+      "phase": "598",
+      "title": "Stacked link list renders each icon flush against its text and top-aligned, whatever gap or vertical alignment the design gives it",
+      "status": "deferred",
+      "severity": "speculative",
+      "introduced": "2026-12-24",
+      "introduced_commit": "pending",
+      "summary": "#598 renders a stacked text-and-icon list (case 5 2833:1660) as one table row per link, the icon cell directly after the text cell with valign=top. ContentRow carries each row's ids, y and height, not per-item x/y, so a horizontal gap between text and icon, or an icon centred on the text line, is not reproduced. Case 5 matches (gap 0, icon top equals text top, observed in structure.json); no corpus case has another shape.",
+      "code_refs": [
+        "app/design_sync/component_matcher.py:1542 (_fills_stacked_link_list - icon cell valign=top, no gap)",
+        "app/design_sync/figma/layout_analyzer.py (ContentRow - row box only, no per-item offsets)"
+      ],
+      "symptom_if_broken": "A stacked list whose arrows sit 8px right of the text, or centred on a 40px line, renders with the arrow touching the text's right edge and aligned to the line's top.",
+      "closes_when": "A design with a text-to-icon gap or a vertically centred icon in a stacked list renders with that gap and alignment."
     }
   ],
   "tooling_followups": [
