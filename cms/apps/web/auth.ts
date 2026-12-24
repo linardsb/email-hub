@@ -1,4 +1,4 @@
-import NextAuth from "next-auth";
+import NextAuth, { type NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import type { JWT } from "next-auth/jwt";
 
@@ -19,18 +19,30 @@ interface LoginResponseData {
   refresh_token: string;
 }
 
+/**
+ * How often an open page reads the session (see session-keep-alive.tsx). Images load through the
+ * /api/v1 proxy, which cannot refresh, so the page must renew the session by itself.
+ */
+export const SESSION_POLL_SECONDS = 15;
+
+/** Refresh this long before the access token expires: two polls, so one can be late or fail. */
+const REFRESH_EARLY_MS = 2 * SESSION_POLL_SECONDS * 1000;
+
+/** Wait this long after a failed refresh. Every tab reads the session, and all users share one limit. */
+const REFRESH_RETRY_MS = 10_000;
+
 function getExpFromToken(token: string): number {
   try {
     const parts = token.split(".");
     if (!parts[1]) return Date.now() + 15 * 60 * 1000;
     const payload = JSON.parse(atob(parts[1]));
-    return (payload.exp as number) * 1000;
+    return (payload.exp as number) * 1000 - REFRESH_EARLY_MS;
   } catch {
     return Date.now() + 15 * 60 * 1000; // conservative fallback
   }
 }
 
-async function refreshAccessToken(token: JWT): Promise<JWT> {
+async function refreshAccessToken(token: JWT): Promise<JWT | null> {
   try {
     const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
       method: "POST",
@@ -38,23 +50,33 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
       body: JSON.stringify({ refresh_token: token.refreshToken }),
     });
 
-    if (!res.ok) {
-      return { ...token, error: "RefreshAccessTokenError" };
-    }
+    // Refused for good: end the session, or every open page keeps retrying this token.
+    if (res.status === 401) return null;
+    if (!res.ok) throw new Error(`refresh failed: ${res.status}`);
 
-    // RefreshResponse only returns access_token (refresh token stays the same)
-    const data: { access_token: string } = await res.json();
+    // The backend rotates the refresh token: the one sent is refused after a
+    // 10-second grace window, so store the new one. It reaches the browser only
+    // through a response that sets the session cookie, and must do so quickly:
+    // /api/auth/session and middleware.ts refresh, the /api/v1 proxy does not.
+    const data: { access_token: string; refresh_token: string } = await res.json();
     return {
       ...token,
       accessToken: data.access_token,
+      refreshToken: data.refresh_token,
       accessTokenExpires: getExpFromToken(data.access_token),
+      // Clear an error left by an earlier failed refresh: middleware signs out on it.
+      error: undefined,
     };
   } catch {
-    return { ...token, error: "RefreshAccessTokenError" };
+    return {
+      ...token,
+      error: "RefreshAccessTokenError",
+      accessTokenExpires: Date.now() + REFRESH_RETRY_MS,
+    };
   }
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const config: NextAuthConfig = {
   pages: {
     signIn: "/login",
   },
@@ -125,6 +147,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return {
         ...session,
         accessToken: token.accessToken as string,
+        accessTokenExpiresIn: (token.accessTokenExpires as number) - Date.now(),
         user: {
           ...session.user,
           id: token.userId as string,
@@ -134,6 +157,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       };
     },
   },
+};
+
+export const { handlers, auth, signIn, signOut } = NextAuth(config);
+
+/**
+ * Read the session without refreshing it. For requests that can take longer than the
+ * refresh token's grace window: a refresh there would hold back the only copy of the
+ * new token. Call with no arguments, which also writes no cookie.
+ */
+export const { auth: readSession } = NextAuth({
+  ...config,
+  callbacks: { ...config.callbacks, jwt: ({ token }) => token },
 });
 
 declare module "next-auth" {
@@ -144,6 +179,8 @@ declare module "next-auth" {
   }
   interface Session {
     accessToken: string;
+    /** Milliseconds the access token may still be used for, when the session was read. */
+    accessTokenExpiresIn: number;
     error?: string;
     user: {
       id: string;

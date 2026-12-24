@@ -14,6 +14,7 @@ from app.auth.repository import UserRepository
 from app.auth.schemas import (
     CreateUserRequest,
     LoginResponse,
+    RefreshResponse,
     UpdateUserRequest,
     UserDetailResponse,
 )
@@ -169,14 +170,14 @@ class AuthService:
             refresh_token=refresh_token,
         )
 
-    async def refresh_access_token(self, user_id: int) -> str:
-        """Issue a new access token for a valid user.
+    async def refresh_tokens(self, user_id: int) -> RefreshResponse:
+        """Issue a new access token and a rotated refresh token for a valid user.
 
         Args:
             user_id: The user ID from the refresh token.
 
         Returns:
-            New access token string.
+            New access and refresh tokens.
 
         Raises:
             InvalidCredentialsError: If user not found or inactive.
@@ -190,9 +191,10 @@ class AuthService:
             logger.warning("auth.refresh_locked", user_id=user_id)
             raise AccountLockedError("Account is temporarily locked")
 
-        access_token = create_access_token(user.id, user.role)
-        logger.info("auth.token_refreshed", user_id=user.id)
-        return access_token
+        return RefreshResponse(
+            access_token=create_access_token(user.id, user.role),
+            refresh_token=create_refresh_token(user.id),
+        )
 
     async def reset_password(self, user_id: int, new_password: str) -> None:
         """Reset a user's password (admin action).

@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
-import { NextRequest, NextResponse } from "next/server";
+import { NextFetchEvent, NextRequest, NextResponse } from "next/server";
 import type { AppRole } from "@/auth";
+import type { NextAuthRequest } from "next-auth";
 
 // Route permission map — configure which roles can access each route
 const ROLE_PERMISSIONS: Record<string, AppRole[]> = {
@@ -35,7 +36,35 @@ function isPublicRoute(pathname: string): boolean {
   return PUBLIC_ROUTES.some((r) => pathname === r || pathname.startsWith(r + "/"));
 }
 
-export default async function middleware(request: NextRequest) {
+// The wrapper form resolves the session and writes any Set-Cookie from it onto the
+// response. A bare `auth()` would run the refresh and drop the cookie, leaving the
+// browser with a refresh token the backend has already rotated away.
+// `_event` is typed so TypeScript picks the middleware overload, not the route-handler one.
+const authorize = auth((request: NextAuthRequest, _event: NextFetchEvent) => {
+  const { pathname } = request.nextUrl;
+  const session = request.auth;
+
+  if (!session?.user || session.error === "RefreshAccessTokenError") {
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("callbackUrl", pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  // Check RBAC — default-deny on unknown routes or missing role config
+  const routeKey = getRouteKey(pathname);
+  const allowedRoles = routeKey === null ? undefined : ROLE_PERMISSIONS[routeKey];
+  if (!allowedRoles) {
+    return NextResponse.redirect(new URL("/unauthorized", request.url));
+  }
+  const userRole: string = session.user.role || "viewer";
+  if (!allowedRoles.includes(userRole as AppRole)) {
+    return NextResponse.redirect(new URL("/unauthorized", request.url));
+  }
+
+  return NextResponse.next();
+});
+
+export default async function middleware(request: NextRequest, event: NextFetchEvent) {
   const { pathname } = request.nextUrl;
 
   // Skip static assets and API routes
@@ -48,36 +77,18 @@ export default async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Check authentication — wrapped in try/catch because next-auth beta
-  // can throw if session resolution fails, which kills the entire middleware
+  // Wrapped in try/catch because next-auth beta can throw if session resolution
+  // fails, which kills the entire middleware
   try {
-    const session = await auth();
-
-    if (!session?.user) {
-      const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("callbackUrl", pathname);
-      return NextResponse.redirect(loginUrl);
-    }
-
-    // Check RBAC — default-deny on unknown routes or missing role config
-    const routeKey = getRouteKey(pathname);
-    const allowedRoles = routeKey === null ? undefined : ROLE_PERMISSIONS[routeKey];
-    if (!allowedRoles) {
-      return NextResponse.redirect(new URL("/unauthorized", request.url));
-    }
-    const userRole: string = session.user.role || "viewer";
-    if (!allowedRoles.includes(userRole as AppRole)) {
-      return NextResponse.redirect(new URL("/unauthorized", request.url));
-    }
+    return await authorize(request, event);
   } catch (err) {
     console.warn("middleware.auth_failed", {
       pathname,
       err: err instanceof Error ? err.message : String(err),
     });
     // Auth failed — let the page render (login page handles its own redirect)
+    return NextResponse.next();
   }
-
-  return NextResponse.next();
 }
 
 export const config = {

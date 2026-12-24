@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { auth } from "../../../../../auth";
+import { readSession } from "../../../../../auth";
 
 const BACKEND_URL = (() => {
   const url = process.env.BACKEND_URL;
@@ -12,7 +12,9 @@ const BACKEND_URL = (() => {
 
 /**
  * Proxy all /api/v1/* requests to the FastAPI backend.
- * Injects the JWT access token from the NextAuth session.
+ * Injects the JWT access token from the NextAuth session. Never refreshes the session
+ * or writes its cookie: a slow response would overwrite or delay a rotated refresh token.
+ * The page refreshes through /api/auth/session instead (see SESSION_POLL_SECONDS in auth.ts).
  */
 async function proxy(req: NextRequest) {
   const url = new URL(req.url);
@@ -33,7 +35,7 @@ async function proxy(req: NextRequest) {
   // Always overwrite Authorization with the session token when a session exists.
   // Never trust a client-supplied Authorization header on this proxy.
   try {
-    const session = await auth();
+    const session = await readSession();
     if (session?.accessToken) {
       headers.set("Authorization", `Bearer ${session.accessToken}`);
     } else {
