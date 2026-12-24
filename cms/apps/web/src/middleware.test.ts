@@ -31,8 +31,11 @@ describe("middleware", () => {
   });
 
   describe("session refresh failed", () => {
-    it("redirects to /login when the refresh token was refused", async () => {
-      mockAuth.mockResolvedValue({ user: { role: "admin" }, error: "RefreshAccessTokenError" });
+    it.each([
+      ["was refused, which ends the session", null],
+      ["failed", { user: { role: "admin" }, error: "RefreshAccessTokenError" }],
+    ])("redirects to /login when the refresh %s", async (_reason, session) => {
+      mockAuth.mockResolvedValue(session);
       const res = await callMiddleware("/projects");
       expect(res.headers.get("location")).toBe("https://app.test/login?callbackUrl=%2Fprojects");
     });

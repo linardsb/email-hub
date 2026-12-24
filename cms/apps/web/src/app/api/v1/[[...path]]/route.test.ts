@@ -1,9 +1,9 @@
-// @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { decode, encode } from "next-auth/jwt";
-import { getSession } from "next-auth/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { handlers } from "@/auth";
+import RootLayout from "@/app/layout";
 import { getAccessToken } from "@/lib/auth-fetch";
 import { GET } from "./route";
 
@@ -12,6 +12,8 @@ import { GET } from "./route";
 const SECRET = vi.hoisted(() => {
   const secret = crypto.randomUUID();
   process.env.AUTH_SECRET = secret; // read when @/auth is imported
+  // jsdom replaces Uint8Array, and next-auth's encryption rejects Node's own buffers then.
+  globalThis.Uint8Array = Object.getPrototypeOf(Buffer) as Uint8ArrayConstructor;
   return secret;
 });
 const ORIGIN = "http://app.test";
@@ -21,7 +23,6 @@ const ACCESS_LIFETIME_MS = 30 * 60_000;
 // Next.js serves headers() from the request being handled; outside Next we set it.
 let requestHeaders = new Headers();
 vi.mock("next/headers", () => ({ headers: () => requestHeaders, cookies: vi.fn() }));
-vi.mock("next-auth/react", () => ({ getSession: vi.fn() }));
 
 function accessToken(expiresAt: number): string {
   return `h.${btoa(JSON.stringify({ exp: Math.floor(expiresAt / 1000) }))}.s`;
@@ -29,22 +30,38 @@ function accessToken(expiresAt: number): string {
 
 describe("session refresh around the /api/v1 proxy", () => {
   let jar: string;
+  let accessLifetimeMs: number;
   let usedAt: Map<string, number>;
   let issued: number;
+  let refreshCalls: number;
+  let sessionReads: number; // in flight
   let proxiedAuth: (string | null)[];
   let releaseSlow: () => void;
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
+    accessLifetimeMs = ACCESS_LIFETIME_MS;
     usedAt = new Map();
     issued = 0;
+    refreshCalls = 0;
+    sessionReads = 0;
     proxiedAuth = [];
     vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+      if (input === "/api/auth/session") {
+        sessionReads++;
+        const res = await handlers.GET(browserRequest(input));
+        storeCookies(res);
+        sessionReads--;
+        return res;
+      }
       if (!input.endsWith("/api/v1/auth/refresh")) {
         proxiedAuth.push(new Headers(init.headers).get("authorization"));
-        await new Promise<void>((resolve) => (releaseSlow = resolve));
+        if (input.endsWith("/run")) {
+          await new Promise<void>((resolve) => (releaseSlow = resolve));
+        }
         return new Response("ok");
       }
+      refreshCalls++;
       const { refresh_token } = JSON.parse(init.body as string) as { refresh_token: string };
       const firstUse = usedAt.get(refresh_token);
       if (firstUse !== undefined && Date.now() - firstUse >= 10_000) {
@@ -52,13 +69,14 @@ describe("session refresh around the /api/v1 proxy", () => {
       }
       usedAt.set(refresh_token, firstUse ?? Date.now());
       return Response.json({
-        access_token: accessToken(Date.now() + ACCESS_LIFETIME_MS),
+        access_token: accessToken(Date.now() + accessLifetimeMs),
         refresh_token: `R${++issued}`,
       });
     });
   });
 
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -141,12 +159,6 @@ describe("session refresh around the /api/v1 proxy", () => {
   });
 
   it("gives the client a new access token before the cached one expires", async () => {
-    vi.stubGlobal("window", {}); // getAccessToken takes its browser path
-    vi.mocked(getSession).mockImplementation(async () => {
-      const res = await handlers.GET(browserRequest("/api/auth/session"));
-      storeCookies(res);
-      return res.json();
-    });
     await signedIn(-1000);
     const first = await getAccessToken();
 
@@ -154,6 +166,48 @@ describe("session refresh around the /api/v1 proxy", () => {
     expect(await getAccessToken()).toBe(first); // 40 s left: still good, cached again
     wait(30_000);
     expect(await getAccessToken()).not.toBe(first); // 10 s left
+  });
+
+  /** Mount the real layout; nothing on the page fetches. Returns a way to let time pass. */
+  async function openPage() {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addListener() {}, removeListener() {} }));
+    const passTime = (ms: number) =>
+      act(async () => {
+        vi.advanceTimersByTime(ms);
+        do
+          await new Promise((resolve) => setTimeout(resolve, 5)); // real time
+        while (sessionReads > 0);
+      });
+    render(await RootLayout({ children: null }), { container: document });
+    await passTime(0);
+    return () => passTime(1000);
+  }
+
+  it("keeps images loading on a page left open past expiry with no client fetch", async () => {
+    accessLifetimeMs = 60_000; // the shortest AUTH__ACCESS_TOKEN_EXPIRE_MINUTES allows
+    await signedIn(-1000); // so every token below comes from a real refresh
+    const passOneSecond = await openPage();
+
+    for (let second = 0; second < 200; second++) {
+      await GET(browserRequest("/api/v1/design-sync/assets/1/hero.png"));
+      const sent = proxiedAuth.at(-1)?.split(".")[1] ?? "";
+      const { exp } = JSON.parse(atob(sent)) as { exp: number };
+      expect(exp * 1000, `token sent after ${second} s`).toBeGreaterThan(Date.now());
+
+      await passOneSecond();
+    }
+  });
+
+  it("ends a session whose refresh token was refused, so an open page stops retrying", async () => {
+    await signedIn(-1000);
+    usedAt.set("R0", 0); // used long ago
+    const passOneSecond = await openPage();
+    expect(jar).toBe("");
+    const afterRefusal = refreshCalls;
+
+    for (let second = 0; second < 60; second++) await passOneSecond();
+    expect(refreshCalls).toBe(afterRefusal);
   });
 
   it("clears an earlier refresh error once a refresh succeeds", async () => {

@@ -19,8 +19,14 @@ interface LoginResponseData {
   refresh_token: string;
 }
 
-/** Refresh this long before the access token expires, so a request sent with it still arrives. */
-const REFRESH_EARLY_MS = 10_000;
+/**
+ * How often an open page reads the session (see layout.tsx). Images load through the
+ * /api/v1 proxy, which cannot refresh, so the page must renew the session by itself.
+ */
+export const SESSION_POLL_SECONDS = 15;
+
+/** Refresh this long before the access token expires: two polls, so one can be late or fail. */
+const REFRESH_EARLY_MS = 2 * SESSION_POLL_SECONDS * 1000;
 
 function getExpFromToken(token: string): number {
   try {
@@ -33,7 +39,7 @@ function getExpFromToken(token: string): number {
   }
 }
 
-async function refreshAccessToken(token: JWT): Promise<JWT> {
+async function refreshAccessToken(token: JWT): Promise<JWT | null> {
   try {
     const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
       method: "POST",
@@ -41,6 +47,8 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
       body: JSON.stringify({ refresh_token: token.refreshToken }),
     });
 
+    // Refused for good: end the session, or every open page keeps polling with this token.
+    if (res.status === 401) return null;
     if (!res.ok) {
       return { ...token, error: "RefreshAccessTokenError" };
     }
