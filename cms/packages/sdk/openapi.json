@@ -596,7 +596,7 @@
           "auth"
         ],
         "summary": "Delete User Data",
-        "description": "Delete user data for GDPR right-to-erasure compliance.\n\nAdmin-only. Permanently removes user record and clears associated\nRedis tracking data. Cannot delete own account.",
+        "description": "Delete user data for GDPR right-to-erasure compliance.\n\nAdmin-only. Overwrites the user's email, name and password hash,\ndeactivates the account and clears associated Redis tracking data.\nThe row is kept, without personal data, so content the user created\nkeeps its owner. Cannot delete own account.",
         "operationId": "delete_user_data_api_v1_auth_users__user_id__delete",
         "security": [
           {

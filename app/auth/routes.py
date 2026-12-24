@@ -264,8 +264,10 @@ async def delete_user_data(
 ) -> None:
     """Delete user data for GDPR right-to-erasure compliance.
 
-    Admin-only. Permanently removes user record and clears associated
-    Redis tracking data. Cannot delete own account.
+    Admin-only. Overwrites the user's email, name and password hash,
+    deactivates the account and clears associated Redis tracking data.
+    The row is kept, without personal data, so content the user created
+    keeps its owner. Cannot delete own account.
     """
     _ = request
     deleted = await service.delete_user_data(user_id, current_user.id)
