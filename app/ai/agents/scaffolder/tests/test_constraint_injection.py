@@ -205,19 +205,19 @@ class TestPaletteReplacement:
         defaults = DefaultTokens(
             colors={"heading": "#1a1a1a", "background": "#ffffff", "cta_text": "#ffffff"}
         )
-        colors = {"heading": "#ffffff", "background": "#fdf6ec"}
+        colors = {"heading": "#ffffff", "background": "#101010"}
         if cta_text:
             colors["cta_text"] = cta_text
         html = (
             '<td bgcolor="{bg}" style="background-color: {bg}; color: {heading};">'
-            '<a style="color: {button};">Buy</a></td>'
+            '<a style="background-color: #e84e0f; color: {button};">Buy</a></td>'
         )
         result = assembler._apply_palette_replacement(
             html.format(bg="#ffffff", heading="#1a1a1a", button="#ffffff"),
             defaults,
             DesignTokens(colors=colors),
         )
-        assert result == html.format(bg="#fdf6ec", heading="#ffffff", button=cta_text or "#ffffff")
+        assert result == html.format(bg="#101010", heading="#ffffff", button=cta_text or "#ffffff")
 
 
 class TestFontReplacement:

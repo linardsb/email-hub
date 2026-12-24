@@ -65,6 +65,18 @@ class TestBrandRepairColors:
         assert r1.html == r2.html
         assert r2.repairs_applied == []
 
+    def test_off_palette_text_stays_when_the_palette_would_hide_it(self) -> None:
+        """The nearest palette colour is white: right for a background, invisible as text."""
+        ds = _make_ds(
+            palette=BrandPalette(primary="#005544", secondary="#ffcc00", accent="#cc3300")
+        )
+        html = (
+            '<table><tr><td style="color: #999999;">Unsubscribe</td>'
+            '<td style="background-color: {bg};">&nbsp;</td></tr></table>'
+        )
+        result = BrandRepair(ds).repair(html.format(bg="#999999"))
+        assert result.html == html.format(bg="#ffffff")
+
 
 class TestBrandRepairFooter:
     def test_injects_footer_when_missing(self) -> None:

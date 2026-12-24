@@ -7,6 +7,7 @@ import re
 from typing import TYPE_CHECKING
 
 from app.qa_engine.repair.pipeline import RepairResult
+from app.shared.color import readable_text_color, text_backgrounds
 
 if TYPE_CHECKING:
     from app.projects.design_system import DesignSystem
@@ -98,7 +99,7 @@ class BrandRepair:
         return RepairResult(html=result, repairs_applied=repairs, warnings=warnings)
 
     def _repair_colors(self, html: str) -> tuple[str, list[str]]:
-        """Replace off-palette hex colors with nearest palette match."""
+        """Replace off-palette hex colors with nearest palette match, if text stays readable."""
         from app.projects.design_system import resolve_color_map
 
         if self._ds is None:  # pragma: no cover — guarded by repair()
@@ -112,12 +113,20 @@ class BrandRepair:
         palette_set = {c.lower() for c in palette_colors}
         repairs: list[str] = []
 
-        def _replace_color(match: re.Match[str]) -> str:
-            color = match.group(0).lower()
-            if color in palette_set:
+        def _nearest(color: str) -> str:
+            # Three-digit colors are not repaired.
+            if color in palette_set or len(color) != 7:
                 return color
-            nearest = _find_nearest_palette_color(color, palette_colors)
-            if nearest and nearest.lower() != color:
+            return _find_nearest_palette_color(color, palette_colors) or color
+
+        behind = text_backgrounds(html, _nearest)
+
+        def _replace_color(match: re.Match[str], background: str | None = None) -> str:
+            color = match.group(0).lower()
+            nearest = _nearest(color)
+            if background:
+                nearest = readable_text_color(color, nearest, background)
+            if nearest.lower() != color:
                 repairs.append(f"color_{color}_to_{nearest}")
                 return nearest
             return color
@@ -125,7 +134,11 @@ class BrandRepair:
         # Scope replacement to CSS contexts only — hex strings in href anchors,
         # text content, or comments must be left alone (F056).
         def _sub_style_attr(m: re.Match[str]) -> str:
-            return f'style="{_HEX_COLOR_RE.sub(_replace_color, m.group(1))}"'
+            start = m.start(1)
+            css = _HEX_COLOR_RE.sub(
+                lambda c: _replace_color(c, behind.get(start + c.start())), m.group(1)
+            )
+            return f'style="{css}"'
 
         def _sub_style_tag(m: re.Match[str]) -> str:
             return m.group(1) + _HEX_COLOR_RE.sub(_replace_color, m.group(2)) + m.group(3)

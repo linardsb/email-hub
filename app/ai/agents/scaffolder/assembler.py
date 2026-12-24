@@ -19,6 +19,7 @@ from app.ai.agents.schemas.build_plan import (
 from app.ai.templates import GoldenTemplate, TemplateRegistry, get_template_registry
 from app.ai.templates.models import DefaultTokens
 from app.core.logging import get_logger
+from app.shared.color import readable_text_color, text_backgrounds
 
 if TYPE_CHECKING:
     from app.projects.design_system import DesignSystem, LogoConfig, SocialLink
@@ -207,6 +208,7 @@ class TemplateAssembler:
         Roles can share a default (``background`` and ``cta_text`` are both white), so the
         CSS property decides: ``background`` never colors text, ``cta_text`` only colors text.
         One pass, so that no role recolors what another role has just written.
+        Text keeps the template's color where the client's cannot be read.
         """
         text: dict[str, str] = {}
         other: dict[str, str] = {}
@@ -225,9 +227,15 @@ class TemplateAssembler:
         if not defaults_re:
             return html
 
+        behind = text_backgrounds(html, lambda color: other.get(color, color))
+
         def _replace(m: re.Match[str]) -> str:
             prefix, found = m.group(1) or "", m.group(2)
-            return prefix + (text if prefix else other).get(found.lower(), found)
+            client_hex = (text if prefix else other).get(found.lower(), found)
+            background = behind.get(m.start(2))
+            if background:
+                client_hex = readable_text_color(found, client_hex, background)
+            return prefix + client_hex
 
         return re.sub(
             rf"((?<![\w-])color\s{{0,10}}:\s{{0,10}})?({defaults_re})",
@@ -529,18 +537,29 @@ class TemplateAssembler:
         """Final safety net: replace off-palette colors with nearest palette match.
 
         Scans inline CSS color properties. Any hex NOT in the client's palette
-        -> replaced with nearest match (Euclidean RGB distance).
+        -> replaced with nearest match (Euclidean RGB distance), except text
+        that could not be read in that color.
         """
         allowlist: set[str] = {c.lower() for c in client_colors.values()}
         allowlist.update({"#ffffff", "#000000"})
 
         palette_rgb = {c: _hex_to_rgb(c) for c in allowlist}
 
+        def _in_palette(color: str) -> str:
+            # Three-digit colors are not swept.
+            if color in allowlist or len(color) != 7:
+                return color
+            return _nearest_color(color, palette_rgb)
+
+        behind = text_backgrounds(html, _in_palette)
+
         def _replace(m: re.Match[str]) -> str:
             prefix, color = m.group(1), m.group(2).lower()
-            if color in allowlist:
-                return prefix + color
-            return prefix + _nearest_color(color, palette_rgb)
+            swept = _in_palette(color)
+            background = behind.get(m.start(2))
+            if background:
+                swept = readable_text_color(color, swept, background)
+            return prefix + swept
 
         return _HEX_IN_STYLE_RE.sub(_replace, html)
 
