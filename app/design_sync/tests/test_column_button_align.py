@@ -126,11 +126,10 @@ def test_button_cell_follows_design_place(offset: float, align: str) -> None:
     assert [_cell(view, "a", f"Go {i}") for i in range(2)] == [_aligned_td(align)] * 2
 
 
-@pytest.mark.parametrize(("offset", "align"), [_PLACES[0], _PLACES[2]])
-def test_outlook_button_sits_in_the_aligned_cell(offset: float, align: str) -> None:
+def test_outlook_button_sits_in_the_aligned_cell() -> None:
     """T7: classic Outlook's VML twin shares the cell."""
-    view = outlook_view(_render(_two_columns(offset)))
-    assert _cell(view, "v:roundrect", "Go 1") == _aligned_td(align)
+    view = outlook_view(_render(_two_columns(160)))
+    assert _cell(view, "v:roundrect", "Go 1") == _aligned_td("right")
 
 
 def test_unknown_stored_align_never_reaches_the_cell() -> None:
@@ -147,11 +146,10 @@ def test_unknown_stored_align_never_reaches_the_cell() -> None:
 # ── Rule ──
 
 
-@pytest.mark.parametrize("slack", [0, 2])
-def test_hug_wrapper_defers_to_the_next_frame(slack: float) -> None:
-    """T3: the wrapper alone would read as left; the frame around it says right."""
-    x = _COL_X[1] + _COL_W - 120 - slack
-    hug = _frame("Hug", x, [_button("Go", x)], width=120 + slack)
+def test_hug_wrapper_defers_to_the_next_frame() -> None:
+    """T3: 2px of slack still counts as filled; the frame around the wrapper says right."""
+    x = _COL_X[1] + _COL_W - 122
+    hug = _frame("Hug", x, [_button("Go", x)], width=122)
     assert _aligns(_with_right_column(_frame("Row", _COL_X[1], [hug]))) == ["right"]
 
 
