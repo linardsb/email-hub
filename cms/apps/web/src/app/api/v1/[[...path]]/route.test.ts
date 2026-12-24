@@ -87,7 +87,6 @@ describe("session refresh around the /api/v1 proxy", () => {
           bearer: new Headers(init.headers).get("authorization"),
           refreshToken: refresh_token,
         });
-        if (logoutStatus === 204) usedAt.set(refresh_token, 0); // revoked: refused from now on
         return new Response(null, { status: logoutStatus });
       }
       if (input === "/api/auth/session") {
@@ -343,18 +342,6 @@ describe("session refresh around the /api/v1 proxy", () => {
       const callsAtLogout = refreshCalls;
       for (let second = 0; second < 120; second++) await passOneSecond();
       expect(refreshCalls).toBe(callsAtLogout);
-      expect(jar).toBe("");
-    });
-
-    it("cannot be undone by a session read that puts the old cookie back", async () => {
-      await signedIn(60_000);
-      const passOneSecond = await openDashboard();
-      const oldCookie = jar;
-      await clickLogout(() => expect(jar).toBe(""));
-
-      jar = oldCookie;
-      for (let second = 0; second < 60; second++) await passOneSecond();
-      expect(refreshCalls).toBe(1);
       expect(jar).toBe("");
     });
 

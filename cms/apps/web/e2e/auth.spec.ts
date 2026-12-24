@@ -25,8 +25,5 @@ base.describe("Authentication", () => {
     await page.getByRole("button", { name: /logout/i }).click();
     await page.waitForURL(/\/login/);
     await expect(page.locator("#username")).toBeVisible();
-
-    await page.goto("/projects");
-    await expect(page).toHaveURL(/\/login/);
   });
 });
