@@ -86,9 +86,16 @@ export async function getAccessToken(): Promise<string | null> {
 
 /**
  * Clear the client-side token cache.
- * Call after logout or when tokens are refreshed.
+ * Call when tokens are refreshed; logOut() calls it too.
  */
 export function clearTokenCache(): void {
   cachedToken = null;
   cacheExpiry = 0;
+}
+
+/** End the session in this browser and on the backend (events.signOut in auth.ts), then go to /login. */
+export async function logOut(): Promise<void> {
+  clearTokenCache();
+  const { signOut } = await import("next-auth/react");
+  await signOut({ callbackUrl: "/login" });
 }

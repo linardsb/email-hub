@@ -69,6 +69,12 @@ class RefreshResponse(BaseModel):
     refresh_token: str
 
 
+class LogoutRequest(BaseModel):
+    """The session's refresh token, to be revoked."""
+
+    refresh_token: str
+
+
 class PasswordResetRequest(BaseModel):
     """Admin-initiated password reset."""
 

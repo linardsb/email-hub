@@ -221,11 +221,38 @@
           "auth"
         ],
         "summary": "Logout",
-        "description": "Revoke the current access token, effectively logging out.",
+        "description": "End a session: revoke the bearer access token and the refresh token in the body.\n\nEither token may be missing or expired. Holding a valid one is enough to revoke it;\nwith neither valid the response is 401.",
         "operationId": "logout_api_v1_auth_logout_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LogoutRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -18585,6 +18612,20 @@
         ],
         "title": "LogoConfig",
         "description": "Logo configuration."
+      },
+      "LogoutRequest": {
+        "properties": {
+          "refresh_token": {
+            "type": "string",
+            "title": "Refresh Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "refresh_token"
+        ],
+        "title": "LogoutRequest",
+        "description": "The session's refresh token, to be revoked."
       },
       "MemoryCreate": {
         "properties": {

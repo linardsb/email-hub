@@ -5041,6 +5041,18 @@ export type LogoConfig = {
 };
 
 /**
+ * LogoutRequest
+ *
+ * The session's refresh token, to be revoked.
+ */
+export type LogoutRequest = {
+    /**
+     * Refresh Token
+     */
+    refresh_token: string;
+};
+
+/**
  * MemoryCreate
  *
  * Request to store a new memory entry.
@@ -9422,11 +9434,23 @@ export type RefreshTokenApiV1AuthRefreshPostResponses = {
 export type RefreshTokenApiV1AuthRefreshPostResponse = RefreshTokenApiV1AuthRefreshPostResponses[keyof RefreshTokenApiV1AuthRefreshPostResponses];
 
 export type LogoutApiV1AuthLogoutPostData = {
-    body?: never;
+    /**
+     * Body
+     */
+    body?: LogoutRequest | null;
     path?: never;
     query?: never;
     url: '/api/v1/auth/logout';
 };
+
+export type LogoutApiV1AuthLogoutPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LogoutApiV1AuthLogoutPostError = LogoutApiV1AuthLogoutPostErrors[keyof LogoutApiV1AuthLogoutPostErrors];
 
 export type LogoutApiV1AuthLogoutPostResponses = {
     /**
