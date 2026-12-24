@@ -89,6 +89,14 @@
     "5",
     "7"
    ]
+  },
+  {
+   "date": "2026-12-24",
+   "commit": "45553391",
+   "reason": "#598: case 5 2833:1660 0.8871 to 0.9886, one 19.6px hidden link row replaced by six stacked rows with icons",
+   "cases": [
+    "5"
+   ]
   }
  ],
  "cases": {
@@ -159,7 +167,7 @@
     },
     "2833:1660": {
      "marker": "section_6",
-     "score": 0.8871,
+     "score": 0.9886,
      "design_box": [
       0,
       1594,
