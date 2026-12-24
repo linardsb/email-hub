@@ -36,17 +36,21 @@ export default function LoginPage() {
     }
     setFieldErrors({});
 
+    // Middleware sets callbackUrl. Auth.js limits it to this site and returns it as result.url.
+    const redirectTo = new URLSearchParams(window.location.search).get("callbackUrl") ?? "/";
+
     startTransition(async () => {
       const result = await signIn("credentials", {
         username,
         password,
         redirect: false,
+        redirectTo,
       });
 
       if (result?.error) {
         setError("Invalid email or password");
       } else {
-        router.push("/");
+        router.push(result?.url ?? "/");
         router.refresh();
       }
     });
