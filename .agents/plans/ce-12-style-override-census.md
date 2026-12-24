@@ -94,15 +94,18 @@ Follow the shape of `docs/jev-shadow-report.md`. Tag every figure observed, deri
 | # | Behaviour | Expected | Source |
 |---|---|---|---|
 | T1 | text-block, `_heading` colour different from the seed | `changed` | ticket |
-| T2 | text-block with heading "Hello" (id `n1`), `_text_n1` font-size 40.0px and no per-node anchor | `judgment` (`_heading` reaches it) | ticket: hook exists, wrong role |
+| T2 | text-block with heading "Hello" (id `n1`), `_text_n1` font-size 40.0px and the `_text_` hook removed | `judgment` (`_heading` reaches it) | ticket: hook exists, wrong role |
 | T3 | as T2, value equal to the heading's rendered size | `delivered` | D2 |
 | T4 | cta-button, `_cta` with `border-style: dashed`, a property no branch handles | `plumbing` | ticket: no hook |
-| T5 | event-card, `_cta` border-color `#e0e0e0`, the card's own border colour | not `delivered` | ancestor border is not the button's |
-| T6 | full-width-image with no node anchor on the `img`: corner 0px, then 6px | `delivered`, then `plumbing` | default radius |
+| T5 | product-card, `_cta` border-color `#e0e0e0`, the card's own border colour | not `delivered` | ancestor border is not the button's |
+| T6 | full-width-image with the `_image_` hook removed: corner 0px, then 6px | `delivered`, then `plumbing` | default radius |
 | T7 | override whose text appears nowhere in the section | `unplaced` | step 1 |
-| T8 | nav-style section: node "Man" beside "Woman" | the carrier is the "Man" element | exact before contains |
+| T8 | nav-style section: node "Man" beside "Woman" | `_by_text` finds the "Man" element | smallest match is the exact one |
 | T9 | every case from `discover_cases()`: HTML captured under `record` equals HTML captured without it | equal | the census only observes |
 | T10 | applier patched so that the whole-list result differs from the stepwise result | `RuntimeError` | step guard |
+| T11 | event-card text with nothing declared and the `_text_` hook removed: alone, in a wrapper with CSS `text-align: center`, in one with only `align="center"` | `delivered`, not `delivered`, `delivered` | build's blind reading |
+
+T2, T3, T6 and T11 need an override that does nothing, so they remove the hook themselves (`_remove_hook`) and stay green when the converter gains one (test check, PR #590).
 
 If a seed cannot express a line as written, keep the behaviour and choose another real seed; say so in the build report.
 
