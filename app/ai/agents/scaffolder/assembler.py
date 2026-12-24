@@ -209,9 +209,12 @@ class TemplateAssembler:
         Roles can share a default (``background`` and ``cta_text`` are both white), so the
         CSS property decides: ``background`` never colors text, ``cta_text`` only colors text.
         One pass, so that no role recolors what another role has just written.
-        Text keeps the template's color where the client's cannot be read. If the template's
-        can, it is written as ``rgb()``: the color sweep and ``BrandRepair`` only recolor hex,
-        so no later step gives that text another client color.
+        Text defaults without a client color are judged too, since their background may be
+        repainted. Text keeps the template's color where the client's cannot be read. If the
+        template's can, it is written as ``rgb()``: the color sweep and ``BrandRepair`` only
+        recolor hex, so no later step gives that text another client color. Where neither can,
+        the black or white that ``readable_text_color`` falls back to is written as hex, so a
+        later step may still find it a brand color that can be read.
         """
         text: dict[str, str] = {}
         other: dict[str, str] = {}
@@ -225,6 +228,9 @@ class TemplateAssembler:
                 text.setdefault(default_hex.lower(), client_hex)
             if role != "cta_text":
                 other.setdefault(default_hex.lower(), client_hex)
+        for role, default_hex in defaults.colors.items():
+            if role != "background" and not role.startswith("dark_"):
+                text.setdefault(default_hex.lower(), default_hex.lower())
 
         defaults_re = "|".join(re.escape(default_hex) for default_hex in {**text, **other})
         if not defaults_re:
@@ -239,7 +245,7 @@ class TemplateAssembler:
             client_hex = (text if prefix else other).get(found.lower(), found)
             backgrounds = behind.get(m.start(2), ())
             color = readable_text_color(found, client_hex, backgrounds)
-            if color != client_hex and is_readable(color, backgrounds):
+            if color == found != client_hex and is_readable(color, [b for _, b in backgrounds]):
                 color = "rgb({}, {}, {})".format(*_hex_to_rgb(found))
             return prefix + color
 

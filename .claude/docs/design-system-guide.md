@@ -53,7 +53,7 @@ API: `GET/PUT/DELETE /api/v1/projects/{id}/design-system`
 5. **Dark mode color replacement**: Map light colors to dark variants
 6. **Brand color sweep** (safety net): Euclidean RGB nearest-match for any remaining off-brand colors
 
-Steps 1 and 6 and `BrandRepair` share one rule, `readable_text_color()` in `app/shared/color.py`: a brand color below 3:1 on the background painted behind the text is not used, and the text keeps its own color. Step 1 writes that color as `rgb()`. Step 6 and `BrandRepair` only recolor hex, so they leave it alone. The one exception is a text whose own color is below 3:1 there too: step 1 leaves it as hex, and a later step may still find it a brand color that can be read. Dark-mode backgrounds are not judged.
+Steps 1 and 6 and `BrandRepair` share one rule, `readable_text_color()` in `app/shared/color.py`: a brand color below 3:1 on the background painted behind the text is not used, and the text keeps its own color. Step 1 writes that color as `rgb()`. Step 6 and `BrandRepair` only recolor hex, so they leave it alone. Where a repaint left the text reading worse than it did as written (below 3:1, or below its own contrast as written when that is lower), it becomes black or white, whichever reads better, written as hex so a later step may still find it a brand color that can be read. Step 1 also judges text defaults the brand gives no color, such as white button labels when `cta_text` is not set. Text the template wrote below 3:1 on a background nobody repainted keeps its color. Dark-mode backgrounds are not judged.
 
 ### Brand Repair (Stage 8)
 `BrandRepair` in `app/qa_engine/repair/brand.py`:

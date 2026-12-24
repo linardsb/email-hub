@@ -122,7 +122,9 @@ class BrandRepair:
 
         behind = text_backgrounds(html, _nearest)
 
-        def _replace_color(match: re.Match[str], backgrounds: Sequence[str] = ()) -> str:
+        def _replace_color(
+            match: re.Match[str], backgrounds: Sequence[tuple[str, str]] = ()
+        ) -> str:
             color = match.group(0).lower()
             nearest = readable_text_color(color, _nearest(color), backgrounds)
             if nearest.lower() != color:

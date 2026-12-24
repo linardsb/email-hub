@@ -262,6 +262,19 @@ class TestPaletteReplacement:
         )
         assert result == cell.format(bg="#101010", text=expected)
 
+    def test_label_without_a_client_color_reads_on_the_repainted_button(self) -> None:
+        """LLM tokens get no sweep or repair, so this step alone must keep the label readable."""
+        assembler = TemplateAssembler.__new__(TemplateAssembler)
+        button = '<td style="background-color: {bg};"><a style="color: {label};">Buy</a></td>'
+        result = assembler._apply_palette_replacement(
+            button.format(bg="#e84e0f", label="#ffffff"),
+            DefaultTokens(
+                colors={"cta": "#e84e0f", "cta_text": "#ffffff", "background": "#ffffff"}
+            ),
+            DesignTokens(colors={"cta": "#ffd6e0"}),
+        )
+        assert result == button.format(bg="#ffd6e0", label="#000000")
+
     def test_three_digit_default_is_matched_whole(self) -> None:
         assembler = TemplateAssembler.__new__(TemplateAssembler)
         cells = '<td style="color: {};">Hi</td><td style="color: #111827;">Hi</td>'
