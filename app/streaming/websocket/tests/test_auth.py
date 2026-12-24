@@ -10,8 +10,10 @@ import pytest
 from app.streaming.websocket.auth import authenticate_websocket, verify_room_access
 
 
-def _make_user(user_id: int = 1, role: str = "admin") -> SimpleNamespace:
-    return SimpleNamespace(id=user_id, name="Test", role=role, email="test@test.com")
+def _make_user(user_id: int = 1, role: str = "admin", is_active: bool = True) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=user_id, name="Test", role=role, email="test@test.com", is_active=is_active
+    )
 
 
 def _make_payload(sub: int = 1, token_type: str = "access", jti: str = "abc123") -> SimpleNamespace:  # noqa: S107
@@ -55,7 +57,8 @@ def _mock_db_ctx() -> MagicMock:
     the call itself is sync, only `__aenter__`/`__aexit__` are awaited.
     """
     cm = MagicMock()
-    cm.return_value.__aenter__ = AsyncMock(return_value=AsyncMock())
+    # MagicMock session: AsyncSession.expunge is sync.
+    cm.return_value.__aenter__ = AsyncMock(return_value=MagicMock())
     cm.return_value.__aexit__ = AsyncMock(return_value=False)
     return cm
 
@@ -71,8 +74,26 @@ async def test_authenticate_user_not_found(
 ) -> None:
     mock_decode.return_value = _make_payload()
 
-    with patch("app.streaming.websocket.auth.UserRepository") as mock_repo_cls:
+    with patch("app.auth.dependencies.UserRepository") as mock_repo_cls:
         mock_repo_cls.return_value.find_by_id = AsyncMock(return_value=None)
+        result = await authenticate_websocket("valid-token")
+
+    assert result is None
+
+
+@pytest.mark.anyio
+@patch("app.streaming.websocket.auth.get_system_db_context", new_callable=_mock_db_ctx)
+@patch("app.auth.token.is_token_revoked", new_callable=AsyncMock, return_value=False)
+@patch("app.auth.token.decode_token")
+async def test_authenticate_inactive_user(
+    mock_decode: AsyncMock,
+    mock_revoked: AsyncMock,
+    mock_session_ctx: AsyncMock,
+) -> None:
+    mock_decode.return_value = _make_payload()
+
+    with patch("app.auth.dependencies.UserRepository") as mock_repo_cls:
+        mock_repo_cls.return_value.find_by_id = AsyncMock(return_value=_make_user(is_active=False))
         result = await authenticate_websocket("valid-token")
 
     assert result is None
@@ -90,7 +111,7 @@ async def test_authenticate_success_admin(
     mock_decode.return_value = _make_payload()
     user = _make_user(role="admin")
 
-    with patch("app.streaming.websocket.auth.UserRepository") as mock_repo_cls:
+    with patch("app.auth.dependencies.UserRepository") as mock_repo_cls:
         mock_repo_cls.return_value.find_by_id = AsyncMock(return_value=user)
         result = await authenticate_websocket("valid-token")
 
@@ -111,7 +132,7 @@ async def test_authenticate_success_viewer(
     mock_decode.return_value = _make_payload()
     user = _make_user(role="viewer")
 
-    with patch("app.streaming.websocket.auth.UserRepository") as mock_repo_cls:
+    with patch("app.auth.dependencies.UserRepository") as mock_repo_cls:
         mock_repo_cls.return_value.find_by_id = AsyncMock(return_value=user)
         result = await authenticate_websocket("valid-token")
 

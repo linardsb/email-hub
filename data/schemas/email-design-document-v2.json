@@ -1239,6 +1239,19 @@
           ],
           "minimum": 0,
           "default": null
+        },
+        "align": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "left",
+            "center",
+            "right",
+            null
+          ],
+          "default": null
         }
       }
     },
@@ -1288,6 +1301,19 @@
           "type": [
             "number",
             "null"
+          ],
+          "default": null
+        },
+        "sizing_horizontal": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "FIXED",
+            "HUG",
+            "FILL",
+            null
           ],
           "default": null
         },

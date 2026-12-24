@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from app.auth.dependencies import UserRefused, resolve_active_user
 from app.auth.models import User
-from app.auth.repository import UserRepository
 from app.auth.token import AccessRefused, verify_access_token
 from app.core.logging import get_logger
 from app.core.scoped_db import get_scoped_db_context, get_system_db_context
@@ -47,11 +47,10 @@ async def authenticate_websocket(
 
     # System-scoped: pre-auth resolver, no user yet. UserRepository is tenant-exempt.
     async with get_system_db_context() as db:
-        user_repo = UserRepository(db)
-        user = await user_repo.find_by_id(payload.sub)
+        user = await resolve_active_user(db, payload.sub)
 
-    if user is None:
-        logger.warning("collab.ws.auth_failed", reason="user_not_found", user_id=payload.sub)
+    if isinstance(user, UserRefused):
+        logger.warning("collab.ws.auth_failed", reason=user.reason, user_id=user.user_id)
         return None
 
     can_edit = user.role in EDIT_ROLES

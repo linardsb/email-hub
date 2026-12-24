@@ -2,7 +2,8 @@
 """FastAPI dependencies for authentication and authorization."""
 
 from collections.abc import Callable, Coroutine
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 
 from cachetools import TTLCache
 from fastapi import Depends, HTTPException, status
@@ -19,10 +20,7 @@ logger = get_logger(__name__)
 
 security = HTTPBearer(auto_error=False)
 
-# Per-worker TTL cache: avoids DB lookup on every authenticated request.
-# Token revocation is still checked via Redis (immediate). User deactivation
-# has max 30s delay — acceptable since JWT access tokens have 30min lifetime.
-# Each Gunicorn worker gets its own cache instance (separate processes).
+# Per-worker TTL cache, read and written only by resolve_active_user.
 #
 # SAFETY: Caching ORM User objects works because expire_on_commit=False is set
 # in database.py and all accessed fields (id, is_active, role, username) are
@@ -42,15 +40,56 @@ def clear_user_cache() -> None:
     _user_cache.clear()
 
 
+UserRefusalReason = Literal["user_not_found", "inactive_user"]
+
+
+@dataclass(frozen=True)
+class UserRefused:
+    """Why the user behind an acceptable access token may not act."""
+
+    reason: UserRefusalReason
+    user_id: int
+
+
+async def resolve_active_user(db: AsyncSession, user_id: int) -> User | UserRefused:
+    """Decide whether the user behind an access token may act: it exists and is active.
+
+    The one user rule REST, websocket and MCP authentication share, applied after
+    ``verify_access_token``. Callers keep their own responses and log events.
+
+    Active users are cached per worker for 30 s (max 200), so most requests skip the
+    DB. ``invalidate_user_cache`` clears only the worker that made the change; on other
+    workers a deactivated or deleted user is refused within the TTL, well inside the
+    30 min access-token life. Inactive users are never cached.
+    """
+    cached: User | None = _user_cache.get(user_id)
+    if cached is not None:
+        if not cached.is_active:
+            return UserRefused(reason="inactive_user", user_id=user_id)
+        return cached
+
+    user = await UserRepository(db).find_by_id(user_id)
+    if user is None:
+        return UserRefused(reason="user_not_found", user_id=user_id)
+    if not user.is_active:
+        return UserRefused(reason="inactive_user", user_id=user_id)
+
+    # Detach from session before caching. session.close() triggers rollback
+    # which expires all attributes even with expire_on_commit=False.
+    # Expunging first preserves the loaded attribute state in the cache.
+    db.expunge(user)
+    _user_cache[user_id] = user
+    return user
+
+
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
     db: AsyncSession = Depends(get_db),  # noqa: B008  # tenant-exempt: this resolver produces the user that scope depends on
 ) -> User:
-    """Decode JWT access token, fetch user from DB, return User model.
+    """Decode JWT access token, resolve its user, return User model.
 
-    Uses a TTL cache (30s, max 200 entries) to skip the DB lookup for
-    recently-authenticated users. Token revocation is still checked in
-    Redis on every request (no cache bypass).
+    The user check (``resolve_active_user``) is cached for 30 s; token
+    revocation is still checked in Redis on every request (no cache bypass).
 
     Raises:
         HTTPException(401): If token is missing, invalid, expired, or user not found.
@@ -80,40 +119,20 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Check user cache before DB
-    cached: User | None = _user_cache.get(payload.sub)
-    if cached is not None:
-        if not cached.is_active:
-            logger.warning("auth.unauthorized_access", reason="inactive_user", user_id=cached.id)
+    user = await resolve_active_user(db, payload.sub)
+    if isinstance(user, UserRefused):
+        if user.reason == "user_not_found":
+            logger.warning("auth.token_invalid", reason="user_not_found", user_id=user.user_id)
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Account is inactive",
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User not found",
+                headers={"WWW-Authenticate": "Bearer"},
             )
-        return cached
-
-    # Cache miss — query DB
-    repo = UserRepository(db)
-    user = await repo.find_by_id(payload.sub)
-    if user is None:
-        logger.warning("auth.token_invalid", reason="user_not_found", user_id=payload.sub)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    if not user.is_active:
-        logger.warning("auth.unauthorized_access", reason="inactive_user", user_id=user.id)
+        logger.warning("auth.unauthorized_access", reason="inactive_user", user_id=user.user_id)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is inactive",
         )
-
-    # Detach from session before caching. session.close() triggers rollback
-    # which expires all attributes even with expire_on_commit=False.
-    # Expunging first preserves the loaded attribute state in the cache.
-    db.expunge(user)
-    _user_cache[payload.sub] = user
     return user
 
 

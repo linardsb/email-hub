@@ -50,7 +50,11 @@ from app.design_sync.figma.layout_analyzer import (
     TextBlock,
 )
 from app.design_sync.frame_rules import CornerRadiusSpec
-from app.design_sync.protocol import StyleRun
+from app.design_sync.protocol import ExtractedTokens, StyleRun
+from app.design_sync.tests.test_column_grouping import (
+    _GUTTER_FRACTIONS,
+    _gutter_row_structure,
+)
 
 # ── Sentinel builders — every value is distinct so a mis-wired field is caught ──
 
@@ -123,6 +127,7 @@ def _full_button(prefix: str) -> ButtonElement:
         stroke_weight=2.0,
         icon_node_id=f"{prefix}-icon-42",
         corner_radius_spec=CornerRadiusSpec(scalar=12.0, per_corner=None),
+        align="right",
     )
 
 
@@ -161,6 +166,8 @@ def _full_section() -> EmailSection:
                 texts=[_full_text_block("col")],
                 images=[_full_image("col")],
                 buttons=[_full_button("col")],
+                # CE-16 — carried through DocumentColumn.
+                sizing_horizontal="FIXED",
             )
         ],
         classification_confidence=0.87,
@@ -235,6 +242,11 @@ def test_full_document_passes_json_schema() -> None:
         layout=DocumentLayout(container_width=600),
     )
     payload = doc.to_json()
+    # CE-16: the column key must be emitted for the schema check to cover it.
+    assert payload["sections"][0]["columns"][0].get("sizing_horizontal") == "FIXED"
+    # #566: likewise for the button key, in the section and in its column.
+    for owner in (payload["sections"][0], payload["sections"][0]["columns"][0]):
+        assert owner["buttons"][0].get("align") == "right"
     errors = EmailDesignDocument.validate(payload)
     assert errors == [], f"schema rejected fields to_json emits: {errors}"
 
@@ -312,6 +324,18 @@ def test_column_group_fields_survive() -> None:
     result = _roundtrip(_full_section())
     original = _full_section()
     assert result.column_groups == original.column_groups
+
+
+@pytest.mark.parametrize("via_json", [False, True], ids=["direct", "json"])
+def test_gutter_row_sizing_survives_document_bridge(via_json: bool) -> None:
+    """CE-16 T5: column sizing and its fractions reach to_layout_description."""
+    doc = EmailDesignDocument.from_legacy(_gutter_row_structure(), ExtractedTokens())
+    if via_json:
+        doc = EmailDesignDocument.from_json(json.loads(json.dumps(doc.to_json())))
+
+    (section,) = [s for s in doc.to_layout_description().sections if s.node_id == "id-Content"]
+    assert [g.sizing_horizontal for g in section.column_groups] == ["FILL", "FIXED", "FILL"]
+    assert section.column_width_fractions == pytest.approx(_GUTTER_FRACTIONS)  # pyright: ignore[reportUnknownMemberType]
 
 
 # ── 3. Backward compatibility: old (narrow) persisted JSON still loads ──

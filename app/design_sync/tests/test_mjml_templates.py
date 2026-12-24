@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 
+from app.design_sync.diagnose.report import load_structure_from_json, load_tokens_from_json
+from app.design_sync.email_design_document import EmailDesignDocument
 from app.design_sync.figma.layout_analyzer import (
     ButtonElement,
     ColumnGroup,
@@ -22,6 +27,8 @@ from app.design_sync.mjml_template_engine import (
 )
 from app.design_sync.protocol import ExtractedColor, ExtractedTokens, ExtractedTypography
 from app.projects.design_system import BrandPalette, Typography
+
+_DEBUG_DIR = Path(__file__).resolve().parents[3] / "data" / "debug"
 
 # ---------------------------------------------------------------------------
 # Factories
@@ -311,6 +318,59 @@ class TestRenderSection:
         )
         result = engine.render_section(s, ctx)
         assert result.count('width="33.33%"') == 3
+
+    @pytest.mark.parametrize("case_id", ["5", "6", "7", "8", "9", "10"])
+    def test_content_three_col_widths_follow_fractions_within_100(self, case_id: str) -> None:
+        """CE-16: corpus three-column rows take their fraction widths and fit on one line.
+
+        Each width is rounded down, so a row never totals over 100% (mjml wraps the
+        last column) and loses under 0.01% per column. An empty middle column (a
+        gutter) stays narrow instead of taking a third.
+        """
+        case_dir = _DEBUG_DIR / case_id
+        if not (case_dir / "structure.json").exists():
+            pytest.skip(f"data/debug/{case_id} fixture not present")
+        layout = EmailDesignDocument.from_legacy(
+            load_structure_from_json(case_dir / "structure.json"),
+            load_tokens_from_json(case_dir / "tokens.json"),
+        ).to_layout_description()
+        engine = MjmlTemplateEngine()
+        for section in layout.sections:
+            if section.column_layout != ColumnLayout.THREE_COLUMN or not section.column_groups:
+                continue
+            html = engine.render_section(section, _ctx())
+            widths = [float(w) for w in re.findall(r'<mj-column width="([\d.]+)%">', html)]
+            assert 100 - 0.03 <= sum(widths) <= 100, f"{section.node_id}: {widths}"
+            middle = section.column_groups[1]
+            if not (middle.texts or middle.images or middle.buttons):
+                assert widths[1] < 5, f"{section.node_id}: gutter width {widths}"
+
+    @pytest.mark.parametrize(
+        ("column_layout", "count"),
+        [
+            (ColumnLayout.TWO_COLUMN, 2),
+            (ColumnLayout.THREE_COLUMN, 3),
+            (ColumnLayout.MULTI_COLUMN, 4),
+        ],
+        ids=["two-col", "three-col", "multi-col"],
+    )
+    def test_column_button_align(self, column_layout: ColumnLayout, count: int) -> None:
+        """#566: a known align is emitted; an unknown one leaves MJML's default."""
+        aligns = ["left", None, "right", None][:count]
+        groups = [
+            ColumnGroup(
+                column_idx=i,
+                node_id=f"g{i}",
+                node_name=f"Col {i}",
+                buttons=[ButtonElement(node_id=f"b{i}", text=f"Go {i}", align=align)],
+            )
+            for i, align in enumerate(aligns)
+        ]
+        section = _section(column_layout=column_layout, column_count=count, column_groups=groups)
+        result = MjmlTemplateEngine().render_section(section, _ctx())
+        tags = re.findall(r"<mj-button\b[^>]*>", result)
+        found = [re.search(r'\salign="([^"]*)"', tag) for tag in tags]
+        assert [m.group(1) if m else None for m in found] == aligns
 
     def test_cta_button(self) -> None:
         engine = MjmlTemplateEngine()

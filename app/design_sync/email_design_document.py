@@ -753,6 +753,9 @@ class DocumentButton:
     padding_right: float | None = None
     padding_bottom: float | None = None
     padding_left: float | None = None
+    # #566 — bridged from ButtonElement: left|center|right, None = unknown. The
+    # DSL's ButtonNode has its own ``align``; a body builder fills it from here.
+    align: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         d: dict[str, Any] = {"node_id": self.node_id, "text": self.text}
@@ -791,6 +794,8 @@ class DocumentButton:
             d["padding_bottom"] = self.padding_bottom
         if self.padding_left is not None:
             d["padding_left"] = self.padding_left
+        if self.align is not None:
+            d["align"] = self.align
         return d
 
     @classmethod
@@ -818,6 +823,7 @@ class DocumentButton:
             padding_right=data.get("padding_right"),
             padding_bottom=data.get("padding_bottom"),
             padding_left=data.get("padding_left"),
+            align=data.get("align"),
         )
 
     @classmethod
@@ -846,6 +852,7 @@ class DocumentButton:
             padding_right=b.padding_right,
             padding_bottom=b.padding_bottom,
             padding_left=b.padding_left,
+            align=b.align,
         )
 
     def to_button_element(self) -> ButtonElement:
@@ -871,6 +878,7 @@ class DocumentButton:
             padding_right=self.padding_right,
             padding_bottom=self.padding_bottom,
             padding_left=self.padding_left,
+            align=self.align,
         )
 
 
@@ -894,6 +902,8 @@ class DocumentColumn:
     stroke_weight: float | None = None
     # item 1 (phase-53.5) — mirrors ColumnGroup.dividers (in-column rule lines).
     dividers: list[ColumnDivider] = field(default_factory=list[ColumnDivider])
+    # CE-16 — mirrors ColumnGroup.sizing_horizontal (FIXED|HUG|FILL).
+    sizing_horizontal: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -915,6 +925,8 @@ class DocumentColumn:
             d["stroke_color"] = self.stroke_color
         if self.stroke_weight is not None:
             d["stroke_weight"] = self.stroke_weight
+        if self.sizing_horizontal is not None:
+            d["sizing_horizontal"] = self.sizing_horizontal
         if self.dividers:
             d["dividers"] = [
                 {
@@ -939,6 +951,7 @@ class DocumentColumn:
             content_order=tuple(data.get("content_order", [])),
             stroke_color=data.get("stroke_color"),
             stroke_weight=data.get("stroke_weight"),
+            sizing_horizontal=data.get("sizing_horizontal"),
             dividers=[
                 ColumnDivider(
                     node_id=dv["node_id"],
@@ -962,6 +975,7 @@ class DocumentColumn:
             content_order=c.content_order,
             stroke_color=c.stroke_color,
             stroke_weight=c.stroke_weight,
+            sizing_horizontal=c.sizing_horizontal,
             dividers=list(c.dividers),
         )
 
@@ -977,6 +991,7 @@ class DocumentColumn:
             content_order=self.content_order,
             stroke_color=self.stroke_color,
             stroke_weight=self.stroke_weight,
+            sizing_horizontal=self.sizing_horizontal,
             dividers=list(self.dividers),
         )
 

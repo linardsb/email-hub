@@ -80,6 +80,15 @@
    "cases": [
     "5"
    ]
+  },
+  {
+   "date": "2026-12-23",
+   "commit": "577d9d7e",
+   "reason": "#566 column buttons take the design's horizontal place: c5 2833:1697 0.7645->0.8429, 2833:1710 0.66->0.9497; c7 2833:1904 0.8207->0.8425 and 2833:1924 0.8545->0.9079 (of which +0.0013 and +0.0300 are CE-16 #434, unstamped until now); c7 2833:1946/1969/1992/2015 -0.0001 to -0.0003 in margin",
+   "cases": [
+    "5",
+    "7"
+   ]
   }
  ],
  "cases": {
@@ -180,7 +189,7 @@
     },
     "2833:1697": {
      "marker": "section_9",
-     "score": 0.7645,
+     "score": 0.8429,
      "design_box": [
       24,
       2039,
@@ -190,7 +199,7 @@
     },
     "2833:1710": {
      "marker": "section_10",
-     "score": 0.66,
+     "score": 0.9497,
      "design_box": [
       24,
       2105,
@@ -240,7 +249,8 @@
     }
    },
    "skipped": {},
-   "unmarked": {}
+   "unmarked": {},
+   "held_out": false
   },
   "6": {
    "design": "starbucks-pumpkin-spice",
@@ -339,7 +349,8 @@
     }
    },
    "skipped": {},
-   "unmarked": {}
+   "unmarked": {},
+   "held_out": false
   },
   "7": {
    "design": "lego-insiders-halloween",
@@ -398,7 +409,7 @@
     },
     "2833:1904": {
      "marker": "section_5",
-     "score": 0.8207,
+     "score": 0.8425,
      "design_box": [
       20,
       852,
@@ -408,7 +419,7 @@
     },
     "2833:1924": {
      "marker": "section_6",
-     "score": 0.8545,
+     "score": 0.9079,
      "design_box": [
       20,
       1179,
@@ -428,7 +439,7 @@
     },
     "2833:1946": {
      "marker": "section_8",
-     "score": 0.892,
+     "score": 0.8917,
      "design_box": [
       20,
       1547,
@@ -438,7 +449,7 @@
     },
     "2833:1969": {
      "marker": "section_9",
-     "score": 0.8724,
+     "score": 0.8723,
      "design_box": [
       20,
       1795,
@@ -448,7 +459,7 @@
     },
     "2833:1992": {
      "marker": "section_10",
-     "score": 0.8969,
+     "score": 0.8967,
      "design_box": [
       20,
       2042,
@@ -458,7 +469,7 @@
     },
     "2833:2015": {
      "marker": "section_11",
-     "score": 0.9025,
+     "score": 0.9024,
      "design_box": [
       20,
       2290,
@@ -488,7 +499,7 @@
     },
     "2833:2057": {
      "marker": "section_14",
-     "score": 0.8532,
+     "score": 0.8529,
      "design_box": [
       80,
       2663,
@@ -498,7 +509,7 @@
     },
     "2833:2067": {
      "marker": "section_15",
-     "score": 0.9359,
+     "score": 0.936,
      "design_box": [
       80,
       3032,
@@ -514,7 +525,8 @@
     "2833:1989": "spacer",
     "2833:2012": "spacer",
     "2833:2054": "spacer"
-   }
+   },
+   "held_out": false
   },
   "8": {
    "design": "performance-reimagined",
@@ -633,7 +645,8 @@
     }
    },
    "skipped": {},
-   "unmarked": {}
+   "unmarked": {},
+   "held_out": false
   },
   "9": {
    "design": "slate-newsletter",
@@ -744,7 +757,8 @@
    "skipped": {},
    "unmarked": {
     "2833:2106": "spacer"
-   }
+   },
+   "held_out": false
   },
   "10": {
    "design": "mammut-duvet-day",
@@ -906,7 +920,8 @@
    "unmarked": {
     "2833:1248": "divider",
     "2833:1259": "divider"
-   }
+   },
+   "held_out": false
   },
   "reframe": {
    "design": "reframe-2025",
@@ -1075,7 +1090,8 @@
     }
    },
    "skipped": {},
-   "unmarked": {}
+   "unmarked": {},
+   "held_out": false
   }
  }
 }

@@ -93,7 +93,9 @@ def _section_to_canonical(section: EmailSection) -> dict[str, Any]:
             }
             for img in section.images
         ],
-        "buttons": [{"node_id": b.node_id, "text": b.text} for b in section.buttons],
+        "buttons": [
+            {"node_id": b.node_id, "text": b.text, "align": b.align} for b in section.buttons
+        ],
     }
 
 

@@ -875,7 +875,7 @@
       ],
       "symptom_if_broken": "A design-width image inside a column that F9/G7 shrank renders wider than its cell in Outlook (columns misalign / image clips), while Chromium and the G9 attr==max-width gate stay green.",
       "closes_when": "The column rescalers also rewrite the contained <img>'s width= attr + inline max-width when they shrink the column, OR the G9 gate gains an 'img <= enclosing ghost-td width' check.",
-      "notes": "The uncovered half of the F3 latent that G9's attr==max-width lock (phase-53g-g9-img-width-attr-outlook) explicitly does NOT reach — see the Non-Goals of plan .agents/plans/53-g9-outlook-ghost-gate.md. The stronger img<=cell check was deliberately scoped out of G9. CE-8 (#426, 2026-12-02): image-over-caption peel cells (component_matcher.py _fills_image_caption_column) stamp width=\"272\" (the design width) with width:100% on web; 272 < the 296/295px peel cell, so no overflow in the current corpus. A column narrower than its image's design width would hit this entry's symptom."
+      "notes": "The uncovered half of the F3 latent that G9's attr==max-width lock (phase-53g-g9-img-width-attr-outlook) explicitly does NOT reach — see the Non-Goals of plan .agents/plans/53-g9-outlook-ghost-gate.md. The stronger img<=cell check was deliberately scoped out of G9. CE-8 (#426, 2026-12-02): image-over-caption peel cells (component_matcher.py _fills_image_caption_column) stamp width=\"272\" (the design width) with width:100% on web; 272 < the 296/295px peel cell, so no overflow in the current corpus. A column narrower than its image's design width would hit this entry's symptom. CE-16 (#434, 2026-12-23): gutter rows in cases 7, 9 and 10 now render as column-layout-3 and A8 rewrites them, but their tile images are width:100% with no width attribute (observed in the converted HTML), so a narrower column cannot overflow; the pinned icons are 24/28px."
     },
     {
       "id": "phase-53f-column-width-budget",
@@ -1477,10 +1477,11 @@
       "id": "ce-6-sizing-horizontal-dropped-at-document-bridge",
       "phase": "ce-6",
       "title": "sizing_horizontal is dropped at the EmailDesignDocument bridge, so CE-16 would read None on the production path",
-      "status": "deferred",
+      "status": "closed",
       "severity": "known-bug",
       "introduced": "2026-10-05",
       "introduced_commit": "pending",
+      "closed_commit": "pending",
       "summary": "PR #474 review F1. CE-6 sets sizing_horizontal on ColumnGroup and EmailSection, but production conversion goes through document.to_layout_description(), and DocumentColumn.from_column_group/to_column_group and DocumentSection.from_email_section rebuild both without it (read-confirmed). compute_column_width_fractions then reruns on the rebuilt groups. Keeping the field off DocumentSection was a CE-6 plan decision (GOTCHA :252), so this is a code-shape concession, not a CE-6 regression: nothing reads the field yet.",
       "code_refs": [
         "app/design_sync/email_design_document.py:953 (DocumentColumn.from_column_group)",
@@ -1494,7 +1495,7 @@
       "symptom_if_broken": "A CE-16 change that feeds FIXED/FILL/HUG into compute_column_width_fractions passes a RED test written against _build_column_groups, but on the real converter path every group reads sizing_horizontal=None and column widths fall back to geometry without any error (same inert-bridge trap as RC-A/RC-B).",
       "closes_when": "CE-16 or CE-26 carries sizing_horizontal across from_legacy -> to_layout_description (DocumentColumn and, if used, DocumentSection plus its cache canonical form), with a test that asserts the value on the to_layout_description output.",
       "fix_sketch": "Add sizing_horizontal to DocumentColumn (from_column_group/to_column_group/to_dict/from_dict) when CE-16 starts reading it; decide the DocumentSection side together with the section-cache canonical form.",
-      "notes": "2026-10-05 CE-26 (#466) left this open on purpose: adding the field changes v1 sections that nothing reads yet, and DSL nodes carry their own `sizing`. CE-16 is the first reader and closes it."
+      "notes": "2026-10-05 CE-26 (#466) left this open on purpose: adding the field changes v1 sections that nothing reads yet, and DSL nodes carry their own `sizing`. CE-16 is the first reader and closes it. 2026-12-23 CE-16 (#434) closes it: DocumentColumn carries sizing_horizontal (from_column_group/to_column_group/to_json/from_json, and the v1/v2 column schema def); compute_column_width_fractions reads it. test_bridge_roundtrip.py T5 asserts it on the to_layout_description output and after a JSON round trip. DocumentSection stays without it: nothing reads section sizing. A kept gutter moves the section cache hash through column_count, but _section_to_canonical (section_cache.py) leaves out column widths and sizing, so a fractions-only change on unchanged geometry can still serve a cached render until the Redis TTL expires (pre-existing since A8)."
     },
     {
       "id": "ce-26-whole-file-documents-exceed-v1-caps",
@@ -1545,7 +1546,7 @@
       "summary": "CE-8 routes a peeled row column to a td <img> cell only when it holds no button, exactly one content image and one or two caption texts. Any other peel member that _match_by_type or the VLM sends to a _BG_IMAGE_SLUGS seed (hero-block, hotspot, image-swap, video-placeholder-overlay, vml-bg) keeps that slug, so it paints its image as a CSS/VML background sized for 600px inside a narrow peel cell. No corpus case has such a member (observed: .tmpscratch/ce8/peel_census.txt, cases 5-10 and reframe).",
       "code_refs": [
         "app/design_sync/component_matcher.py:143 (match_section CE-8 route)",
-        "app/design_sync/component_matcher.py:1472 (_is_image_caption_column)",
+        "app/design_sync/component_matcher.py:1476 (_is_image_caption_column)",
         "app/design_sync/component_matcher.py:288 (_match_by_type)"
       ],
       "symptom_if_broken": "A product tile with an image, caption and button in a peeled row renders as a hero with the image invisible or a 600px v:rect in Outlook.",
@@ -1578,7 +1579,7 @@
       "introduced_commit": "pending",
       "summary": "_icon_label_gap (reused by CE-8 for image-over-caption cells) derives the gap as column height minus image height minus one line-height per caption. A caption that wraps to N lines makes the gap (N - 1) x line-height too large. c5's captions are one line (gap 12px, observed), so no corpus case is affected.",
       "code_refs": [
-        "app/design_sync/component_matcher.py:1440 (_icon_label_gap)",
+        "app/design_sync/component_matcher.py:1444 (_icon_label_gap)",
         "app/design_sync/component_matcher.py:1533 (_fills_image_caption_column)"
       ],
       "symptom_if_broken": "A two-line caption under a product image sits a line-height lower than in the design.",
@@ -1600,6 +1601,40 @@
       ],
       "symptom_if_broken": "A D2 hero with no button shows a coloured empty strip where the button cell was, while the rest of the section keeps the seed background.",
       "closes_when": "With the CTA pruned, the _outer colour lands on the outer table for every D2 seed, pinned by a rendered test with no CTA fill."
+    },
+    {
+      "id": "ce-16-gutters-dropped-above-four-cells",
+      "phase": "ce-16",
+      "title": "Rows of 3 or more tiles with FIXED gutters keep the fused rendering, because the widest column seed is column-layout-4",
+      "status": "deferred",
+      "severity": "speculative",
+      "introduced": "2026-12-23",
+      "introduced_commit": "pending",
+      "summary": "CE-16 keeps an interior FIXED empty column (a gutter) as an empty ColumnGroup, so 2 tiles and 1 gutter render as column-layout-3. When the tiles plus gutters would exceed 4 cells, the gutters are dropped, as before CE-16: a 5th cell has no seed and would lose a tile's content. Code-shape concession; no corpus case has such a row (observed: every gutter row in the corpus has 2 tiles and 1 gutter).",
+      "code_refs": [
+        "app/design_sync/figma/layout_analyzer.py:1280 (_MAX_ROW_CELLS)",
+        "app/design_sync/figma/layout_analyzer.py:1297 (_with_interior_gutters)",
+        "app/design_sync/component_matcher.py:278 (_match_column_layout)"
+      ],
+      "symptom_if_broken": "3 or more tiles render with no gap between them in a design whose row has FIXED gutter columns.",
+      "closes_when": "A seed or renderer path holds more than 4 cells in one row and _MAX_ROW_CELLS is raised or removed, with a test on a 3-tile, 2-gutter row."
+    },
+    {
+      "id": "ce-16-column-card-stroke-not-rendered",
+      "phase": "ce-16",
+      "title": "A column frame with a uniform stroke and corner radius (a tile card) renders with no border or radius, so a kept gutter between same-colour tiles is invisible",
+      "status": "deferred",
+      "severity": "known-bug",
+      "introduced": "2026-12-23",
+      "introduced_commit": "pending",
+      "summary": "CE-16 keeps the FIXED gutter between slate's two tiles (case 9 2833:2089) as a 15px empty cell, but the per-section gate score stays flat (0.9452 -> 0.9451, observed, pinned image): each tile is an mj-column with a 1px #545454 stroke and a 12px radius in structure.json, and the converter draws neither. Tile and gutter are the same dark colour, so the gap cannot be seen. ColumnGroup carries stroke_color/stroke_weight, but _apply_column_dividers only turns it into a border-left divider on hug rows, and the column corner radius is not captured on ColumnGroup at all. Accepted at CE-16 (Linards, 2026-12-23) as a separate defect.",
+      "code_refs": [
+        "app/design_sync/component_renderer.py:2503 (_apply_column_dividers - hug-row border-left only)",
+        "app/design_sync/figma/layout_analyzer.py:179 (ColumnGroup.stroke_color - no corner radius field)"
+      ],
+      "symptom_if_broken": "Two tiles drawn as bordered cards with a FIXED gutter between them render as one undivided dark block: the gutter cell exists in the HTML but nothing separates the tiles visually (slate Place|Temperature).",
+      "closes_when": "A non-hug column frame with a uniform stroke (and its corner radius) renders as a bordered cell, and slate's 2833:2089 per-section gate score rises beyond the margin.",
+      "notes": "Sibling of phase-53g-g7-per-side-stroke-capture, whose summary names the same c9 row: there the uniform stroke on a full-width column is treated as a box, not a divider, and gets no border. That entry is about per-side strokes; this one is about drawing the box."
     }
   ],
   "tooling_followups": [

@@ -436,7 +436,12 @@
         "padding_top": { "type": ["number", "null"], "minimum": 0, "default": null },
         "padding_right": { "type": ["number", "null"], "minimum": 0, "default": null },
         "padding_bottom": { "type": ["number", "null"], "minimum": 0, "default": null },
-        "padding_left": { "type": ["number", "null"], "minimum": 0, "default": null }
+        "padding_left": { "type": ["number", "null"], "minimum": 0, "default": null },
+        "align": {
+          "type": ["string", "null"],
+          "enum": ["left", "center", "right", null],
+          "default": null
+        }
       }
     },
     "column": {
@@ -451,6 +456,11 @@
         "content_order": { "type": "array", "items": { "type": "string" }, "default": [] },
         "stroke_color": { "type": ["string", "null"], "default": null },
         "stroke_weight": { "type": ["number", "null"], "default": null },
+        "sizing_horizontal": {
+          "type": ["string", "null"],
+          "enum": ["FIXED", "HUG", "FILL", null],
+          "default": null
+        },
         "texts": {
           "type": "array",
           "items": { "$ref": "#/$defs/text" },
