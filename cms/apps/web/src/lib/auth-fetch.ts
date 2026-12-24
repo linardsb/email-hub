@@ -1,6 +1,6 @@
 import type { Session } from "next-auth";
 
-// Client-side token cache (60s TTL)
+// Client-side token cache (60s TTL, or less when the token expires sooner)
 let cachedToken: string | null = null;
 let cacheExpiry = 0;
 
@@ -62,7 +62,7 @@ export async function getAccessToken(): Promise<string | null> {
 
   try {
     const { getSession } = await import("next-auth/react");
-    const session = (await getSession()) as (Session & { accessToken?: string }) | null;
+    const session: Session | null = await getSession();
     const token = session?.accessToken ?? null;
 
     if (!token) {
@@ -72,9 +72,9 @@ export async function getAccessToken(): Promise<string | null> {
       });
     }
 
-    if (token) {
+    if (session && token) {
       cachedToken = token;
-      cacheExpiry = Date.now() + 60_000; // 60s cache
+      cacheExpiry = Date.now() + Math.min(60_000, session.accessTokenExpiresIn);
     }
 
     return token;

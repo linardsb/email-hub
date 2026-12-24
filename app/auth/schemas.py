@@ -59,9 +59,14 @@ class RefreshRequest(BaseModel):
 
 
 class RefreshResponse(BaseModel):
-    """Token refresh response."""
+    """Token refresh response: a new access token and a rotated refresh token.
+
+    The refresh token presented is used up; only ``refresh_token`` from this
+    response works for the next refresh.
+    """
 
     access_token: str
+    refresh_token: str
 
 
 class PasswordResetRequest(BaseModel):
