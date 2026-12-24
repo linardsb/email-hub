@@ -156,8 +156,10 @@ export const createUserApiV1AuthUsersPost = <ThrowOnError extends boolean = fals
  *
  * Delete user data for GDPR right-to-erasure compliance.
  *
- * Admin-only. Permanently removes user record and clears associated
- * Redis tracking data. Cannot delete own account.
+ * Admin-only. Overwrites the user's email, name and password hash,
+ * deactivates the account and clears associated Redis tracking data.
+ * The row is kept, without personal data, so content the user created
+ * keeps its owner. Cannot delete own account.
  */
 export const deleteUserDataApiV1AuthUsersUserIdDelete = <ThrowOnError extends boolean = false>(options: Options<DeleteUserDataApiV1AuthUsersUserIdDeleteData, ThrowOnError>): RequestResult<DeleteUserDataApiV1AuthUsersUserIdDeleteResponses, DeleteUserDataApiV1AuthUsersUserIdDeleteErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUserDataApiV1AuthUsersUserIdDeleteResponses, DeleteUserDataApiV1AuthUsersUserIdDeleteErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
