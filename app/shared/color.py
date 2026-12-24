@@ -8,16 +8,18 @@ import from ``design_sync``.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 from bs4 import BeautifulSoup
+from bs4.element import NavigableString
 
 # WCAG AA for large text. Below it, text cannot be read at any size.
 _MIN_READABLE_CONTRAST = 3.0
 
+_START_TAG_RE = re.compile(r"""(?:[^>"']|"[^"]*"|'[^']*')*""")
 _TEXT_COLOR_RE = re.compile(r"(?<![\w-])color\s{0,10}:\s{0,10}(#[0-9a-f]{3,6})\b", re.IGNORECASE)
 _BACKGROUND_RE = re.compile(
-    r"(?<![\w-])background(?:-color)?\s{0,10}:\s{0,10}(#[0-9a-f]{3,6})\b", re.IGNORECASE
+    r"(?<![\w-])background(?:-color)?\s{0,10}:[^;#\"]{0,200}(#[0-9a-f]{3,6})\b", re.IGNORECASE
 )
 _BGCOLOR_RE = re.compile(r"\sbgcolor=[\"']?(#[0-9a-f]{3,6})\b", re.IGNORECASE)
 
@@ -48,33 +50,40 @@ def contrast_ratio(lum1: float, lum2: float) -> float:
     return (lighter + 0.05) / (darker + 0.05)
 
 
-def text_backgrounds(html: str, recolor: Callable[[str], str]) -> dict[int, str]:
-    """The background behind each inline text colour in ``html``, by the offset of that colour.
+def text_backgrounds(html: str, recolor: Callable[[str], str]) -> dict[int, list[str]]:
+    """The backgrounds behind the text of each inline text colour, by the offset of that colour.
 
-    Painted backgrounds are given as ``recolor`` will leave them. An element that paints none
-    shows its parent's, and the page itself is white.
-    Colours in ``<style>`` and in comments (MSO, VML) belong to no element and are left out.
+    An element without its own colour or background shows its parent's, so one colour can
+    stand on several. Backgrounds are given as ``recolor`` will leave them; the unpainted page
+    is white. Only hex colours count. Colours in ``<style>`` and in comments (MSO, VML) belong
+    to no element and are left out.
     """
     line_starts = [0, *(m.end() for m in re.finditer("\n", html))]
-    painted: dict[int, str] = {}
-    behind: dict[int, str] = {}
+    shown: dict[int, tuple[int | None, str]] = {}
+    behind: dict[int, list[str]] = {}
     for tag in BeautifulSoup(html, "html.parser").find_all(True):
         start = line_starts[(tag.sourceline or 1) - 1] + (tag.sourcepos or 0)
-        source = html[start : html.find(">", start)]
-        own = _BACKGROUND_RE.search(source) or _BGCOLOR_RE.search(source)
-        background = (
-            recolor(own.group(1).lower()) if own else painted.get(id(tag.parent), "#ffffff")
-        )
-        painted[id(tag)] = background
-        for color in _TEXT_COLOR_RE.finditer(source):
-            behind[start + color.start(1)] = background
+        source = m.group() if (m := _START_TAG_RE.match(html, start)) else ""
+        color, background = shown.get(id(tag.parent), (None, "#ffffff"))
+        for own_color in _TEXT_COLOR_RE.finditer(source):
+            color = start + own_color.start(1)
+        if painted := _BACKGROUND_RE.search(source) or _BGCOLOR_RE.search(source):
+            background = recolor(painted.group(1).lower())
+        shown[id(tag)] = color, background
+        has_text = any(type(node) is NavigableString and node.strip() for node in tag.children)
+        if color is not None and has_text:
+            behind.setdefault(color, []).append(background)
     return behind
 
 
-def readable_text_color(own: str, brand: str, background: str) -> str:
+def readable_text_color(own: str, brand: str, backgrounds: Iterable[str]) -> str:
     """The brand's text colour, or the text's own where the brand's is unreadable."""
-    behind = relative_luminance(background)
-    contrast = contrast_ratio(relative_luminance(brand), behind)
-    if contrast >= _MIN_READABLE_CONTRAST:
+    behind = [relative_luminance(background) for background in backgrounds]
+
+    def contrast(color: str) -> float:
+        text = relative_luminance(color)
+        return min((contrast_ratio(text, lum) for lum in behind), default=_MIN_READABLE_CONTRAST)
+
+    if contrast(brand) >= _MIN_READABLE_CONTRAST or contrast(brand) >= contrast(own):
         return brand
-    return own if contrast_ratio(relative_luminance(own), behind) > contrast else brand
+    return own

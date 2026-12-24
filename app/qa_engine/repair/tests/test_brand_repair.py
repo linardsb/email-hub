@@ -71,7 +71,7 @@ class TestBrandRepairColors:
             palette=BrandPalette(primary="#005544", secondary="#ffcc00", accent="#cc3300")
         )
         html = (
-            '<table><tr><td style="color: #999999;">Unsubscribe</td>'
+            '<table><tr><td style="background-color: #fff; color: #999999;">Unsubscribe</td>'
             '<td style="background-color: {bg};">&nbsp;</td></tr></table>'
         )
         result = BrandRepair(ds).repair(html.format(bg="#999999"))

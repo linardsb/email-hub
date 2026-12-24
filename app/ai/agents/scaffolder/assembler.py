@@ -7,6 +7,7 @@ a GoldenTemplate and produces final HTML through role-based replacement.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import replace as dc_replace
 from html import escape as html_escape
 from typing import TYPE_CHECKING
@@ -227,15 +228,14 @@ class TemplateAssembler:
         if not defaults_re:
             return html
 
-        behind = text_backgrounds(html, lambda color: other.get(color, color))
+        # The brand color sweep repaints backgrounds later, so judge text on its result.
+        swept = _palette_match(tokens.colors) if tokens.source == "design_system" else str
+        behind = text_backgrounds(html, lambda color: swept(other.get(color, color).lower()))
 
         def _replace(m: re.Match[str]) -> str:
             prefix, found = m.group(1) or "", m.group(2)
             client_hex = (text if prefix else other).get(found.lower(), found)
-            background = behind.get(m.start(2))
-            if background:
-                client_hex = readable_text_color(found, client_hex, background)
-            return prefix + client_hex
+            return prefix + readable_text_color(found, client_hex, behind.get(m.start(2), ()))
 
         return re.sub(
             rf"((?<![\w-])color\s{{0,10}}:\s{{0,10}})?({defaults_re})",
@@ -540,26 +540,12 @@ class TemplateAssembler:
         -> replaced with nearest match (Euclidean RGB distance), except text
         that could not be read in that color.
         """
-        allowlist: set[str] = {c.lower() for c in client_colors.values()}
-        allowlist.update({"#ffffff", "#000000"})
-
-        palette_rgb = {c: _hex_to_rgb(c) for c in allowlist}
-
-        def _in_palette(color: str) -> str:
-            # Three-digit colors are not swept.
-            if color in allowlist or len(color) != 7:
-                return color
-            return _nearest_color(color, palette_rgb)
-
-        behind = text_backgrounds(html, _in_palette)
+        swept = _palette_match(client_colors)
+        behind = text_backgrounds(html, swept)
 
         def _replace(m: re.Match[str]) -> str:
             prefix, color = m.group(1), m.group(2).lower()
-            swept = _in_palette(color)
-            background = behind.get(m.start(2))
-            if background:
-                swept = readable_text_color(color, swept, background)
-            return prefix + swept
+            return prefix + readable_text_color(color, swept(color), behind.get(m.start(2), ()))
 
         return _HEX_IN_STYLE_RE.sub(_replace, html)
 
@@ -741,6 +727,20 @@ _SAFE_CSS_SPACING_RE = re.compile(r"^[\d.]+(?:px|em|rem)$")
 def _hex_to_rgb(h: str) -> tuple[int, int, int]:
     h = h.lstrip("#")
     return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def _palette_match(client_colors: dict[str, str]) -> Callable[[str], str]:
+    """How the brand color sweep maps a lowercase hex color."""
+    allowlist = {c.lower() for c in client_colors.values()} | {"#ffffff", "#000000"}
+    palette_rgb = {c: _hex_to_rgb(c) for c in allowlist}
+
+    def match(color: str) -> str:
+        # Three-digit colors are not swept.
+        if color in allowlist or len(color) != 7:
+            return color
+        return _nearest_color(color, palette_rgb)
+
+    return match
 
 
 def _nearest_color(target: str, palette: dict[str, tuple[int, int, int]]) -> str:
