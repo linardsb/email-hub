@@ -1,12 +1,15 @@
-"""Email-specific CSS compiler built on Lightning CSS."""
+"""Email-specific CSS compiler.
+
+Edits the author's CSS in place: only the declarations the ontology or a CSS variable changes
+are touched. Everything else stays byte-for-byte as written, because later steps find values
+such as brand colours and font stacks by their exact text.
+"""
 
 from __future__ import annotations
 
 import re
 import time
 from dataclasses import dataclass
-
-import lightningcss
 
 from app.ai.shared import sanitize_html_xss
 from app.core.config import get_settings
@@ -19,12 +22,22 @@ from .conversions import (
     resolve_css_variables,
     should_remove_property,
 )
-from .inliner import extract_styles, inline_styles, parse_css_rules
-from .shorthand import expand_shorthands
+from .inliner import inline_styles
+from .scanner import collapse, is_balanced, rewrite_declarations
+from .shorthand import expand_declaration
 
 logger = get_logger(__name__)
 
-_INLINE_STYLE_RE = re.compile(r"""style\s*=\s*["']([^"']*)["']""", re.IGNORECASE)
+# Where a part of the document starts that matters here: a comment, which stays untouched (that
+# is what protects MSO blocks), a <style> element, or a style attribute.
+_PART_RE = re.compile(
+    r"""(?P<comment><!--)
+      | (?P<element><style\b[^<>]{0,2000}>)
+      | (?P<attribute>(?<![\w-])style\s{0,20}=\s{0,20}(?P<quote>["']))""",
+    re.IGNORECASE | re.VERBOSE,
+)
+_STYLE_END_RE = re.compile(r"</style", re.IGNORECASE)
+_QUOTE_ENTITIES = {'"': "&quot;", "'": "&#39;"}
 
 
 @dataclass(frozen=True)
@@ -58,12 +71,12 @@ class EmailCSSCompiler:
     """Email-specific CSS compiler with ontology-driven optimization.
 
     Pipeline stages:
-    1. Parse — extract CSS from <style> blocks + inline styles
+    1. Parse — find the CSS in <style> blocks + inline styles
     2. Analyze — cross-reference against ontology support matrix
     3. Transform — apply conversions for unsupported properties
     4. Eliminate — remove properties with zero support across all targets
-    5. Optimize — Lightning CSS minification
-    6. Inline — inject optimized styles as inline style attributes
+    5. Optimize — collapse whitespace and comments in <style> blocks
+    6. Inline — copy rules to inline style attributes where no surviving rule needs them
     7. Output — sanitized final HTML
     """
 
@@ -91,30 +104,12 @@ class EmailCSSCompiler:
 
         # Stages 1-5: Parse, Analyze, Transform, Eliminate, Optimize
         t0 = time.monotonic()
-        html_no_styles, minified_blocks, removed, conversions, warnings = (
-            self._run_optimization_stages(html)
-        )
+        optimized_html, removed, conversions, warnings = self._optimize(html)
         stage_timings["optimize"] = (time.monotonic() - t0) * 1000
 
-        # Stage 6: Inline — parse rules and apply as inline styles
+        # Stage 6: Inline
         t0 = time.monotonic()
-        all_rules: list[tuple[str, list[tuple[str, str]]]] = []
-        at_rules: list[str] = []  # @media etc. — keep in <style>
-        for block in minified_blocks:
-            rules = parse_css_rules(block)
-            all_rules.extend(rules)
-            # Preserve @-rules that can't be inlined
-            for line in block.split("}"):
-                stripped = line.strip()
-                if stripped.startswith("@"):
-                    at_rules.append(stripped + "}")
-
-        result_html = inline_styles(html_no_styles, all_rules)
-
-        # Re-inject @-rules that can't be inlined (e.g. @media)
-        if at_rules:
-            at_css = "\n".join(at_rules)
-            result_html = result_html.replace("</head>", f"<style>{at_css}</style></head>", 1)
+        result_html = inline_styles(optimized_html)
         stage_timings["inline"] = (time.monotonic() - t0) * 1000
 
         # Stage 7: Output — sanitize
@@ -162,16 +157,7 @@ class EmailCSSCompiler:
         """
         start = time.monotonic()
 
-        html_no_styles, minified_blocks, removed, conversions, warnings = (
-            self._run_optimization_stages(html)
-        )
-
-        # Re-inject optimized <style> blocks (NOT inlined)
-        if minified_blocks:
-            style_tags = "\n".join(
-                f"<style>{block}</style>" for block in minified_blocks if block.strip()
-            )
-            html_no_styles = html_no_styles.replace("</head>", f"{style_tags}</head>", 1)
+        optimized_html, removed, conversions, warnings = self._optimize(html)
 
         optimize_time = (time.monotonic() - start) * 1000
 
@@ -184,156 +170,92 @@ class EmailCSSCompiler:
         )
 
         return OptimizedCSS(
-            html=html_no_styles,
+            html=optimized_html,
             removed_properties=removed,
             conversions=conversions,
             warnings=warnings,
             optimize_time_ms=round(optimize_time, 2),
         )
 
-    def _run_optimization_stages(
-        self, html: str
-    ) -> tuple[str, list[str], list[str], list[CSSConversion], list[str]]:
-        """Run stages 1-5: Parse, Analyze, Transform, Eliminate, Optimize.
+    def _optimize(self, html: str) -> tuple[str, list[str], list[CSSConversion], list[str]]:
+        """Run stages 1-5 in one pass over the document.
 
-        Returns (html_without_styles, minified_css_blocks, removed, conversions, warnings).
+        Returns (html, removed, conversions, warnings).
         """
         removed: list[str] = []
         conversions: list[CSSConversion] = []
         warnings: list[str] = []
 
-        # Stage 1: Parse — extract <style> blocks
-        html_no_styles, css_blocks = extract_styles(html)
-
-        # Stage 2+3+4: Analyze, Transform, Eliminate on <style> CSS
-        optimized_css_blocks: list[str] = []
-        for block in css_blocks:
-            processed, blk_removed, blk_conversions, blk_warnings = self._process_css_block(block)
-            optimized_css_blocks.append(processed)
-            removed.extend(blk_removed)
-            conversions.extend(blk_conversions)
-            warnings.extend(blk_warnings)
-
-        # Stage 2+3+4 on inline styles
-        html_no_styles = self._process_inline_styles(html_no_styles, removed, conversions, warnings)
-
-        # Stage 5: Optimize — Lightning CSS minification
-        minified_blocks: list[str] = []
-        for block in optimized_css_blocks:
-            minified = self._minify_css(block, warnings)
-            minified_blocks.append(minified)
-
-        return html_no_styles, minified_blocks, removed, conversions, warnings
-
-    def _process_css_block(
-        self, css_text: str
-    ) -> tuple[str, list[str], list[CSSConversion], list[str]]:
-        """Analyze, transform, and eliminate unsupported CSS in a block."""
-        removed: list[str] = []
-        conversions: list[CSSConversion] = []
-        warnings: list[str] = []
-
-        # Resolve CSS variables first
-        if self._css_variables:
-            css_text = resolve_css_variables(css_text, self._css_variables)
-
-        # Expand shorthands before processing
-        css_text = expand_shorthands(css_text)
-
-        # Parse with Lightning CSS via dummy rule wrapper for correct colon handling
-        wrapped = f".__dummy {{ {css_text} }}"
-        try:
-            parser_flags = lightningcss.calc_parser_flags(nesting=True)
-            parsed = lightningcss.process_stylesheet(
-                wrapped,
-                filename="block.css",
-                parser_flags=parser_flags,
-                minify=False,
+        def rewrite(css: str) -> str:
+            if self._css_variables:
+                css = resolve_css_variables(css, self._css_variables)
+            return rewrite_declarations(
+                css,
+                lambda prop, value, important: self._transform_declaration(
+                    prop, value, important, removed, conversions
+                ),
             )
-            # Extract declarations from parsed output
-            inner = re.sub(r"__dummy\s*\{(.*)\}", r"\1", parsed, flags=re.DOTALL).strip()
-        except Exception:
-            inner = css_text  # Fallback to original on parse error
 
-        # Process each declaration through ontology
-        lines: list[str] = []
-        for line in inner.split(";"):
-            line = line.strip()
-            if not line or ":" not in line:
-                continue
-            prop, val = line.split(":", 1)
-            prop = prop.strip()
-            val = val.strip()
-
-            # Check if property should be removed entirely
-            if should_remove_property(prop, val, self._target_clients, self.registry):
-                removed.append(f"{prop}: {val}")
+        pieces: list[str] = []
+        done = pos = 0
+        while part := _PART_RE.search(html, pos):
+            pos = part.end()
+            if part.lastgroup == "comment":
+                # "<!-->" is a whole comment, so its end may overlap its start.
+                end = html.find("-->", part.start() + 2)
+                if end < 0:
+                    break  # browsers read the rest of the document as this comment
+                pos = end + 3
                 continue
 
-            # Check for conversions
-            prop_conversions = get_conversions_for_property(
-                prop, val, self._target_clients, self.registry
-            )
-            if prop_conversions:
-                conversions.extend(prop_conversions)
-                first = prop_conversions[0]
-                replacement = (
-                    f"{first.replacement_property}: {first.replacement_value}"
-                    if first.replacement_value
-                    else f"{first.replacement_property}: {val}"
-                )
-                lines.append(replacement)
+            if part.lastgroup == "element":
+                style_end = _STYLE_END_RE.search(html, pos)
+                if style_end is None:
+                    break
+                end = style_end.start()
+                css = html[pos:end]
+                if is_balanced(css):
+                    css = collapse(rewrite(css))
+                else:
+                    warnings.append("Unbalanced braces in a <style> block; left as written")
             else:
-                lines.append(f"{prop}: {val}")
+                quote = part.group("quote")
+                end = html.find(quote, pos)
+                if end < 0:
+                    break
+                css = rewrite(html[pos:end])
+                if css != html[pos:end]:
+                    css = css.replace(quote, _QUOTE_ENTITIES[quote])
+            pieces += (html[done:pos], css)
+            done = pos = end
 
-        return "; ".join(lines), removed, conversions, warnings
+        return "".join(pieces) + html[done:], removed, conversions, warnings
 
-    def _process_inline_styles(
+    def _transform_declaration(
         self,
-        html: str,
+        prop: str,
+        value: str,
+        important: bool,
         removed: list[str],
         conversions: list[CSSConversion],
-        warnings: list[str],
-    ) -> str:
-        """Process inline style= attributes in the HTML."""
+    ) -> str | None:
+        """Convert or remove one declaration; None when the target clients take it as it is."""
+        prop = prop.lower()
+        suffix = " !important" if important else ""
+        kept: list[str] = []
+        changed = False
+        for name, val in expand_declaration(prop, value) or [(prop, value)]:
+            if should_remove_property(name, val, self._target_clients, self.registry):
+                removed.append(f"{name}: {val}")
+                changed = True
+                continue
 
-        def _replace_style(m: re.Match[str]) -> str:
-            style_content = m.group(1)
-            processed, blk_removed, blk_conversions, blk_warnings = self._process_css_block(
-                style_content
-            )
-            removed.extend(blk_removed)
-            conversions.extend(blk_conversions)
-            warnings.extend(blk_warnings)
-            return f'style="{processed}"'
+            found = get_conversions_for_property(name, val, self._target_clients, self.registry)
+            if found:
+                conversions.extend(found)
+                changed = True
+                first = found[0]
+                name, val = first.replacement_property, first.replacement_value or val
+            kept.append(f"{name}: {val}{suffix}")
 
-        return _INLINE_STYLE_RE.sub(_replace_style, html)
-
-    def _minify_css(self, css_text: str, warnings: list[str]) -> str:
-        """Minify CSS using Lightning CSS."""
-        if not css_text.strip():
-            return css_text
-
-        # Wrap bare declarations in a dummy rule for Lightning CSS parsing
-        needs_wrapping = "{" not in css_text
-        if needs_wrapping:
-            css_text = f"__dummy__ {{ {css_text} }}"
-
-        try:
-            parser_flags = lightningcss.calc_parser_flags(nesting=True)
-            result = lightningcss.process_stylesheet(
-                css_text,
-                filename="email.css",
-                parser_flags=parser_flags,
-                minify=True,
-            )
-            if needs_wrapping:
-                # Unwrap dummy rule
-                result = re.sub(r"__dummy__\s*\{(.*)\}", r"\1", result, flags=re.DOTALL).strip()
-            return result
-        except Exception as exc:
-            warnings.append(f"Lightning CSS minification failed: {exc}")
-            # Strip the wrapping if we added it
-            if needs_wrapping:
-                css_text = css_text.replace("__dummy__ {", "").rstrip("}")
-            return css_text
+        return "; ".join(kept) if changed else None

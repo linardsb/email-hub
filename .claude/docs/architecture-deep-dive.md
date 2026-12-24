@@ -73,7 +73,7 @@ Each: `async run(html, config) -> QACheckResult`
 - **Property Testing** (18.2): 10 email invariants with Hypothesis-based fuzzing
 - **Rendering Resilience** (18.3): Optional check #12, runs chaos + threshold scoring
 - **Outlook Analyzer** (19.1): 7 Word-engine dependency detection rules + modernizer
-- **CSS Compiler** (19.3): Lightning CSS 7-stage pipeline with ontology-driven conversions
+- **CSS Compiler** (19.3): 7-stage pipeline with ontology-driven conversions, edits CSS in place
 
 ## Eval System (`app/ai/agents/evals/`)
 

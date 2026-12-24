@@ -26,7 +26,7 @@ def register_email_tools(mcp: FastMCP) -> None:
     ) -> str:
         """Compile and optimize CSS in HTML email for maximum client compatibility. \
 7-stage pipeline: parse, analyze, transform unsupported properties to fallbacks, \
-eliminate dead CSS, optimize via Lightning CSS, inline critical styles, sanitize.
+eliminate unsupported CSS, collapse whitespace, inline styles, sanitize.
 
 Uses the caniemail ontology to know exactly which CSS properties each client supports. \
 Automatically converts modern CSS (gap to margin, flexbox to table layout) to \

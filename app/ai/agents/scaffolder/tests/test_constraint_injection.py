@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from app.ai.agents.scaffolder.assembler import TemplateAssembler
 from app.ai.agents.schemas.build_plan import DesignTokens
 from app.ai.templates.models import DefaultTokens
@@ -196,6 +198,80 @@ class TestPaletteReplacement:
         result = assembler._apply_palette_replacement(html, defaults, tokens)
         assert "#e84e0f" in result
 
+    @pytest.mark.parametrize("cta_text", [None, "#111111"])
+    def test_background_and_cta_text_share_a_default(self, cta_text: str | None) -> None:
+        """Each role reaches its own use of #ffffff, and no role recolours another's result."""
+        assembler = TemplateAssembler.__new__(TemplateAssembler)
+        defaults = DefaultTokens(
+            colors={"heading": "#1a1a1a", "background": "#ffffff", "cta_text": "#ffffff"}
+        )
+        colors = {"heading": "#ffffff", "background": "#101010"}
+        if cta_text:
+            colors["cta_text"] = cta_text
+        html = (
+            '<td bgcolor="{bg}" style="background-color: {bg}; color: {heading};">'
+            '<a style="background-color: #e84e0f; color: {button};">Buy</a></td>'
+        )
+        result = assembler._apply_palette_replacement(
+            html.format(bg="#ffffff", heading="#1a1a1a", button="#ffffff"),
+            defaults,
+            DesignTokens(colors=colors),
+        )
+        assert result == html.format(bg="#101010", heading="#ffffff", button=cta_text or "#ffffff")
+
+    @pytest.mark.parametrize(
+        ("cell", "expected"),
+        [
+            pytest.param(
+                '<table><tr><td bgcolor="{bg}" style="color: {text};">Hi</td></tr></table>',
+                "#ffffff",
+                id="bgcolor-only",
+            ),
+            pytest.param(
+                '<table style="background-color: {bg};"><tr>'
+                '<td style="color: {text};">Hi</td></tr></table>',
+                "#ffffff",
+                id="painted-by-parent",
+            ),
+            pytest.param(
+                '<table style="color: {text};"><tr>'
+                '<td style="background-color: {bg};">Hi</td></tr></table>',
+                "#ffffff",
+                id="inherited-by-painted-cell",
+            ),
+            pytest.param(
+                '<table><tr><td style="background: url(x.png) {bg}; color: {text};">Hi</td>'
+                "</tr></table>",
+                "#ffffff",
+                id="background-shorthand",
+            ),
+            pytest.param(
+                '<table><tr><td title="a > b" style="color: {text};">Hi</td></tr></table>',
+                "rgb(26, 26, 26)",
+                id="unpainted-with-gt-in-attribute",
+            ),
+        ],
+    )
+    def test_text_follows_the_background_painted_behind_it(self, cell: str, expected: str) -> None:
+        """White heading text lands on the client's dark background, never on an unpainted page."""
+        assembler = TemplateAssembler.__new__(TemplateAssembler)
+        result = assembler._apply_palette_replacement(
+            cell.format(bg="#ffffff", text="#1a1a1a"),
+            DefaultTokens(colors={"heading": "#1a1a1a", "background": "#ffffff"}),
+            DesignTokens(colors={"heading": "#ffffff", "background": "#101010"}),
+        )
+        assert result == cell.format(bg="#101010", text=expected)
+
+    def test_three_digit_default_is_matched_whole(self) -> None:
+        assembler = TemplateAssembler.__new__(TemplateAssembler)
+        cells = '<td style="color: {};">Hi</td><td style="color: #111827;">Hi</td>'
+        result = assembler._apply_palette_replacement(
+            cells.format("#111"),
+            DefaultTokens(colors={"heading": "#111"}),
+            DesignTokens(colors={"heading": "#ffffff"}),
+        )
+        assert result == cells.format("rgb(17, 17, 17)")
+
 
 class TestFontReplacement:
     def test_font_stack_replaced(self) -> None:
@@ -250,7 +326,8 @@ class TestBrandColorSweep:
     def test_replaces_off_palette(self) -> None:
         assembler = TemplateAssembler.__new__(TemplateAssembler)
         client_colors = {"primary": "#ff0000", "bg": "#ffffff"}
-        html = '<p style="color: #ff0001;">text</p>'
+        # Three-digit colours are not swept, and must not raise when they sit behind text.
+        html = '<p style="background-color: #fff; color: #ff0001;">text</p>'
         result = assembler._brand_color_sweep(html, client_colors)
         assert "#ff0000" in result
         assert "#ff0001" not in result

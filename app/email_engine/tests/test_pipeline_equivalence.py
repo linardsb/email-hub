@@ -11,16 +11,20 @@ removed, same conversions applied, same structural elements preserved.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Generator
 from unittest.mock import patch
 
 import pytest
 
 from app.email_engine.css_compiler.compiler import EmailCSSCompiler
-from app.email_engine.tests.conftest import make_mock_registry
+from app.email_engine.tests.conftest import make_mock_registry, squash, style_blocks
+
+# In the ontology under these ids, so real removals and conversions happen.
+REAL_CLIENTS = ["outlook_2019_win", "gmail_web"]
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def _mock_ontology() -> Generator[None]:
     """Use consistent mock ontology for equivalence tests."""
     reg = make_mock_registry(support_none=False)
@@ -31,6 +35,7 @@ def _mock_ontology() -> Generator[None]:
         yield
 
 
+@pytest.mark.usefixtures("_mock_ontology")
 class TestPipelineEquivalence:
     """Verify compile() and optimize_css() produce consistent optimization results
     across real golden templates."""
@@ -154,3 +159,37 @@ class TestPipelineEquivalence:
             assert "data-slot" in optimize_result.html, (
                 f"Component '{slug}': slots lost in optimize"
             )
+
+
+def _without_css(html: str) -> str:
+    """The document with the text of every <style> element blanked."""
+    return re.sub(r"(<style\b[^>]*>).*?(</style>)", r"\1\2", html, flags=re.DOTALL)
+
+
+class TestCorpus:
+    """All library templates and golden references."""
+
+    @pytest.mark.parametrize("method", ["optimize_css", "compile"])
+    def test_css_stays_well_formed(self, method: str, corpus: dict[str, str]) -> None:
+        """Real ontology: no warnings, balanced braces, no @media lost."""
+        compiler = EmailCSSCompiler(target_clients=REAL_CLIENTS)
+        for name, html in corpus.items():
+            result = compiler.compile(html) if method == "compile" else compiler.optimize_css(html)
+            source_css = squash("".join(style_blocks(html)))
+            css = squash("".join(style_blocks(result.html)))
+
+            assert result.warnings == [], name
+            assert css.count("{") == css.count("}"), name
+            assert css.count("@media") == source_css.count("@media"), name
+
+    @pytest.mark.usefixtures("_mock_ontology")
+    def test_optimize_css_changes_only_whitespace_when_all_is_supported(
+        self, corpus: dict[str, str]
+    ) -> None:
+        compiler = EmailCSSCompiler(target_clients=REAL_CLIENTS)
+        for name, html in corpus.items():
+            result = compiler.optimize_css(html)
+            assert _without_css(result.html) == _without_css(html), name
+            assert squash("".join(style_blocks(result.html))) == squash(
+                "".join(style_blocks(html))
+            ), name

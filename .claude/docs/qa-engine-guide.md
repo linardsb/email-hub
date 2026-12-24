@@ -90,15 +90,15 @@ Output sanitized via `sanitize_html_xss()`.
 
 ## CSS Compiler (Phase 19.3)
 
-Lightning CSS 7-stage pipeline for email-safe CSS compilation.
+7-stage pipeline for email-safe CSS compilation. It edits CSS in place: a declaration that needs no change stays byte-for-byte as written.
 
 ### Pipeline Stages
-1. **Parse** — Extract CSS from HTML
+1. **Parse** — Find the CSS in `<style>` elements and `style` attributes; HTML comments (MSO blocks) are left alone
 2. **Analyze** — Identify unsupported properties via ontology
 3. **Transform** — Apply ontology-driven conversions
 4. **Eliminate** — Remove properties unsupported by all targets
-5. **Optimize** — Minify via Lightning CSS
-6. **Inline** — Inline styles into HTML elements
+5. **Optimize** — Collapse whitespace and comments in `<style>`
+6. **Inline** — Move rules to `style` attributes; `@media`, `:hover` and declarations that would override them stay in `<style>`
 7. **Sanitize** — XSS sanitization
 
 Config: `css_compiler_enabled`, `css_compiler_target_clients` on `EmailEngineConfig`

@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Generator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.knowledge.ontology.types import SupportLevel
 
 # ── Real golden templates from the template library ──
 
 LIBRARY_DIR = Path(__file__).resolve().parent.parent.parent / "ai" / "templates" / "library"
+GOLDEN_REFERENCES_DIR = (
+    Path(__file__).resolve().parents[3] / "email-templates" / "components" / "golden-references"
+)
 
 
 def load_golden_templates() -> dict[str, str]:
@@ -71,10 +76,28 @@ REPRESENTATIVE_COMPONENT_SLUGS = [
 
 @pytest.fixture(scope="session")
 def golden_templates() -> dict[str, str]:
-    """All 15 golden template HTMLs keyed by name."""
+    """All golden template HTMLs keyed by name."""
     templates = load_golden_templates()
-    assert len(templates) >= 5, f"Expected ≥5 golden templates, found {len(templates)}"
+    assert len(templates) >= 15, f"Expected ≥15 golden templates, found {len(templates)}"
     return templates
+
+
+@pytest.fixture(scope="session")
+def golden_references() -> dict[str, str]:
+    """All golden-reference HTMLs keyed by name."""
+    references = {f.stem: f.read_text() for f in sorted(GOLDEN_REFERENCES_DIR.glob("*.html"))}
+    assert len(references) >= 14, f"Expected ≥14 golden references, found {len(references)}"
+    return references
+
+
+@pytest.fixture(scope="session")
+def corpus(golden_templates: dict[str, str], golden_references: dict[str, str]) -> dict[str, str]:
+    """The real emails: library templates plus golden references."""
+    merged = {**golden_templates, **golden_references}
+    assert len(merged) == len(golden_templates) + len(golden_references), (
+        "A library template and a golden reference share a name"
+    )
+    return merged
 
 
 @pytest.fixture(scope="session")
@@ -101,6 +124,40 @@ def representative_components() -> dict[str, str]:
     result = {k: all_components[k] for k in REPRESENTATIVE_COMPONENT_SLUGS if k in all_components}
     assert len(result) >= 3, f"Expected ≥3 representative components, found {len(result)}"
     return result
+
+
+# ── Output readers ──
+
+
+def style_blocks(html: str) -> list[str]:
+    """Text of each real <style> element. A <style> inside an MSO comment is not one."""
+    return [el.get_text() for el in BeautifulSoup(html, "html.parser").find_all("style")]
+
+
+def squash(css: str) -> str:
+    """CSS without comments, whitespace and optional semicolons, to compare content only."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    return re.sub(r"\s+", "", css).replace(";}", "}").rstrip(";")
+
+
+def style_of(html: str, selector: str) -> str:
+    """Decoded style attribute of the first element that matches the selector."""
+    el = BeautifulSoup(html, "html.parser").select_one(selector)
+    assert el is not None, f"No element matches {selector!r}"
+    return str(el.get("style", ""))
+
+
+def effective_style(html: str, selector: str) -> dict[str, str]:
+    """What an element's style attribute sets: !important first, then the last one wins.
+
+    Splits naively, so use it only where no value contains a quoted ';' or ':'.
+    """
+    effective: dict[str, str] = {}
+    for part in filter(str.strip, style_of(html, selector).split(";")):
+        prop, value = (piece.strip() for piece in part.split(":", 1))
+        if "!important" in value or "!important" not in effective.get(prop, ""):
+            effective[prop] = value
+    return effective
 
 
 # ── Mock ontology helpers ──

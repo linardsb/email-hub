@@ -7,6 +7,7 @@ a GoldenTemplate and produces final HTML through role-based replacement.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import replace as dc_replace
 from html import escape as html_escape
 from typing import TYPE_CHECKING
@@ -19,6 +20,7 @@ from app.ai.agents.schemas.build_plan import (
 from app.ai.templates import GoldenTemplate, TemplateRegistry, get_template_registry
 from app.ai.templates.models import DefaultTokens
 from app.core.logging import get_logger
+from app.shared.color import is_readable, readable_text_color, text_backgrounds
 
 if TYPE_CHECKING:
     from app.projects.design_system import DesignSystem, LogoConfig, SocialLink
@@ -204,19 +206,49 @@ class TemplateAssembler:
     ) -> str:
         """Replace template default colors with client colors, matched by role.
 
-        For each role in the template's default_tokens.colors:
-        1. Look up the default hex (what's in the template HTML)
-        2. Look up the client's hex for the same role
-        3. Global find-replace (case-insensitive)
+        Roles can share a default (``background`` and ``cta_text`` are both white), so the
+        CSS property decides: ``background`` never colors text, ``cta_text`` only colors text.
+        One pass, so that no role recolors what another role has just written.
+        Text keeps the template's color where the client's cannot be read. If the template's
+        can, it is written as ``rgb()``: the color sweep and ``BrandRepair`` only recolor hex,
+        so no later step gives that text another client color.
         """
+        text: dict[str, str] = {}
+        other: dict[str, str] = {}
         for role, default_hex in defaults.colors.items():
             if role.startswith("dark_"):
                 continue
             client_hex = tokens.colors.get(role)
             if client_hex is None or client_hex.lower() == default_hex.lower():
                 continue
-            html = re.sub(re.escape(default_hex), client_hex, html, flags=re.IGNORECASE)
-        return html
+            if role != "background":
+                text.setdefault(default_hex.lower(), client_hex)
+            if role != "cta_text":
+                other.setdefault(default_hex.lower(), client_hex)
+
+        defaults_re = "|".join(re.escape(default_hex) for default_hex in {**text, **other})
+        if not defaults_re:
+            return html
+
+        # The brand color sweep repaints backgrounds later, so judge text on its result.
+        swept = _palette_match(tokens.colors) if tokens.source == "design_system" else str
+        behind = text_backgrounds(html, lambda color: swept(other.get(color, color).lower()))
+
+        def _replace(m: re.Match[str]) -> str:
+            prefix, found = m.group(1) or "", m.group(2)
+            client_hex = (text if prefix else other).get(found.lower(), found)
+            backgrounds = behind.get(m.start(2), ())
+            color = readable_text_color(found, client_hex, backgrounds)
+            if color != client_hex and is_readable(color, backgrounds):
+                color = "rgb({}, {}, {})".format(*_hex_to_rgb(found))
+            return prefix + color
+
+        return re.sub(
+            rf"((?<![\w-])color\s{{0,10}}:\s{{0,10}})?({defaults_re})(?!\w)",
+            _replace,
+            html,
+            flags=re.IGNORECASE,
+        )
 
     def _apply_component_palette_replacement(
         self,
@@ -253,7 +285,8 @@ class TemplateAssembler:
             client_stack = tokens.fonts.get(role)
             if client_stack is None or client_stack == default_stack:
                 continue
-            html = html.replace(default_stack, client_stack)
+            # The stack lands in style="..." attributes, which a double quote would close.
+            html = html.replace(default_stack, client_stack.replace('"', "'"))
 
         # Replace base font size if different
         default_base = defaults.font_sizes.get("base", "16px")
@@ -510,18 +543,15 @@ class TemplateAssembler:
         """Final safety net: replace off-palette colors with nearest palette match.
 
         Scans inline CSS color properties. Any hex NOT in the client's palette
-        -> replaced with nearest match (Euclidean RGB distance).
+        -> replaced with nearest match (Euclidean RGB distance), except text
+        that could not be read in that color.
         """
-        allowlist: set[str] = {c.lower() for c in client_colors.values()}
-        allowlist.update({"#ffffff", "#000000"})
-
-        palette_rgb = {c: _hex_to_rgb(c) for c in allowlist}
+        swept = _palette_match(client_colors)
+        behind = text_backgrounds(html, swept)
 
         def _replace(m: re.Match[str]) -> str:
             prefix, color = m.group(1), m.group(2).lower()
-            if color in allowlist:
-                return prefix + color
-            return prefix + _nearest_color(color, palette_rgb)
+            return prefix + readable_text_color(color, swept(color), behind.get(m.start(2), ()))
 
         return _HEX_IN_STYLE_RE.sub(_replace, html)
 
@@ -702,7 +732,23 @@ _SAFE_CSS_SPACING_RE = re.compile(r"^[\d.]+(?:px|em|rem)$")
 
 def _hex_to_rgb(h: str) -> tuple[int, int, int]:
     h = h.lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
     return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def _palette_match(client_colors: dict[str, str]) -> Callable[[str], str]:
+    """How the brand color sweep maps a lowercase hex color."""
+    allowlist = {c.lower() for c in client_colors.values()}
+    palette_rgb = {c: _hex_to_rgb(c) for c in allowlist}
+
+    def match(color: str) -> str:
+        # Three-digit colors are not swept.
+        if color in allowlist or len(color) != 7:
+            return color
+        return _nearest_color(color, palette_rgb)
+
+    return match
 
 
 def _nearest_color(target: str, palette: dict[str, tuple[int, int, int]]) -> str:

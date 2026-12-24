@@ -1,4 +1,4 @@
-"""WCAG colour math — relative luminance and contrast ratio.
+"""WCAG colour math, and which text colours can be read on an email's backgrounds.
 
 Lives outside ``app.design_sync`` because it has no design-system dependencies
 and is reused by the scaffolder agent and other consumers that should not
@@ -6,6 +6,24 @@ import from ``design_sync``.
 """
 
 from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable, Sequence
+
+from bs4 import BeautifulSoup
+from bs4.element import NavigableString
+
+# WCAG AA for large text. Below it, text cannot be read at any size.
+_MIN_READABLE_CONTRAST = 3.0
+
+_START_TAG_RE = re.compile(r"""(?:[^>"']|"[^"]*"|'[^']*')*""")
+_TEXT_COLOR_RE = re.compile(
+    r"(?<![\w-])color\s{0,10}:\s{0,10}(#[0-9a-f]{3,6}\b|rgb\()", re.IGNORECASE
+)
+_BACKGROUND_RE = re.compile(
+    r"(?<![\w-])background(?:-color)?\s{0,10}:[^;#\"]{0,200}(#[0-9a-f]{3,6})\b", re.IGNORECASE
+)
+_BGCOLOR_RE = re.compile(r"\sbgcolor=[\"']?(#[0-9a-f]{3,6})\b", re.IGNORECASE)
 
 
 def relative_luminance(hex_color: str) -> float:
@@ -32,3 +50,47 @@ def contrast_ratio(lum1: float, lum2: float) -> float:
     lighter = max(lum1, lum2)
     darker = min(lum1, lum2)
     return (lighter + 0.05) / (darker + 0.05)
+
+
+def text_backgrounds(html: str, recolor: Callable[[str], str]) -> dict[int, list[str]]:
+    """The backgrounds behind the text of each inline text colour, by the offset of that colour.
+
+    An element without its own colour or background shows its parent's, so one colour can
+    stand on several. Backgrounds are given as ``recolor`` will leave them; the unpainted page
+    is white. Only hex backgrounds count. Colours in ``<style>`` and in comments (MSO, VML) belong
+    to no element and are left out.
+    """
+    line_starts = [0, *(m.end() for m in re.finditer("\n", html))]
+    shown: dict[int, tuple[int | None, str]] = {}
+    behind: dict[int, list[str]] = {}
+    for tag in BeautifulSoup(html, "html.parser").find_all(True):
+        start = line_starts[(tag.sourceline or 1) - 1] + (tag.sourcepos or 0)
+        source = m.group() if (m := _START_TAG_RE.match(html, start)) else ""
+        color, background = shown.get(id(tag.parent), (None, "#ffffff"))
+        for own_color in _TEXT_COLOR_RE.finditer(source):
+            color = start + own_color.start(1)
+        if painted := _BACKGROUND_RE.search(source) or _BGCOLOR_RE.search(source):
+            background = recolor(painted.group(1).lower())
+        shown[id(tag)] = color, background
+        has_text = any(type(node) is NavigableString and node.strip() for node in tag.children)
+        if color is not None and has_text:
+            behind.setdefault(color, []).append(background)
+    return behind
+
+
+def _lowest_contrast(color: str, backgrounds: Iterable[str]) -> float:
+    text = relative_luminance(color)
+    ratios = (contrast_ratio(text, relative_luminance(background)) for background in backgrounds)
+    return min(ratios, default=_MIN_READABLE_CONTRAST)
+
+
+def is_readable(color: str, backgrounds: Iterable[str]) -> bool:
+    """Whether text in this colour can be read on all these backgrounds."""
+    return _lowest_contrast(color, backgrounds) >= _MIN_READABLE_CONTRAST
+
+
+def readable_text_color(own: str, brand: str, backgrounds: Sequence[str]) -> str:
+    """The brand's text colour, or the text's own where the brand's is unreadable."""
+    if is_readable(brand, backgrounds):
+        return brand
+    return max(brand, own, key=lambda color: _lowest_contrast(color, backgrounds))

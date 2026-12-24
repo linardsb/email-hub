@@ -381,7 +381,7 @@ Composable sections in `app/ai/templates/sections/`. Combined via `TemplateCompo
 
 ### Design System
 
-Per-project brand identity (`app/projects/design_system.py`): BrandPalette, Typography, LogoConfig, FooterConfig, SocialLinks + dynamic token maps. Applied during assembly: palette replacement (find default hex → replace with client hex), font swaps, logo enforcement, dark mode color replacement.
+Per-project brand identity (`app/projects/design_system.py`): BrandPalette, Typography, LogoConfig, FooterConfig, SocialLinks + dynamic token maps. Applied during assembly: palette replacement (find default hex → replace with client hex, except text that would be unreadable on its background), font swaps, logo enforcement, dark mode color replacement.
 
 ### Template Selection & Composition Flow
 
