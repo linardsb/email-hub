@@ -1417,7 +1417,6 @@ dependencies = [
     { name = "httpx" },
     { name = "jinja2" },
     { name = "jsonschema" },
-    { name = "lightningcss" },
     { name = "lxml" },
     { name = "mako" },
     { name = "mcp" },
@@ -1504,7 +1503,6 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "jinja2", specifier = ">=3.1.0" },
     { name = "jsonschema", specifier = ">=4.0.0" },
-    { name = "lightningcss", specifier = ">=0.3.0" },
     { name = "lxml", specifier = ">=6.1.1" },
     { name = "mako", specifier = ">=1.3.12" },
     { name = "mcp", specifier = ">=1.30.0,<2" },
@@ -3012,24 +3010,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/40/71/d89bb0e71b1415453980fd32315f2a037aad9f7f70f695c7cec7035feb13/license_expression-30.4.4.tar.gz", hash = "sha256:73448f0aacd8d0808895bdc4b2c8e01a8d67646e4188f887375398c761f340fd", size = 186402, upload-time = "2025-07-22T11:13:32.17Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/af/40/791891d4c0c4dab4c5e187c17261cedc26285fd41541577f900470a45a4d/license_expression-30.4.4-py3-none-any.whl", hash = "sha256:421788fdcadb41f049d2dc934ce666626265aeccefddd25e162a26f23bcbf8a4", size = 120615, upload-time = "2025-07-22T11:13:31.217Z" },
-]
-
-[[package]]
-name = "lightningcss"
-version = "0.3.2"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a8/11/8f698855540865f22b45f9adbf7399430392fcc5838d958933e2d10937f0/lightningcss-0.3.2.tar.gz", hash = "sha256:239cc184f25e29d3683340e57f7607ef687bf4522896f10fe9acd317007edf18", size = 20166, upload-time = "2026-10-26T22:44:18.854Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/85/38/b3917844d08d7e321d4a6ab3e9f22f2f443ab43f8611658524e10be5c941/lightningcss-0.3.2-cp37-abi3-macosx_10_12_x86_64.whl", hash = "sha256:b4aba6e33e7b21e3f8b06b64f503f965e7a8ddada84da08da902b356582048b8", size = 3259630, upload-time = "2026-10-26T22:44:03.363Z" },
-    { url = "https://files.pythonhosted.org/packages/a8/db/635391586622a70412fd7b1addb2b28da2f52c1dcc7687ba064f7fe726fb/lightningcss-0.3.2-cp37-abi3-macosx_11_0_arm64.whl", hash = "sha256:37ae0a05b10ed754f690e0f3669003a0d7c19a8affd63970f2c40d7bf8b34464", size = 3127546, upload-time = "2026-10-26T22:44:05.049Z" },
-    { url = "https://files.pythonhosted.org/packages/e0/fe/38045b63e3474ee659fb3f15eac884a23186752d9312c36b98add21bbde0/lightningcss-0.3.2-cp37-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:2dd0c83ff274423375efc6608b0d272441cf435e03db6bacb71853c23c736f00", size = 3344121, upload-time = "2026-10-26T22:44:06.506Z" },
-    { url = "https://files.pythonhosted.org/packages/3b/b7/1a0b635ba19426345a2d904523322e31d7489e77165858c251995b346bb3/lightningcss-0.3.2-cp37-abi3-manylinux_2_17_armv7l.manylinux2014_armv7l.whl", hash = "sha256:ca1581cbdaea419aff20b736086d29fe1e73560f57912a347a1e6997123d85dc", size = 3283939, upload-time = "2026-10-26T22:44:08.263Z" },
-    { url = "https://files.pythonhosted.org/packages/5c/24/f9c9672c5ee5b10211b6e6837ad206c7a603cccf1fdb6ee5c357a0c8baf0/lightningcss-0.3.2-cp37-abi3-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:d3f0ce25ef379aab8afcd6116e8a8c810fcc02c1d196d803a102851b008abd23", size = 3672058, upload-time = "2026-10-26T22:44:09.923Z" },
-    { url = "https://files.pythonhosted.org/packages/df/86/240766f0ad4d46d0e601f675e77713c4060416a59301eac82029ba73bad5/lightningcss-0.3.2-cp37-abi3-manylinux_2_17_ppc64le.manylinux2014_ppc64le.whl", hash = "sha256:a3d4f884696ebf4118853b749fd632c35df476fa8b6a42bd22d6b69d488712f6", size = 3730486, upload-time = "2026-10-26T22:44:11.584Z" },
-    { url = "https://files.pythonhosted.org/packages/4d/e9/046fd61e9a2abbde4def2de1d04f93b54de0d425941d0c4cf6b73422d374/lightningcss-0.3.2-cp37-abi3-manylinux_2_17_s390x.manylinux2014_s390x.whl", hash = "sha256:b6cdc241c9374b215ab85f0e4f4649998779b50af25bc62d17577e4c66d93c1b", size = 3542892, upload-time = "2026-10-26T22:44:12.894Z" },
-    { url = "https://files.pythonhosted.org/packages/17/81/94c55cb25163b2033089a12085e4478a2634416961210fe7f8b7bae5f7ea/lightningcss-0.3.2-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:a4c394c405ffa2476ed0ef5083fc1790e87a1f2b34d637abe6c496aea6463fc2", size = 3402749, upload-time = "2026-10-26T22:44:14.609Z" },
-    { url = "https://files.pythonhosted.org/packages/e5/45/4b4860ea7afa9ffbf889bf293962fc301924a50c3ed83c926d2777595272/lightningcss-0.3.2-cp37-abi3-win32.whl", hash = "sha256:a1c36e4b35bcc6d3fd5d6b13976789fb86f54af4c1a0250d427bf66251e83423", size = 2539632, upload-time = "2026-10-26T22:44:15.905Z" },
-    { url = "https://files.pythonhosted.org/packages/01/bb/4012db75f38894a3787bd3ada4251af9cea92f99581c6c05e06413e5d9b6/lightningcss-0.3.2-cp37-abi3-win_amd64.whl", hash = "sha256:67867320f3f365cfb63d8a8625db186e3ee9b3d16720ee528f78da20072336e8", size = 3044047, upload-time = "2026-10-26T22:44:17.398Z" },
 ]
 
 [[package]]

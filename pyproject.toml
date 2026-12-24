@@ -35,7 +35,6 @@ dependencies = [
     "cssutils>=2.15.0",
     "nh3>=0.3.6",
     "lxml>=6.1.1",
-    "lightningcss>=0.3.0",
     "dnspython>=2.6.0",
     "mcp>=1.30.0,<2",  # 2.x moves FastMCP; migrate separately
     "pycrdt>=0.14.1",

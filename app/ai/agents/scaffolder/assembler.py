@@ -253,7 +253,8 @@ class TemplateAssembler:
             client_stack = tokens.fonts.get(role)
             if client_stack is None or client_stack == default_stack:
                 continue
-            html = html.replace(default_stack, client_stack)
+            # The stack lands in style="..." attributes, which a double quote would close.
+            html = html.replace(default_stack, client_stack.replace('"', "'"))
 
         # Replace base font size if different
         default_base = defaults.font_sizes.get("base", "16px")

@@ -1,4 +1,4 @@
-"""Email-specific CSS compiler built on Lightning CSS."""
+"""Email-specific CSS compiler: edits CSS in place, driven by the ontology."""
 
 from .compiler import CompilationResult, EmailCSSCompiler, OptimizedCSS
 from .conversions import CSSConversion

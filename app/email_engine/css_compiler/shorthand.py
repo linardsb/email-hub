@@ -1,13 +1,14 @@
 """CSS shorthand expansion utility.
 
 Expands shorthand CSS properties (font, padding, margin, border, background)
-into their longhand equivalents. Used by the compiler before ontology lookup
-and independently by the token extractor (Phase 31.6).
+into their longhand equivalents, so the compiler can look each one up in the ontology.
 """
 
 from __future__ import annotations
 
 import re
+
+from .scanner import split_important, split_top_level
 
 _BOX_PROPS = frozenset({"padding", "margin"})
 _BORDER_STYLES = frozenset(
@@ -32,27 +33,25 @@ def expand_shorthands(css_text: str) -> str:
     Returns the CSS text with shorthands replaced by their longhand equivalents.
     """
     parts: list[str] = []
-    for segment in css_text.split(";"):
-        segment = segment.strip()
-        if not segment or ":" not in segment:
-            if segment:
-                parts.append(segment)
+    for segment in split_top_level(css_text, ";"):
+        prop, colon, val = segment.partition(":")
+        if not colon:
+            parts.append(segment)
             continue
-        prop, val = segment.split(":", 1)
         prop = prop.strip().lower()
-        val = val.strip()
-
-        expanded = _try_expand(prop, val)
-        if expanded:
-            parts.extend(f"{p}: {v}" for p, v in expanded)
-        else:
-            parts.append(f"{prop}: {val}")
+        value, important = split_important(val)
+        suffix = " !important" if important else ""
+        expanded = expand_declaration(prop, value) or [(prop, value)]
+        parts.extend(f"{p}: {v}{suffix}" for p, v in expanded)
 
     return "; ".join(parts)
 
 
-def _try_expand(prop: str, val: str) -> list[tuple[str, str]] | None:
-    """Try to expand a single property. Returns None if not a shorthand."""
+def expand_declaration(prop: str, val: str) -> list[tuple[str, str]] | None:
+    """The longhands of one declaration, given its value without ``!important``.
+
+    Returns None when it is not a shorthand, or holds a value this module cannot read.
+    """
     if prop in _BOX_PROPS:
         return _expand_box(prop, val)
     if prop == "border":
@@ -64,9 +63,9 @@ def _try_expand(prop: str, val: str) -> list[tuple[str, str]] | None:
     return None
 
 
-def _expand_box(prop: str, val: str) -> list[tuple[str, str]]:
+def _expand_box(prop: str, val: str) -> list[tuple[str, str]] | None:
     """Expand padding/margin shorthand."""
-    tokens = val.split()
+    tokens = split_top_level(val, " ")
     if len(tokens) == 1:
         top = right = bottom = left = tokens[0]
     elif len(tokens) == 2:
@@ -75,8 +74,10 @@ def _expand_box(prop: str, val: str) -> list[tuple[str, str]]:
     elif len(tokens) == 3:
         top, right, bottom = tokens[0], tokens[1], tokens[2]
         left = tokens[1]
+    elif len(tokens) == 4:
+        top, right, bottom, left = tokens
     else:
-        top, right, bottom, left = tokens[0], tokens[1], tokens[2], tokens[3]
+        return None
 
     return [
         (f"{prop}-top", top),
@@ -88,7 +89,7 @@ def _expand_box(prop: str, val: str) -> list[tuple[str, str]]:
 
 def _expand_border(val: str) -> list[tuple[str, str]]:
     """Expand border shorthand."""
-    tokens = val.split()
+    tokens = split_top_level(val, " ")
     result: list[tuple[str, str]] = []
     for token in tokens:
         if re.match(r"^\d", token):
@@ -100,27 +101,23 @@ def _expand_border(val: str) -> list[tuple[str, str]]:
     return result or [("border", val)]
 
 
+_BACKGROUND_TOKENS = {
+    "background-image": re.compile(r"url\([^()]{0,200000}\)", re.IGNORECASE),
+    "background-color": re.compile(r"#[0-9a-f]{3,8}|rgba?\([^)]{0,200}\)", re.IGNORECASE),
+    "background-repeat": re.compile(r"repeat|no-repeat|repeat-x|repeat-y|space|round"),
+    "background-position": re.compile(r"top|bottom|left|right|center"),
+}
+
+
 def _expand_background(val: str) -> list[tuple[str, str]] | None:
-    """Expand background shorthand."""
-    result: list[tuple[str, str]] = []
-
-    url_match = re.search(r"url\([^)]{0,2000}\)", val, re.IGNORECASE)
-    if url_match:
-        result.append(("background-image", url_match.group()))
-
-    color_match = re.search(r"#[0-9a-fA-F]{3,8}|rgba?\([^)]{0,200}\)", val, re.IGNORECASE)
-    if color_match:
-        result.append(("background-color", color_match.group()))
-
-    repeat_match = re.search(r"\b(repeat|no-repeat|repeat-x|repeat-y|space|round)\b", val)
-    if repeat_match:
-        result.append(("background-repeat", repeat_match.group(1)))
-
-    pos_match = re.search(r"\b(top|bottom|left|right|center)\b", val)
-    if pos_match:
-        result.append(("background-position", pos_match.group(1)))
-
-    return result or None
+    """Expand background shorthand, or None when any part of it is not recognised."""
+    found: dict[str, list[str]] = {}
+    for token in split_top_level(val, " "):
+        prop = next((p for p, rx in _BACKGROUND_TOKENS.items() if rx.fullmatch(token)), None)
+        if prop is None:
+            return None
+        found.setdefault(prop, []).append(token)
+    return [(prop, " ".join(tokens)) for prop, tokens in found.items()] or None
 
 
 # Bounded quantifiers prevent polynomial backtracking (py/polynomial-redos).

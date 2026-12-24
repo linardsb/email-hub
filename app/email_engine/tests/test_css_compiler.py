@@ -1,12 +1,14 @@
 # pyright: reportUnknownParameterType=false, reportMissingParameterType=false, reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportCallIssue=false
-"""Tests for the Lightning CSS Email Compiler (Phase 19.3)."""
+"""Tests for the email CSS compiler (Phase 19.3)."""
 
 from __future__ import annotations
 
 from collections.abc import Generator
+from typing import Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from app.auth.dependencies import get_current_user
@@ -19,14 +21,16 @@ from app.email_engine.css_compiler.conversions import (
     resolve_css_variables,
     should_remove_property,
 )
-from app.email_engine.css_compiler.inliner import (
-    extract_styles,
-    inline_styles,
-    parse_css_rules,
-)
+from app.email_engine.css_compiler.inliner import inline_styles
 from app.email_engine.css_compiler.shorthand import expand_shorthands
 from app.email_engine.schemas import CSSCompileResponse
 from app.email_engine.service import EmailEngineService
+from app.email_engine.tests.conftest import (
+    effective_style,
+    squash,
+    style_blocks,
+    style_of,
+)
 from app.email_engine.tests.conftest import make_mock_registry as _mock_registry
 from app.main import app
 
@@ -45,6 +49,41 @@ MSO_HTML = (
     "<!--[if mso]><table><tr><td>MSO only</td></tr></table><![endif]-->"
     "<p>Normal content</p></body></html>"
 )
+
+# In the ontology under these ids, unlike "gmail" or "outlook_2019".
+REAL_CLIENTS = ["outlook_2019_win", "gmail_web"]
+
+MSO_FLEX_BLOCK = (
+    "<!--[if mso]>"
+    "<style>.m { display: flex;  z-index: 2; }</style>"
+    "<table style='display:flex; z-index:2'><tr>"
+    '<td style="padding:  0; color:#444444">MSO only</td></tr></table>'
+    "<![endif]-->"
+)
+
+Method = Literal["optimize_css", "compile"]
+
+
+def _doc(attributes: str, *, css: str = "", head: str = "", body: str = "") -> str:
+    """A full email document with one <td> that carries the given attributes."""
+    style = f"<style>{css}</style>" if css else ""
+    return (
+        f"<!DOCTYPE html><html><head>{style}{head}</head><body>{body}"
+        f"<table><tr><td {attributes}>Hello</td></tr></table></body></html>"
+    )
+
+
+def _run(method: Method, html: str) -> CompilationResult | OptimizedCSS:
+    compiler = EmailCSSCompiler(target_clients=REAL_CLIENTS)
+    return compiler.compile(html) if method == "compile" else compiler.optimize_css(html)
+
+
+def _assert_one_removal_and_one_conversion(result: CompilationResult | OptimizedCSS) -> None:
+    assert len(result.removed_properties) == 1
+    assert result.removed_properties[0].startswith("z-index")
+    assert [(c.original_value, c.replacement_value) for c in result.conversions] == [
+        ("flex", "table")
+    ]
 
 
 def _make_user(role: str = "developer") -> User:
@@ -149,79 +188,283 @@ class TestConversions:
 
 
 class TestInliner:
-    def test_extract_styles_basic(self) -> None:
-        """Extracts <style> blocks from HTML."""
-        html_out, blocks = extract_styles(STYLE_HTML)
+    def test_optimize_css_keeps_style_block(self) -> None:
+        """A <style> block stays one <style> block with its declarations."""
+        result = EmailCSSCompiler(target_clients=REAL_CLIENTS).optimize_css(STYLE_HTML)
+        blocks = style_blocks(result.html)
         assert len(blocks) == 1
         assert "color: red" in blocks[0]
-        assert "<style>" not in html_out
 
-    def test_extract_styles_preserves_mso(self) -> None:
-        """MSO conditional comments are not extracted."""
+    def test_optimize_css_does_not_treat_mso_style_as_block(self) -> None:
+        """A <style> inside an MSO conditional comment stays in the comment."""
         html = (
             "<html><head>"
             "<!--[if mso]><style>.mso { color: blue; }</style><![endif]-->"
             "<style>.normal { color: red; }</style>"
             "</head></html>"
         )
-        html_out, blocks = extract_styles(html)
+        result = EmailCSSCompiler(target_clients=REAL_CLIENTS).optimize_css(html)
+        blocks = style_blocks(result.html)
         assert len(blocks) == 1
         assert "color: red" in blocks[0]
-        assert "<!--[if mso]>" in html_out
+        assert "<!--[if mso]>" in result.html
 
-    def test_extract_styles_no_styles(self) -> None:
-        """Returns empty list when no style blocks."""
-        _html_out, blocks = extract_styles(MINIMAL_HTML)
-        assert blocks == []
-
-    def test_parse_css_rules_basic(self) -> None:
-        """Parses CSS into selector/declarations."""
-        rules = parse_css_rules(".hero { color: red; font-size: 16px; }")
-        assert len(rules) == 1
-        selector, decls = rules[0]
-        assert selector == ".hero"
-        assert ("color", "red") in decls
-        assert ("font-size", "16px") in decls
-
-    def test_parse_css_rules_skips_at_rules(self) -> None:
-        """@media rules are not parsed as selectors."""
-        rules = parse_css_rules("@media (max-width: 600px) { .x { color: red; } }")
-        # The @media selector is skipped
-        selectors = [s for s, _ in rules]
-        assert not any(s.startswith("@") for s in selectors)
+    def test_optimize_css_adds_no_style_block(self) -> None:
+        """No <style> block in, none out."""
+        result = EmailCSSCompiler(target_clients=REAL_CLIENTS).optimize_css(MINIMAL_HTML)
+        assert style_blocks(result.html) == []
 
     def test_inline_styles_basic(self) -> None:
-        """Applies CSS rules as inline styles."""
-        html = "<html><body><p class='test'>Hello</p></body></html>"
-        rules = [(".test", [("color", "red")])]
-        result = inline_styles(html, rules)
+        """Applies the document's own CSS rules as inline styles."""
+        html = (
+            "<html><head><style>.test { color: red }</style></head>"
+            "<body><p class='test'>Hello</p></body></html>"
+        )
+        result = inline_styles(html)
         assert 'style="color: red"' in result
 
     def test_inline_styles_merges_existing(self) -> None:
         """Existing inline styles take precedence."""
-        html = '<html><body><p class="test" style="color: blue">Hello</p></body></html>'
-        rules = [(".test", [("color", "red"), ("font-size", "16px")])]
-        result = inline_styles(html, rules)
+        html = (
+            "<html><head><style>.test { color: red; font-size: 16px }</style></head>"
+            '<body><p class="test" style="color: blue">Hello</p></body></html>'
+        )
         # Existing color:blue should win over stylesheet color:red
-        assert "color: blue" in result
-        assert "font-size: 16px" in result
+        assert effective_style(inline_styles(html), ".test") == {
+            "color": "blue",
+            "font-size": "16px",
+        }
 
     def test_inline_styles_existing_precedence_not_overwritten(self) -> None:
         """Existing inline style='color:red' not overwritten by <style> rule."""
-        html = '<html><body><div class="x" style="color: red">Hi</div></body></html>'
-        rules = [(".x", [("color", "blue"), ("margin", "10px")])]
-        result = inline_styles(html, rules)
-        assert "color: red" in result
-        assert "margin: 10px" in result
+        html = (
+            "<html><head><style>.x { color: blue; margin: 10px }</style></head>"
+            '<body><div class="x" style="color: red">Hi</div></body></html>'
+        )
+        assert effective_style(inline_styles(html), ".x") == {"color": "red", "margin": "10px"}
 
-    def test_inline_styles_at_rules_in_parse(self) -> None:
-        """@media rules are skipped by parse_css_rules (not applied inline)."""
-        css = "@media (max-width: 600px) { .x { color: red; } } .y { font-size: 14px; }"
-        rules = parse_css_rules(css)
-        selectors = [s for s, _ in rules]
-        assert not any(s.startswith("@") for s in selectors)
-        # The .y selector may have artifact prefix from @media block parsing
-        assert any(".y" in s for s in selectors)
+    def test_inline_styles_leaves_style_with_media_attribute(self) -> None:
+        """<style media="print"> is conditional, so its rules are never inlined."""
+        block = '<style media="print">.x { color: #111111 }</style>'
+        result = inline_styles(_doc('class="x"', head=block))
+        assert block in result
+        assert style_of(result, ".x") == ""
+
+
+# ── CSS Is Edited In Place (#574, #573): real ontology, no mock ──
+
+
+@pytest.mark.parametrize("method", ["optimize_css", "compile"])
+class TestCSSSurvives:
+    """What the author wrote is still there after either method."""
+
+    def test_first_declaration_survives(self, method: Method) -> None:
+        """#573: the style value does not start with '.', so its first declaration counts."""
+        style = "font-size: 16px; color: #444444"
+        result = _run(method, _doc(f'class="x" style="{style}"'))
+        assert style_of(result.html, ".x") == style
+
+    @pytest.mark.parametrize(
+        "attribute",
+        [
+            """style="font-family: Arial, 'Segoe UI', sans-serif; color: #444444\"""",
+            """style='font-family: Arial, "Segoe UI", sans-serif; color: #444444'""",
+            'style="font-family: Arial, &quot;Segoe UI&quot;, sans-serif; color: #444444"',
+            """style="font-family: 'Brand; Sans', serif; color: #444444\"""",
+        ],
+        ids=["single-in-double", "double-in-single", "entities", "semicolon-in-name"],
+    )
+    def test_quoted_font_name_survives(self, method: Method, attribute: str) -> None:
+        html = _doc(f'class="x" {attribute} width="600"')
+        cell = BeautifulSoup(_run(method, html).html, "html.parser").select_one(".x")
+        source = BeautifulSoup(html, "html.parser").select_one(".x")
+        assert cell is not None
+        assert source is not None
+        assert cell.attrs == source.attrs
+
+    @pytest.mark.parametrize(
+        "rule",
+        [
+            ":root { color-scheme: light dark; }",
+            ".x:hover { color: #ff0000; }",
+            "[data-ogsc] .x { color: #eeeeee !important; }",
+        ],
+    )
+    def test_rule_that_cannot_be_inlined_stays(self, method: Method, rule: str) -> None:
+        result = _run(method, _doc('class="x"', css=rule))
+        assert squash("".join(style_blocks(result.html))) == squash(rule)
+
+    def test_every_rule_stays_inside_its_media_query(self, method: Method) -> None:
+        media = (
+            "@media (prefers-color-scheme: dark) { .a { color: #eeeeee } .x { font-size: 30px } }"
+        )
+        result = _run(method, _doc('class="x" style="font-size: 14px"', css=media))
+        assert squash("".join(style_blocks(result.html))) == squash(media)
+        assert style_of(result.html, ".x") == "font-size: 14px"
+
+    @pytest.mark.parametrize(
+        "declaration",
+        [
+            "color: #111111 !important",
+            "width: calc(100% - 20px)",
+            "background-image: linear-gradient(90deg, #000000, #ffffff)",
+            "background-image: url(data:image/png;base64,iVBORw0KGgo=)",
+        ],
+        ids=["important", "calc", "gradient", "data-url"],
+    )
+    def test_value_survives(self, method: Method, declaration: str) -> None:
+        rule = f".x:hover {{ {declaration} }}"
+        result = _run(method, _doc(f'class="x" style="{declaration}"', css=rule))
+        assert style_of(result.html, ".x") == declaration
+        assert squash("".join(style_blocks(result.html))) == squash(rule)
+
+    def test_mso_block_is_byte_identical(self, method: Method) -> None:
+        html = _doc('class="x"', body=MSO_FLEX_BLOCK)
+        assert MSO_FLEX_BLOCK in _run(method, html).html
+
+    def test_template_tags_in_style_attribute_survive(self, method: Method) -> None:
+        conditional = "{% if x %}border-bottom: 1px solid #eee;{% endif %}"
+        html = _doc(
+            f'class="x" style="padding: 10px 0; {conditional}"', css=".x { color: #111111 }"
+        )
+        assert conditional in style_of(_run(method, html).html, ".x")
+
+    def test_unbalanced_block_is_unchanged_and_warned_about_once(self, method: Method) -> None:
+        css = "\n  .x { color: red;\n  .y { font-size: 14px }\n"
+        result = _run(method, _doc('class="x"', css=css))
+        assert style_blocks(result.html) == [css]
+        assert len(result.warnings) == 1
+
+
+def test_long_mso_block_is_byte_identical() -> None:
+    """A block over 200 KB is not cut off by a bounded pattern."""
+    block = MSO_FLEX_BLOCK.replace("MSO only", "MSO only " * 25_000)
+    assert len(block) > 200_000
+    html = _doc('class="x"', body=block)
+    assert EmailCSSCompiler(target_clients=REAL_CLIENTS).optimize_css(html).html == html
+
+
+class TestOntologyEdits:
+    """z-index has no support and no fallback, display:flex falls back to display:table."""
+
+    @pytest.mark.parametrize(
+        ("css", "expected"),
+        [
+            (
+                ".x { color: #111111; display: flex !important; z-index: 2 }",
+                ".x{color:#111111;display:table!important}",
+            ),
+            (
+                "@media (max-width: 600px) { .x { z-index: 2; display: flex !important } }",
+                "@media(max-width:600px){.x{display:table!important}}",
+            ),
+        ],
+        ids=["rule", "media"],
+    )
+    def test_removes_and_converts_in_style_block(self, css: str, expected: str) -> None:
+        result = _run("optimize_css", _doc('class="x"', css=css))
+        assert squash("".join(style_blocks(result.html))) == expected
+        _assert_one_removal_and_one_conversion(result)
+
+    @pytest.mark.parametrize(
+        ("css", "style"),
+        [
+            ("", "z-index: 2; display: flex !important; color: #111111"),
+            (".x { z-index: 2; display: flex !important; color: #111111 }", ""),
+        ],
+        ids=["own-style", "inlined-rule"],
+    )
+    def test_removes_and_converts_in_style_attribute(self, css: str, style: str) -> None:
+        result = _run("compile", _doc(f'class="x" style="{style}"', css=css))
+        assert effective_style(result.html, ".x") == {
+            "display": "table !important",
+            "color": "#111111",
+        }
+        _assert_one_removal_and_one_conversion(result)
+
+
+class TestInlineCascade:
+    """compile() must not change which declaration wins."""
+
+    @pytest.mark.parametrize(
+        ("css", "own_style", "winner"),
+        [
+            (".x { color: #111111 } .y { color: #222222 }", "", "#222222"),
+            ("#cell { color: #111111 } .x { color: #222222 }", "", "#111111"),
+            ("#cell { color: #111111 }", "color: #222222", "#222222"),
+            (".x { color: #111111 !important }", "color: #222222", "#111111 !important"),
+        ],
+        ids=["later-rule", "higher-specificity", "own-style", "important-rule"],
+    )
+    def test_winner(self, css: str, own_style: str, winner: str) -> None:
+        html = _doc(f'id="cell" class="x y" style="{own_style}"', css=css)
+        assert effective_style(_run("compile", html).html, ".x") == {"color": winner}
+
+    def test_own_longhand_beats_shorthand_from_rule(self) -> None:
+        """The element's own style is written last, or the rule's padding would reset it."""
+        html = _doc('class="x" style="padding-left: 0"', css=".x { padding: 10px }")
+        style = style_of(_run("compile", html).html, ".x")
+        assert squash(style) == "padding:10px;padding-left:0"
+
+    @pytest.mark.parametrize(
+        ("css", "inlined", "kept"),
+        [
+            (
+                ".btn { background: #0055ff; padding: 12px; color: #ffffff }"
+                " .btn:hover { background: #003399 }"
+                " @media (max-width: 600px) { .btn { padding: 20px } }",
+                {"color": "#ffffff"},
+                ".btn{background:#0055ff;padding:12px}"
+                ".btn:hover{background:#003399}"
+                "@media(max-width:600px){.btn{padding:20px}}",
+            ),
+            (
+                ".btn { background: #0000ff !important; color: #ffffff !important }"
+                " @media (prefers-color-scheme: dark) { .btn { background: #ff0000 !important } }",
+                {"color": "#ffffff !important"},
+                ".btn{background:#0000ff!important}"
+                "@media(prefers-color-scheme:dark){.btn{background:#ff0000!important}}",
+            ),
+            (
+                ".btn { background: #ffffff }"
+                " @media (prefers-color-scheme: dark) { .btn { background: #000000 !important } }",
+                {"background": "#ffffff"},
+                "@media(prefers-color-scheme:dark){.btn{background:#000000!important}}",
+            ),
+            (
+                ".btn { background: #0055ff; color: #ffffff }"
+                " .btn:hover { background-color: #003399 }",
+                {"color": "#ffffff"},
+                ".btn{background:#0055ff}.btn:hover{background-color:#003399}",
+            ),
+        ],
+        ids=["normal", "important", "important-beats-inlined-normal", "shorthand-and-longhand"],
+    )
+    def test_surviving_rule_keeps_its_effect(
+        self, css: str, inlined: dict[str, str], kept: str
+    ) -> None:
+        """A declaration that a kept rule overrides stays in <style>; the rest is inlined."""
+        result = _run("compile", _doc('class="btn"', css=css))
+        assert effective_style(result.html, ".btn") == inlined
+        assert squash("".join(style_blocks(result.html))) == kept
+
+    def test_selector_list_with_hover_keeps_its_position(self) -> None:
+        css = (
+            ".z:hover { color: #222222 } .a, .a:hover { color: #111111 }"
+            " .q:hover { color: #333333 }"
+        )
+        result = _run("compile", _doc('class="a"', css=css))
+        kept = squash("".join(style_blocks(result.html)))
+        positions = [
+            kept.find(rule)
+            for rule in (
+                ".z:hover{color:#222222}",
+                ".a:hover{color:#111111}",
+                ".q:hover{color:#333333}",
+            )
+        ]
+        assert -1 not in positions
+        assert positions == sorted(positions)
 
 
 # ── Compiler Tests ──
@@ -507,12 +750,33 @@ class TestShorthandExpansion:
         result = expand_shorthands("background: url(https://cdn.example.com/bg.jpg)")
         assert "https://cdn.example.com/bg.jpg" in result
 
+    def test_important_on_every_longhand(self) -> None:
+        result = expand_shorthands("padding: 4px 8px !important")
+        assert result == (
+            "padding-top: 4px !important; padding-right: 8px !important; "
+            "padding-bottom: 4px !important; padding-left: 8px !important"
+        )
 
-# ── Lightning CSS Parsing Tests ──
+    def test_gradient_stop_is_not_a_background_color(self) -> None:
+        result = expand_shorthands("background: linear-gradient(#000, #fff)")
+        assert "background-color" not in result
+        assert "linear-gradient(#000, #fff)" in result
+
+    def test_function_is_one_box_value(self) -> None:
+        result = expand_shorthands("padding: calc(1px + 2px) 8px")
+        assert "padding-top: calc(1px + 2px)" in result
+        assert "padding-right: 8px" in result
+
+    def test_box_with_five_values_unchanged(self) -> None:
+        declaration = "padding: 1px 2px 3px 4px 5px"
+        assert expand_shorthands(declaration) == declaration
 
 
-class TestLightningCSSParsing:
-    """Tests for the upgraded _process_css_block using Lightning CSS."""
+# ── CSS Value Parsing Tests ──
+
+
+class TestCSSValueParsing:
+    """Values and quotes in style attributes are read correctly."""
 
     @pytest.fixture(autouse=True)
     def _mock_ontology(self) -> Generator[None]:
