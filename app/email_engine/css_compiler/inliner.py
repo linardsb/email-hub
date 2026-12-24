@@ -41,7 +41,8 @@ def _select(soup: BeautifulSoup, selector: str) -> list[Tag]:
     if split_top_level(plain, ":") != [plain]:
         return []  # :hover, :root, ::after ... depend on state or have no element
     try:
-        return list(soup.select(selector))
+        # "*" also finds the <style> element that holds the rule.
+        return [element for element in soup.select(selector) if element.name != "style"]
     except Exception:
         return []  # Selectors BS4 can't handle
 

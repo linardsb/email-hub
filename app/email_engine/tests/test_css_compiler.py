@@ -500,6 +500,19 @@ class TestInlineCascade:
             ".btn{color:red}",
         ]
 
+    @pytest.mark.parametrize(
+        "media",
+        ["", "@media (max-width: 600px) { .x { color: #111111 } }"],
+        ids=["sheet-emptied", "media-stays"],
+    )
+    def test_universal_selector_does_not_style_the_style_element(self, media: str) -> None:
+        result = _run("compile", _doc('class="x"', css=f"* {{ margin: 0 }} {media}"))
+        assert effective_style(result.html, ".x") == {"margin": "0"}
+        left = BeautifulSoup(result.html, "html.parser").find_all("style")
+        assert [(el.attrs, squash(el.get_text())) for el in left] == (
+            [({}, squash(media))] if media else []
+        )
+
     def test_selector_list_with_hover_keeps_its_position(self) -> None:
         css = (
             ".z:hover { color: #222222 } .a, .a:hover { color: #111111 }"
