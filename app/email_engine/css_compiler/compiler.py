@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from app.ai.shared import sanitize_html_xss
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.email_engine.exceptions import UnknownTargetClientError
 from app.knowledge.ontology.registry import OntologyRegistry, load_ontology
 
 from .conversions import (
@@ -38,6 +39,24 @@ _PART_RE = re.compile(
 )
 _STYLE_END_RE = re.compile(r"</style", re.IGNORECASE)
 _QUOTE_ENTITIES = {'"': "&quot;", "'": "&#39;"}
+
+
+def resolve_target_clients(requested: list[str] | None, registry: OntologyRegistry) -> list[str]:
+    """Return the clients to compile for: the request, otherwise Settings.
+
+    Refuses any id the ontology does not know. ``get_support`` reads a missing
+    (property, client) pair as full support, so an unknown id would silently
+    switch off every removal and conversion for that client.
+    """
+    targets = requested or get_settings().email_engine.css_compiler_target_clients
+    unknown = [cid for cid in targets if registry.get_client(cid) is None]
+    if unknown:
+        msg = (
+            f"Unknown CSS compiler target clients: {', '.join(unknown)}. "
+            "Use client ids from app/knowledge/ontology/data/clients.yaml."
+        )
+        raise UnknownTargetClientError(msg)
+    return list(targets)
 
 
 @dataclass(frozen=True)
@@ -85,10 +104,13 @@ class EmailCSSCompiler:
         target_clients: list[str] | None = None,
         css_variables: dict[str, str] | None = None,
     ) -> None:
-        settings = get_settings()
-        self._target_clients = target_clients or settings.email_engine.css_compiler_target_clients
         self._css_variables = css_variables or {}
         self._registry: OntologyRegistry | None = None
+        self._target_clients = resolve_target_clients(target_clients, self.registry)
+
+    @property
+    def target_clients(self) -> list[str]:
+        return list(self._target_clients)
 
     @property
     def registry(self) -> OntologyRegistry:
