@@ -6,12 +6,13 @@ from fastapi.requests import Request
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.dependencies import get_current_user, require_role, security
+from app.auth.dependencies import require_role, security
 from app.auth.models import User
 from app.auth.schemas import (
     CreateUserRequest,
     LoginRequest,
     LoginResponse,
+    LogoutRequest,
     PasswordResetRequest,
     RefreshRequest,
     RefreshResponse,
@@ -20,7 +21,13 @@ from app.auth.schemas import (
     UserResponse,
 )
 from app.auth.service import AuthService
-from app.auth.token import claim_refresh_token, decode_token, revoke_token
+from app.auth.token import (
+    TokenPayload,
+    claim_refresh_token,
+    decode_token,
+    revoke_token,
+    verify_access_token,
+)
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.logging import get_logger
@@ -113,21 +120,42 @@ async def refresh_token(
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-@limiter.limit("10/minute")
+@limiter.limit("30/minute")
 async def logout(
     request: Request,
-    current_user: User = Depends(get_current_user),
+    body: LogoutRequest | None = None,
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> None:
-    """Revoke the current access token, effectively logging out."""
+    """End a session: revoke the bearer access token and the refresh token in the body.
+
+    Either token may be missing or expired. Holding a valid one is enough to revoke it;
+    with neither valid the response is 401.
+    """
     _ = request
-    logger.info("auth.logout_started", user_id=current_user.id)
-    # get_current_user already validated the token; decode again to extract JTI for revocation
-    if credentials is not None:
-        payload = decode_token(credentials.credentials)
-        if payload is not None:
-            await revoke_token(payload.jti)
-    logger.info("auth.logout_completed", user_id=current_user.id)
+    logger.info("auth.logout_started")
+    access = await verify_access_token(credentials.credentials) if credentials else None
+    refresh = decode_token(body.refresh_token) if body else None
+
+    accepted: list[TokenPayload] = []
+    if isinstance(access, TokenPayload):
+        accepted.append(access)
+    if refresh is not None and refresh.type == "refresh":
+        accepted.append(refresh)
+    if not accepted:
+        logger.warning("auth.logout_failed", reason="no_valid_token")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    for token in accepted:
+        await revoke_token(token)
+    logger.info(
+        "auth.logout_completed",
+        user_id=accepted[0].sub,
+        accepted=[token.type for token in accepted],
+    )
 
 
 @router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
@@ -236,8 +264,10 @@ async def delete_user_data(
 ) -> None:
     """Delete user data for GDPR right-to-erasure compliance.
 
-    Admin-only. Permanently removes user record and clears associated
-    Redis tracking data. Cannot delete own account.
+    Admin-only. Overwrites the user's email, name and password hash,
+    deactivates the account and clears associated Redis tracking data.
+    The row is kept, without personal data, so content the user created
+    keeps its owner. Cannot delete own account.
     """
     _ = request
     deleted = await service.delete_user_data(user_id, current_user.id)

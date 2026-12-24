@@ -1,6 +1,7 @@
 """JWT token creation and validation utilities."""
 
 import datetime
+import math
 import time
 import uuid
 from dataclasses import dataclass
@@ -88,22 +89,22 @@ def create_refresh_token(user_id: int) -> str:
     return token
 
 
-async def revoke_token(jti: str, ttl_seconds: int = 1800) -> None:
-    """Add a token JTI to the revocation denylist in Redis.
+async def revoke_token(token: TokenPayload) -> None:
+    """Add a token's JTI to the revocation denylist in Redis until the token expires.
 
     Args:
-        jti: The unique token identifier (from JWT 'jti' claim).
-        ttl_seconds: Time to keep in denylist (default: 30 min = access token lifetime).
+        token: The decoded token, access or refresh.
     """
+    ttl_seconds = max(1, math.ceil(token.exp.timestamp() - time.time()))
     try:
         from app.core.redis import get_redis
 
         redis_client = await get_redis()
-        await redis_client.setex(_revoked_key(jti), ttl_seconds, "1")
+        await redis_client.setex(_revoked_key(token.jti), ttl_seconds, "1")
     except Exception as e:
         logger.warning(
             "auth.token.revocation_failed",
-            jti=jti,
+            jti=token.jti,
             error=str(e),
             error_type=type(e).__name__,
         )

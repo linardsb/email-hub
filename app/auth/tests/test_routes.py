@@ -1,5 +1,5 @@
 # pyright: reportUnknownMemberType=false
-"""Route tests for POST /api/v1/auth/refresh: rotation, reuse and revocation (#565)."""
+"""Route tests for POST /api/v1/auth/refresh (#565) and POST /api/v1/auth/logout (#580)."""
 
 from __future__ import annotations
 
@@ -14,12 +14,20 @@ from fastapi.testclient import TestClient
 from app.auth.models import User
 from app.auth.routes import get_service
 from app.auth.service import AuthService
-from app.auth.token import create_refresh_token, decode_token, revoke_token
+from app.auth.token import (
+    AccessRefused,
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    revoke_token,
+    verify_access_token,
+)
 from app.core.rate_limit import limiter
 from app.main import app
 from app.shared.models import utcnow
 
 URL = "/api/v1/auth/refresh"
+LOGOUT_URL = "/api/v1/auth/logout"
 _SECRET = secrets.token_urlsafe(32)
 _REVOKED_PREFIX = "auth:revoked:"
 
@@ -38,10 +46,10 @@ class FakeRedis:
         return self.store.get(key)
 
     async def setex(self, key: str, ttl: int, value: str) -> None:
-        _ = ttl
         if self.fail:
             raise ConnectionError("redis down")
         self.store[key] = value
+        self.ttl[key] = ttl
 
     async def set(
         self, key: str, value: str, *, nx: bool = False, ex: int | None = None
@@ -55,14 +63,14 @@ class FakeRedis:
         return True
 
     def age_claims(self, seconds: float) -> None:
-        """Let `seconds` pass: expire claims whose TTL ran out, age the rest (not revoked `"1"`)."""
+        """Let `seconds` pass: expire keys whose TTL ran out, age the rest (not revoked `"1"`)."""
         for key, value in list(self.store.items()):
-            if not key.startswith(_REVOKED_PREFIX) or value == "1":
+            if not key.startswith(_REVOKED_PREFIX):
                 continue
             ttl = self.ttl.get(key)
             if ttl is not None and ttl <= seconds:
                 del self.store[key]
-            else:
+            elif value != "1":
                 self.store[key] = str(float(value) - seconds)
 
 
@@ -112,6 +120,21 @@ def _refresh(client: TestClient, token: str) -> tuple[int, dict[str, str]]:
     res = client.post(URL, json={"refresh_token": token})
     body: dict[str, str] = res.json()
     return res.status_code, body
+
+
+def _logout(client: TestClient, *, access: str | None = None, refresh: str | None = None) -> int:
+    return client.post(
+        LOGOUT_URL,
+        headers={"Authorization": f"Bearer {access}"} if access else {},
+        json={"refresh_token": refresh} if refresh else None,
+    ).status_code
+
+
+def _expired_access_token() -> str:
+    with patch("app.auth.token.get_settings") as settings:
+        settings.return_value.auth.jwt_secret_key = _SECRET
+        settings.return_value.auth.access_token_expire_minutes = -1
+        return create_access_token(1, "developer")
 
 
 class TestRefreshReplay:
@@ -174,7 +197,7 @@ class TestRefreshRevoked:
         token = create_refresh_token(1)
         payload = decode_token(token)
         assert payload is not None
-        await revoke_token(payload.jti)
+        await revoke_token(payload)
 
         status, body = _refresh(client, token)
 
@@ -187,7 +210,7 @@ class TestRefreshRevoked:
         assert _refresh(client, token)[0] == 200
         payload = decode_token(token)
         assert payload is not None
-        await revoke_token(payload.jti)
+        await revoke_token(payload)
 
         assert _refresh(client, token)[0] == 401
 
@@ -202,3 +225,59 @@ class TestRefreshRedisDown:
         assert body["refresh_token"]
         events = [c.args[0] for c in mock_logger.warning.call_args_list]
         assert "auth.token.revocation_check_degraded" in events
+
+
+class TestLogout:
+    def test_refresh_token_is_refused_after_logout(self, client: TestClient) -> None:
+        refresh = create_refresh_token(1)
+
+        assert _logout(client, access=create_access_token(1, "developer"), refresh=refresh) == 204
+
+        assert _refresh(client, refresh)[0] == 401
+
+    def test_refresh_token_stays_refused_until_it_expires(
+        self, client: TestClient, redis: FakeRedis
+    ) -> None:
+        refresh = create_refresh_token(1)
+        assert _logout(client, refresh=refresh) == 204
+
+        redis.age_claims(7 * 86400 - 60)  # a minute before the token itself expires
+
+        assert _refresh(client, refresh)[0] == 401
+
+    def test_expired_access_token_does_not_block_logout(self, client: TestClient) -> None:
+        refresh = create_refresh_token(1)
+
+        assert _logout(client, access=_expired_access_token(), refresh=refresh) == 204
+
+        assert _refresh(client, refresh)[0] == 401
+
+    def test_logout_ends_the_grace_window_of_a_used_token(self, client: TestClient) -> None:
+        refresh = create_refresh_token(1)
+        assert _refresh(client, refresh)[0] == 200
+
+        assert _logout(client, refresh=refresh) == 204
+
+        assert _refresh(client, refresh)[0] == 401
+
+    @pytest.mark.asyncio
+    async def test_access_token_alone_is_revoked(self, client: TestClient) -> None:
+        access = create_access_token(1, "developer")
+
+        assert _logout(client, access=access) == 204
+
+        verdict = await verify_access_token(access)
+        assert isinstance(verdict, AccessRefused)
+        assert verdict.reason == "revoked"
+
+    def test_no_valid_token_gets_401(self, client: TestClient) -> None:
+        assert _logout(client) == 401
+        assert _logout(client, access="invalid", refresh="invalid") == 401
+
+    @pytest.mark.asyncio
+    async def test_access_token_in_the_body_is_not_accepted(self, client: TestClient) -> None:
+        access = create_access_token(1, "developer")
+
+        assert _logout(client, refresh=access) == 401
+
+        assert not isinstance(await verify_access_token(access), AccessRefused)

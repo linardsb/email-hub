@@ -169,6 +169,12 @@ class PromptTemplateRepository:
 
         return await self.activate(previous.id)
 
+    async def replace_author(self, old: str, new: str) -> None:
+        """Replace an author's email on every prompt they created. Does not commit."""
+        await self._db.execute(
+            sa.update(PromptTemplate).where(PromptTemplate.created_by == old).values(created_by=new)
+        )
+
 
 # ── Service ──
 

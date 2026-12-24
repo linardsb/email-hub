@@ -16,6 +16,18 @@ from app.auth.models import User
 from app.shared.models import utcnow
 from app.shared.utils import escape_like
 
+_ERASED_NAME = "Deleted user"
+_ERASED_HASH = "!"  # not a bcrypt hash, so no password matches it
+
+
+def erased_email(user_id: int) -> str:
+    """The address that replaces an erased user's email.
+
+    Unique per user, as the unique index on ``users.email`` requires. ``EmailStr``
+    refuses the reserved ``.invalid`` domain, so nobody can register it.
+    """
+    return f"deleted-user-{user_id}@deleted.invalid"
+
 
 class UserRepository:
     """Handles all database operations for User model."""
@@ -51,10 +63,17 @@ class UserRepository:
         return user
 
     async def delete(self, user: User) -> None:
-        """Soft delete a user by setting deleted_at timestamp."""
+        """Erase a user's personal data, soft delete the row, and commit.
+
+        The row stays because other tables reference it. The commit also saves
+        whatever the caller already changed on this session.
+        """
+        user.email = erased_email(user.id)
+        user.name = _ERASED_NAME
+        user.hashed_password = _ERASED_HASH
         user.deleted_at = utcnow()
         user.is_active = False
-        await self.db.flush()
+        await self.db.commit()
 
     async def list(
         self,
