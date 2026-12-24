@@ -157,6 +157,25 @@ const config: NextAuthConfig = {
       };
     },
   },
+  events: {
+    // Runs before the session cookie is cleared; Auth.js logs a throw and clears it anyway.
+    // Sends both tokens: a session read in flight can put the old cookie back afterwards,
+    // and with both revoked that cookie is useless.
+    async signOut(message) {
+      const token = "token" in message ? message.token : null;
+      if (!token?.refreshToken) return;
+      const res = await fetch(`${API_BASE}/api/v1/auth/logout`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token.accessToken && { Authorization: `Bearer ${token.accessToken}` }),
+        },
+        body: JSON.stringify({ refresh_token: token.refreshToken }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) throw new Error(`logout failed: ${res.status}`);
+    },
+  },
 };
 
 export const { handlers, auth, signIn, signOut } = NextAuth(config);

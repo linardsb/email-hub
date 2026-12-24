@@ -1,5 +1,5 @@
 import { client } from "@email-hub/sdk";
-import { authFetch, clearTokenCache } from "./auth-fetch";
+import { authFetch, logOut } from "./auth-fetch";
 
 // Configure the SDK client
 client.setConfig({
@@ -22,12 +22,10 @@ client.interceptors.request.use(async (request) => {
   return request;
 });
 
-// 401 response interceptor — clear cached token and redirect to login (client-side only)
+// 401 response interceptor — end the session and redirect to login (client-side only)
 client.interceptors.response.use(async (response) => {
   if (response.status === 401 && typeof window !== "undefined") {
-    clearTokenCache();
-    const { signOut } = await import("next-auth/react");
-    await signOut({ callbackUrl: "/login" });
+    await logOut();
   }
   return response;
 });
