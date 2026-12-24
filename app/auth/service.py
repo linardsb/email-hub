@@ -7,10 +7,11 @@ import secrets
 import bcrypt
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.prompt_store import PromptTemplateRepository
 from app.auth.dependencies import invalidate_user_cache
 from app.auth.exceptions import AccountLockedError, InvalidCredentialsError
 from app.auth.models import User
-from app.auth.repository import UserRepository
+from app.auth.repository import UserRepository, erased_email
 from app.auth.schemas import (
     CreateUserRequest,
     LoginResponse,
@@ -224,9 +225,10 @@ class AuthService:
         logger.info("auth.password_reset", user_id=user_id)
 
     async def delete_user_data(self, user_id: int, requesting_user_id: int) -> bool:
-        """Delete all user data for GDPR right-to-erasure compliance.
+        """Erase a user's personal data for GDPR right-to-erasure compliance.
 
-        Deletes the user record (cascading to related data).
+        Anonymises and deactivates the user record, and replaces their email as
+        prompt author. The row is kept, so content they created keeps its owner id.
         Clears any Redis brute-force tracking keys.
 
         Args:
@@ -244,14 +246,15 @@ class AuthService:
         if user_id == requesting_user_id:
             raise DomainValidationError("Cannot delete your own account")
 
-        # Look up user for email (Redis cleanup) and deletion
         user = await self.repo.find_by_id(user_id)
         if user is None:
             return False
 
+        # Kept for the clean-up below: delete() overwrites it on this object
         email = user.email
 
-        # Delete user record from database (reuse fetched object)
+        # delete() holds the one commit, so it saves the prompt authorship too
+        await PromptTemplateRepository(self.repo.db).replace_author(email, erased_email(user_id))
         await self.repo.delete(user)
 
         # Invalidate auth cache for deleted user
