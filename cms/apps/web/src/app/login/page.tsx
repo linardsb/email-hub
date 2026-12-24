@@ -57,7 +57,7 @@ export default function LoginPage() {
       <div className="border-border bg-surface-elevated w-full max-w-[24rem] rounded-lg border p-8 shadow-sm">
         <h1 className="text-foreground mb-6 text-center text-2xl font-semibold">{"Sign In"}</h1>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form method="post" onSubmit={handleSubmit} className="space-y-4">
           {error && (
             <div className="bg-badge-danger-bg text-badge-danger-text rounded-md p-3 text-sm">
               {error}
