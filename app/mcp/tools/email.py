@@ -42,7 +42,7 @@ Output: Compiled HTML, original to compiled size comparison, conversion details.
 
             compiler = EmailCSSCompiler(target_clients=target_clients)
             result = compiler.compile(html)
-            return format_css_compilation(to_dict(result))
+            return format_css_compilation(result)
         except Exception:
             logger.exception("mcp.tool_error", tool="css_optimize")
             return "CSS optimization failed due to an internal error."
