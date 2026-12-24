@@ -28,6 +28,26 @@ def mock_token_settings() -> Iterator[MagicMock]:
         yield mock
 
 
+@pytest.fixture
+def find_user() -> Iterator[AsyncMock]:
+    """Stand in for the user lookup; tests set the user it returns (default: active)."""
+    db_ctx = MagicMock()
+    db_ctx.return_value.__aenter__ = AsyncMock(return_value=MagicMock())
+    db_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
+    with (
+        patch("app.core.scoped_db.get_system_db_context", db_ctx),
+        patch("app.auth.dependencies.UserRepository") as repo_cls,
+    ):
+        repo_cls.return_value.find_by_id = AsyncMock(return_value=_user(active=True))
+        yield repo_cls.return_value.find_by_id
+
+
+def _user(*, active: bool) -> MagicMock:
+    user = MagicMock()
+    user.is_active = active
+    return user
+
+
 class TestRoleToScopes:
     def test_admin_gets_all_scopes(self) -> None:
         assert _role_to_scopes("admin") == ["read", "write", "admin"]
@@ -46,7 +66,7 @@ class TestVerifyMCPToken:
     """Async token verification tests."""
 
     @pytest.mark.anyio
-    @pytest.mark.usefixtures("mock_token_settings")
+    @pytest.mark.usefixtures("mock_token_settings", "find_user")
     async def test_valid_token_returns_access_info(self) -> None:
         """Valid JWT returns client_id, role, and scopes."""
         token = create_access_token(user_id=123, role="developer")
@@ -57,6 +77,30 @@ class TestVerifyMCPToken:
             assert result["role"] == "developer"
             assert "read" in result["scopes"]
             assert "write" in result["scopes"]
+
+    @pytest.mark.anyio
+    @pytest.mark.usefixtures("mock_token_settings")
+    async def test_missing_user_returns_none(self, find_user: AsyncMock) -> None:
+        find_user.return_value = None
+        token = create_access_token(user_id=123, role="developer")
+        with patch("app.auth.token.is_token_revoked", AsyncMock(return_value=False)):
+            assert await verify_mcp_token(token) is None
+
+    @pytest.mark.anyio
+    @pytest.mark.usefixtures("mock_token_settings")
+    async def test_inactive_user_returns_none(self, find_user: AsyncMock) -> None:
+        find_user.return_value = _user(active=False)
+        token = create_access_token(user_id=123, role="developer")
+        with patch("app.auth.token.is_token_revoked", AsyncMock(return_value=False)):
+            assert await verify_mcp_token(token) is None
+
+    @pytest.mark.anyio
+    @pytest.mark.usefixtures("mock_token_settings")
+    async def test_lookup_error_fails_closed(self, find_user: AsyncMock) -> None:
+        find_user.side_effect = ConnectionError("db down")
+        token = create_access_token(user_id=123, role="developer")
+        with patch("app.auth.token.is_token_revoked", AsyncMock(return_value=False)):
+            assert await verify_mcp_token(token) is None
 
     @pytest.mark.anyio
     async def test_invalid_token_returns_none(self) -> None:
@@ -112,7 +156,7 @@ class TestMCPAuthMiddleware:
         assert seen == []
 
     @pytest.mark.anyio
-    @pytest.mark.usefixtures("mock_token_settings")
+    @pytest.mark.usefixtures("mock_token_settings", "find_user")
     async def test_valid_access_token_reaches_app_with_role_scopes(self) -> None:
         # Viewer, not admin: the autouse conftest fixture already grants admin scopes.
         token = create_access_token(user_id=1, role="viewer")
