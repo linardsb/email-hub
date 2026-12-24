@@ -21,8 +21,25 @@ The factory owns these steps, so skip them in every skill and say you did:
 - Branches and worktrees: use the stage's checkout.
 - Never copy or read `.env`, even where `piv-implement` says to.
 - Commits, pushes and the draft pull request go through the build stage's own steps, following `conventions.md`. Do not run `piv-commit`, `piv-create-pr`, `piv-review-pr` or `piv-run-full-loop`.
-- No issue comments, label changes or new issues (`gh issue comment`, `gh issue edit`, `gh issue create`). Follow-ups go in the result, for the discoveries stage.
+- No issue comments, label changes or new issues (`gh issue comment`, `gh issue edit`, `gh issue create`), except where "What a stage finds" below allows one. That section also says what happens to follow-ups.
 - Report files: keep the root-cause analysis, the review and the plan in the stage's result. Write no `docs/issues/` or `.claude/code-reviews/` file. A plan file in `.agents/plans/` only where `CLAUDE.md` asks for one, written by the build stage.
+
+## What a stage finds
+
+An order closes its issue and opens no new one.
+
+1. **Fix it in the same pull request** when the pull request caused the bug, or when the bug is small (a few lines, nothing for Linards to decide) and sits in a file the pull request already changes. Add a test that fails before the fix. For the factory this replaces "Stay in the ticket" in `CLAUDE.md`, and such a fix does not count as growth beyond the item.
+   - The plan includes such a bug and does not list it under `not_doing`.
+   - The checks say of each older bug which file it is in, whether the pull request changes that file, and whether the fix is small.
+   - In the first check round the verdict returns such a bug as a finding, not as `noticed`, even when it was there before. Later rounds keep the pack's rules on what returns a change. The round limits stay the same.
+2. **Report everything else, do not file it.** Put it in the stage's result; the build stage also puts it in the pull request's description, which the checks read. It ends as one line in the pull request's factory report: where, what, how sure.
+3. **Open a new issue only when Linards asks for one in an answer**, and then only that one.
+
+The discoveries stage follows the same rule. It files nothing (`filed` stays empty) unless an answer it was given asks for an issue. A real finding that no open issue covers goes under `held`, until Linards asks for an issue. When an open issue covers the same area and the finding adds something, it comments there. It then updates the factory report on the landed pull request:
+
+- The pull request is `change` in the latest host reading. The report is its comment that begins `<!-- software-factory:report -->`.
+- Writing that comment replaces all of it. Fetch it to a file outside the checkout, edit only the section whose title begins "Noticed beside" (a heading or a folded block; add "Noticed beside the item" when there is none), and write it back with everything else unchanged.
+- Each real finding has one line there: where, what, how sure, and a link when it was also commented on an issue. Do not repeat a finding that is already listed.
 
 ## Merging
 
