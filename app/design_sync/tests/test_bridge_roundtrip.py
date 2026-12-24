@@ -127,6 +127,7 @@ def _full_button(prefix: str) -> ButtonElement:
         stroke_weight=2.0,
         icon_node_id=f"{prefix}-icon-42",
         corner_radius_spec=CornerRadiusSpec(scalar=12.0, per_corner=None),
+        align="right",
     )
 
 
@@ -243,6 +244,9 @@ def test_full_document_passes_json_schema() -> None:
     payload = doc.to_json()
     # CE-16: the column key must be emitted for the schema check to cover it.
     assert payload["sections"][0]["columns"][0].get("sizing_horizontal") == "FIXED"
+    # #566: likewise for the button key, in the section and in its column.
+    for owner in (payload["sections"][0], payload["sections"][0]["columns"][0]):
+        assert owner["buttons"][0].get("align") == "right"
     errors = EmailDesignDocument.validate(payload)
     assert errors == [], f"schema rejected fields to_json emits: {errors}"
 

@@ -345,6 +345,33 @@ class TestRenderSection:
             if not (middle.texts or middle.images or middle.buttons):
                 assert widths[1] < 5, f"{section.node_id}: gutter width {widths}"
 
+    @pytest.mark.parametrize(
+        ("column_layout", "count"),
+        [
+            (ColumnLayout.TWO_COLUMN, 2),
+            (ColumnLayout.THREE_COLUMN, 3),
+            (ColumnLayout.MULTI_COLUMN, 4),
+        ],
+        ids=["two-col", "three-col", "multi-col"],
+    )
+    def test_column_button_align(self, column_layout: ColumnLayout, count: int) -> None:
+        """#566: a known align is emitted; an unknown one leaves MJML's default."""
+        aligns = ["left", None, "right", None][:count]
+        groups = [
+            ColumnGroup(
+                column_idx=i,
+                node_id=f"g{i}",
+                node_name=f"Col {i}",
+                buttons=[ButtonElement(node_id=f"b{i}", text=f"Go {i}", align=align)],
+            )
+            for i, align in enumerate(aligns)
+        ]
+        section = _section(column_layout=column_layout, column_count=count, column_groups=groups)
+        result = MjmlTemplateEngine().render_section(section, _ctx())
+        tags = re.findall(r"<mj-button\b[^>]*>", result)
+        found = [re.search(r'\salign="([^"]*)"', tag) for tag in tags]
+        assert [m.group(1) if m else None for m in found] == aligns
+
     def test_cta_button(self) -> None:
         engine = MjmlTemplateEngine()
         ctx = _ctx()

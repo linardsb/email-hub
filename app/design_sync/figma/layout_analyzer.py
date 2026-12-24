@@ -136,6 +136,8 @@ class ButtonElement:
     padding_right: float | None = None
     padding_bottom: float | None = None
     padding_left: float | None = None
+    # Horizontal place in the design (#566): left|center|right, None = unknown.
+    align: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1936,13 +1938,58 @@ def _icon_leaf(node: DesignNode) -> DesignNode:
     return node
 
 
+# Slack below which a box fills its frame, so the frame shows no alignment.
+_ALIGN_MIN_SLACK_PX = 2.0
+
+
+def _button_align(node: DesignNode, ancestors: tuple[DesignNode, ...]) -> str | None:
+    """Horizontal place of a button in its design: left, center, right or unknown.
+
+    Reads geometry, not the auto-layout axis fields: an absent axis value means
+    "left" from Figma but only "not extracted" from Penpot. Node ``x`` is
+    absolute, so a button and its ancestors compare directly. The innermost
+    ancestor (last in ``ancestors``) with room around the button decides; one
+    the button fills says nothing, so the walk climbs with that ancestor's box.
+    """
+    if node.x is None or node.width is None:
+        return None
+    left, right = node.x, node.x + node.width
+    for frame in reversed(ancestors):
+        if frame.x is None or frame.width is None:
+            return None
+        if frame.layout_mode == "HORIZONTAL":
+            # Items sharing a row are placed as one: two buttons in a centred
+            # row are both centred, not one left and one right.
+            for child in frame.children:
+                if child.visible and child.x is not None and child.width is not None:
+                    left = min(left, child.x)
+                    right = max(right, child.x + child.width)
+        pad_left = frame.padding_left if frame.padding_left is not None else 0.0
+        pad_right = frame.padding_right if frame.padding_right is not None else 0.0
+        gap_left = left - (frame.x + pad_left)
+        gap_right = (frame.x + frame.width - pad_right) - right
+        if gap_left + gap_right > _ALIGN_MIN_SLACK_PX:
+            offsets = {
+                "left": abs(gap_left),
+                "center": abs(gap_left - gap_right) / 2,
+                "right": abs(gap_right),
+            }
+            return min(offsets, key=lambda side: offsets[side])
+        left, right = frame.x, frame.x + frame.width
+    return None
+
+
 def _walk_for_buttons(
     node: DesignNode,
     results: list[ButtonElement],
     *,
     extra_hints: list[str] | None = None,
+    ancestors: tuple[DesignNode, ...] = (),
 ) -> None:
-    """Walk tree looking for button-like elements."""
+    """Walk tree looking for button-like elements.
+
+    ``ancestors`` runs from the walk's root down to ``node``'s parent.
+    """
     # A button is a small FRAME/COMPONENT with a TEXT child that has short text
     if node.type in (DesignNodeType.FRAME, DesignNodeType.COMPONENT, DesignNodeType.INSTANCE):
         text_children = [
@@ -2019,12 +2066,13 @@ def _walk_for_buttons(
                         padding_right=node.padding_right,
                         padding_bottom=node.padding_bottom,
                         padding_left=node.padding_left,
+                        align=_button_align(node, ancestors),
                     )
                 )
                 return  # Don't recurse into button internals
 
     for child in node.children:
-        _walk_for_buttons(child, results, extra_hints=extra_hints)
+        _walk_for_buttons(child, results, extra_hints=extra_hints, ancestors=(*ancestors, node))
 
 
 def _has_large_image_child(node: DesignNode, *, _depth: int = 0) -> bool:
