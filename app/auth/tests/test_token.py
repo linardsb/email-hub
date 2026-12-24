@@ -12,6 +12,7 @@ import pytest
 from app.auth.token import (
     AccessRefused,
     TokenPayload,
+    claim_refresh_token,
     create_access_token,
     create_refresh_token,
     decode_token,
@@ -175,3 +176,30 @@ async def test_verify_access_token_refuses_revoked_token() -> None:
         result = await verify_access_token(token)
     assert isinstance(result, AccessRefused)
     assert result.reason == "revoked"
+
+
+# ── #565: claim_refresh_token grace window ──
+
+
+def _redis_holding(value: str) -> AsyncMock:
+    """Redis whose NX claim fails because the key already holds ``value``."""
+    redis_mock = AsyncMock()
+    redis_mock.set = AsyncMock(return_value=None)
+    redis_mock.get = AsyncMock(return_value=value)
+    return redis_mock
+
+
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [
+        ("1000.1", "grace"),  # claimed 9.9 s earlier
+        ("1000.0", "refused"),  # claimed exactly 10 s earlier: window is half-open
+    ],
+)
+async def test_claim_refresh_token_window(stored: str, expected: str) -> None:
+    with (
+        patch("app.core.redis.get_redis", AsyncMock(return_value=_redis_holding(stored))),
+        patch("app.auth.token.time") as clock,
+    ):
+        clock.time.return_value = 1010.0
+        assert await claim_refresh_token("jti", ttl_seconds=60) == expected

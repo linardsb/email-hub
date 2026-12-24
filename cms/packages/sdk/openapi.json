@@ -179,7 +179,7 @@
           "auth"
         ],
         "summary": "Refresh Token",
-        "description": "Exchange a valid refresh token for a new access token.",
+        "description": "Exchange a valid refresh token for a new access token and a rotated refresh token.",
         "operationId": "refresh_token_api_v1_auth_refresh_post",
         "requestBody": {
           "content": {
@@ -20875,14 +20875,19 @@
           "access_token": {
             "type": "string",
             "title": "Access Token"
+          },
+          "refresh_token": {
+            "type": "string",
+            "title": "Refresh Token"
           }
         },
         "type": "object",
         "required": [
-          "access_token"
+          "access_token",
+          "refresh_token"
         ],
         "title": "RefreshResponse",
-        "description": "Token refresh response."
+        "description": "Token refresh response: a new access token and a rotated refresh token.\n\nThe refresh token presented is used up; only ``refresh_token`` from this\nresponse works for the next refresh."
       },
       "Region": {
         "properties": {

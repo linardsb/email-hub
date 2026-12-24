@@ -6546,13 +6546,20 @@ export type RefreshRequest = {
 /**
  * RefreshResponse
  *
- * Token refresh response.
+ * Token refresh response: a new access token and a rotated refresh token.
+ *
+ * The refresh token presented is used up; only ``refresh_token`` from this
+ * response works for the next refresh.
  */
 export type RefreshResponse = {
     /**
      * Access Token
      */
     access_token: string;
+    /**
+     * Refresh Token
+     */
+    refresh_token: string;
 };
 
 /**
