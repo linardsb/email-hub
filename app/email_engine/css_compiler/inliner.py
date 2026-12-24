@@ -25,9 +25,13 @@ _STRUCTURAL_RE = re.compile(
     re.IGNORECASE,
 )
 _SPECIFICITY_RE = re.compile(
-    r"(?P<id>\#[\w-]+)|(?P<class>\.[\w-]+|\[[^\[\]]*\]|:[\w-]+(?:\([^()]*\))?)|(?P<type>[a-z][\w-]*)",
+    r"(?P<id>\#(?:[\w-]|\\.)+)"
+    r"|(?P<class>\.(?:[\w-]|\\.)+|\[[^\[\]]*\]|:[\w-]+(?:\([^()]*\))?)"
+    r"|(?P<type>[a-z][\w-]*)",
     re.IGNORECASE,
 )
+_COMBINATOR_RE = re.compile(r"[>+~]")
+_TEMPLATE_CODE_RE = re.compile(r"\{[{%]|<%|%%")
 _VENDOR_RE = re.compile(r"^-[a-z]{1,10}-")
 
 
@@ -40,6 +44,21 @@ def _select(soup: BeautifulSoup, selector: str) -> list[Tag]:
         return list(soup.select(selector))
     except Exception:
         return []  # Selectors BS4 can't handle
+
+
+def _may_apply_later(soup: BeautifulSoup, selector: str) -> bool:
+    """Whether a selector that stays could apply to an element here, in some state or client.
+
+    ``[data-ogsc] .x`` can, once the client adds that attribute, and so can ``.x:hover``.
+    ``th`` cannot in a document without one. When in doubt, it can.
+    """
+    try:
+        subject = split_top_level(_COMBINATOR_RE.sub(" ", selector), " ")[-1]
+        if subject.startswith(":"):
+            return True
+        return soup.select_one(split_top_level(subject, ":")[0]) is not None
+    except Exception:
+        return True
 
 
 def _specificity(selector: str) -> tuple[int, int, int]:
@@ -78,8 +97,8 @@ def inline_styles(html: str) -> str:
 
     What cannot be inlined stays where it is: at-rules, nested rules, selectors that depend on
     state or match nothing, and whole elements with attributes such as ``media`` or with
-    template tags. An inline declaration beats every rule of the same importance, so a
-    declaration also stays in its rule when a rule that stays sets the same property family.
+    template code. An inline declaration beats every rule of the same importance, so a
+    declaration also stays in its rule when a rule that stays, and could apply, sets the same property family.
     Otherwise ``:hover`` and ``@media`` would stop working.
 
     Declarations are written in cascade order, the element's existing inline style last, and
@@ -93,7 +112,7 @@ def inline_styles(html: str) -> str:
     sheets: list[tuple[Tag, str, list[_Rule]]] = []
     for tag in soup.find_all("style"):
         css = tag.get_text()
-        if set(tag.attrs) - {"type"} or "{%" in css or not is_balanced(css):
+        if set(tag.attrs) - {"type"} or _TEMPLATE_CODE_RE.search(css) or not is_balanced(css):
             surviving |= _families(css)
             continue
         rules: list[_Rule] = []
@@ -107,7 +126,7 @@ def inline_styles(html: str) -> str:
             selectors = split_top_level(statement.prelude, ",")
             matched = {s: elements for s in selectors if (elements := _select(soup, s))}
             unmatched = [s for s in selectors if s not in matched]
-            if unmatched:
+            if any(_may_apply_later(soup, s) for s in unmatched):
                 surviving |= _families(statement.body)
             rules.append(_Rule(statement.start, statement.end, statement.body, matched, unmatched))
         sheets.append((tag, css, rules))

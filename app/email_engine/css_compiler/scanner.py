@@ -187,14 +187,11 @@ def statements(css: str) -> list[Statement]:
 
 
 def declarations(css: str) -> Iterator[Declaration]:
-    """Every declaration at any depth, in source order.
-
-    A value that holds a template tag (``{% if %}``) is not a value anyone can judge, so that
-    text is not reported.
-    """
+    """Every declaration at any depth, in source order. Values come without comments."""
     at_rules = [""]
     start, colon = 0, -1
-    lead, tagged = True, False
+    lead = True
+    value_text, value_start = "", 0
     for mark in [*_marks(css)[0], _Mark(len(css), len(css), ";")]:
         if lead and mark.start == start and mark.kind in _LEAD:
             start = mark.end
@@ -202,16 +199,18 @@ def declarations(css: str) -> Iterator[Declaration]:
         lead = False
         if mark.kind == ":" and colon < 0:
             colon = mark.start
-        elif mark.kind == _TEMPLATE_TAG:
-            tagged = True
+            value_text, value_start = "", mark.end
+        elif mark.kind == _COMMENT and colon >= 0:
+            value_text += css[value_start : mark.start] + " "
+            value_start = mark.end
         elif mark.kind in ("{", "}", ";"):
             if mark.kind == "{":
                 at_name = _AT_NAME_RE.match(css, start)
                 at_rules.append(at_name.group(1).lower() if at_name else at_rules[-1])
             else:
-                if colon >= 0 and not tagged:
+                if colon >= 0:
                     prop = css[start:colon].strip()
-                    value, important = split_important(css[colon + 1 : mark.start])
+                    value, important = split_important(value_text + css[value_start : mark.start])
                     if value and _PROPERTY_RE.fullmatch(prop):
                         yield Declaration(
                             start=start,
@@ -225,18 +224,21 @@ def declarations(css: str) -> Iterator[Declaration]:
                 if mark.kind == "}" and len(at_rules) > 1:
                     at_rules.pop()
             start, colon = mark.end, -1
-            lead, tagged = True, False
+            lead = True
 
 
 def rewrite_declarations(css: str, fn: Callable[[str, str, bool], str | None]) -> str:
     """Edit single declarations in place, at any depth.
 
     ``fn(prop, value, important)`` returns ``None`` to leave the text as written, a string to
-    replace the declaration, or ``""`` to remove it together with its ``;``.
+    replace the declaration, or ``""`` to remove it together with its ``;``. A value that holds
+    a template tag (``{% if %}``) is not one anybody can judge here, so it is never offered.
     """
     pieces: list[str] = []
     done = 0
     for decl in declarations(css):
+        if _TEMPLATE_TAG in decl.value:
+            continue
         new = fn(decl.prop, decl.value, decl.important)
         if new is None:
             continue
@@ -246,9 +248,10 @@ def rewrite_declarations(css: str, fn: Callable[[str, str, bool], str | None]) -
 
 
 def collapse(css: str) -> str:
-    """Replace each run of whitespace and comments with one space.
+    """Shrink each run of whitespace and comments to one character.
 
-    A comment without whitespace around it still separates two tokens, so it becomes ``/**/``.
+    A run with a newline becomes a newline, because a stray quote ends at its line. A comment
+    without whitespace around it still separates two tokens, so it becomes ``/**/``.
     """
     pieces: list[str] = []
     done = 0
@@ -261,6 +264,7 @@ def collapse(css: str) -> str:
                 spaced = spaced or before
             runs.append((start, mark.end, spaced))
     for start, end, spaced in runs:
-        pieces += (css[done:start], " " if spaced else "/**/")
+        newline = "\n" in css[start:end]
+        pieces += (css[done:start], ("\n" if newline else " ") if spaced else "/**/")
         done = end
     return ("".join(pieces) + css[done:]).strip()

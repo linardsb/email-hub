@@ -86,3 +86,8 @@ Compare all computed styles per element with the installed Playwright over the 2
 ## Deviations found while building
 
 - **D3 also covers `!important`.** The plan guarded only against kept rules without `!important`. An inlined `!important` beats a kept `!important` too: `.btn{background:#00f !important}` with a dark-mode `@media{.btn{background:#f00 !important}}` would never go dark. Normal and important declarations are now guarded separately.
+- **A selector that matches nothing only guards when it could still apply.** `td, th {...}` in a document without `th` would otherwise keep its declarations out of every `td`. `[data-ogsc] .x` still guards, because its last part matches an element.
+- **A `<style>` with template code (`{{`, `{%`, `<%`, `%%`) is kept whole.** A rule inside `{% if %}` must not be inlined for everyone.
+- **`collapse` keeps a newline as a newline.** A stray quote ends at its line; joining lines would let it swallow later rules.
+- **`test_precompiler.py` needed no addition.** The assembler test covers the precompiled templates through the real registry.
+- **Known limit, as planned:** rules in an MSO comment's `<style>` do not guard, so in Outlook an inlined declaration beats them. Every library template sets a fallback font there, so guarding would stop fonts from being inlined at all.

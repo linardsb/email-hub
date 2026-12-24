@@ -88,6 +88,10 @@ class TestDeclarations:
             ),
             ("/* width: 1px; */ color: red", [("color", "red", False)]),
             (
+                "display: flex /* c */; color: red !important /* c */",
+                [("display", "flex", False), ("color", "red", True)],
+            ),
+            (
                 "color: red; content: 'abc",
                 [("color", "red", False), ("content", "'abc", False)],
             ),
@@ -100,6 +104,7 @@ class TestDeclarations:
             "template-value",
             "parentheses",
             "comment",
+            "comment-after-value",
             "unterminated-quote",
         ],
     )
@@ -136,6 +141,10 @@ class TestRewriteDeclarations:
         )
         assert squash(result) == "{%ifx%}{%endif%}color:red"
 
+    def test_value_with_template_tag_is_never_edited(self) -> None:
+        css = ".a { z-index: {% if x %}1{% endif %} }"
+        assert rewrite_declarations(css, lambda _prop, _value, _important: "") == css
+
 
 @pytest.mark.parametrize(
     ("text", "sep", "expected"),
@@ -165,16 +174,23 @@ def test_is_balanced(css: str, balanced: bool) -> None:
 
 
 def test_collapse() -> None:
-    """Whitespace and comments shrink to one space, opaque tokens keep theirs."""
+    """A run of whitespace and comments shrinks to one newline if it holds one, else a space."""
     css = (
         ".a  {\n  /* note */\n  content: 'x  y';\n"
         "  width: {{ a  b }};\n  {%  if  c  %}\n  background: url(a.png?x=/*1*/);\n}"
     )
     expected = (
-        ".a { content: 'x  y'; width: {{ a  b }}; {%  if  c  %} background: url(a.png?x=/*1*/); }"
+        ".a {\ncontent: 'x  y';\nwidth: {{ a  b }};\n"
+        "{%  if  c  %}\nbackground: url(a.png?x=/*1*/);\n}"
     )
     assert collapse(css) == expected
     assert collapse(expected) == expected
+
+
+def test_collapse_keeps_a_stray_apostrophe_on_its_line() -> None:
+    """Joined lines would pair it with a later quote and swallow the rules between."""
+    css = "// don't use\n.b { color: blue }\n.c { font-family: 'X' }"
+    assert [s.prelude for s in statements(collapse(css))] == [s.prelude for s in statements(css)]
 
 
 @pytest.mark.parametrize(

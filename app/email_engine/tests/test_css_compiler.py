@@ -250,6 +250,26 @@ class TestInliner:
         assert block in result
         assert style_of(result, ".x") == ""
 
+    @pytest.mark.parametrize(
+        ("opener", "closer"),
+        [
+            ("{{#if promo}}", "{{/if}}"),
+            ("{% if promo %}", "{% endif %}"),
+            ("<% if (promo) { %>", "<% } %>"),
+            ("%%[ IF @promo THEN ]%%", "%%[ ENDIF ]%%"),
+        ],
+        ids=["handlebars", "liquid", "jssp", "ampscript"],
+    )
+    def test_inline_styles_leaves_style_with_template_code(self, opener: str, closer: str) -> None:
+        """Its rules may be conditional, so the block stays whole and none is inlined."""
+        block = (
+            f"<style>.x {{ color: #111111 }}\n{opener} .x {{ width: 1px }} {closer}\n"
+            ".x { margin: 0 }</style>"
+        )
+        result = inline_styles(_doc('class="x"', head=block))
+        assert block in result
+        assert style_of(result, ".x") == ""
+
 
 # ── CSS Is Edited In Place (#574, #573): real ontology, no mock ──
 
@@ -358,8 +378,12 @@ class TestOntologyEdits:
                 "@media (max-width: 600px) { .x { z-index: 2; display: flex !important } }",
                 "@media(max-width:600px){.x{display:table!important}}",
             ),
+            (
+                ".x { z-index: 2 /* c */; display: flex !important /* c */ }",
+                ".x{display:table!important}",
+            ),
         ],
-        ids=["rule", "media"],
+        ids=["rule", "media", "comment-in-declaration"],
     )
     def test_removes_and_converts_in_style_block(self, css: str, expected: str) -> None:
         result = _run("optimize_css", _doc('class="x"', css=css))
@@ -393,11 +417,12 @@ class TestInlineCascade:
             ("#cell { color: #111111 } .x { color: #222222 }", "", "#111111"),
             ("#cell { color: #111111 }", "color: #222222", "#222222"),
             (".x { color: #111111 !important }", "color: #222222", "#111111 !important"),
+            (r".text-\[16px\] { color: #111111 } .x { color: #222222 }", "", "#222222"),
         ],
-        ids=["later-rule", "higher-specificity", "own-style", "important-rule"],
+        ids=["later-rule", "higher-specificity", "own-style", "important-rule", "escaped-class"],
     )
     def test_winner(self, css: str, own_style: str, winner: str) -> None:
-        html = _doc(f'id="cell" class="x y" style="{own_style}"', css=css)
+        html = _doc(f'id="cell" class="x y text-[16px]" style="{own_style}"', css=css)
         assert effective_style(_run("compile", html).html, ".x") == {"color": winner}
 
     def test_own_longhand_beats_shorthand_from_rule(self) -> None:
@@ -437,8 +462,25 @@ class TestInlineCascade:
                 {"color": "#ffffff"},
                 ".btn{background:#0055ff}.btn:hover{background-color:#003399}",
             ),
+            (
+                "td, th { font-family: Arial; font-size: 16px }",
+                {"font-family": "Arial", "font-size": "16px"},
+                "th{font-family:Arial;font-size:16px}",
+            ),
+            (
+                ".btn { color: #111111 } [data-ogsc] .btn { color: #eeeeee }",
+                {},
+                ".btn{color:#111111}[data-ogsc].btn{color:#eeeeee}",
+            ),
         ],
-        ids=["normal", "important", "important-beats-inlined-normal", "shorthand-and-longhand"],
+        ids=[
+            "normal",
+            "important",
+            "important-beats-inlined-normal",
+            "shorthand-and-longhand",
+            "unmatched-element-guards-nothing",
+            "unmatched-ancestor-guards",
+        ],
     )
     def test_surviving_rule_keeps_its_effect(
         self, css: str, inlined: dict[str, str], kept: str
@@ -447,6 +489,16 @@ class TestInlineCascade:
         result = _run("compile", _doc('class="btn"', css=css))
         assert effective_style(result.html, ".btn") == inlined
         assert squash("".join(style_blocks(result.html))) == kept
+
+    def test_kept_rule_with_template_value_keeps_its_effect(self) -> None:
+        hover = ".btn:hover { color: {% if x %}#fff{% else %}#000{% endif %} }"
+        html = _doc('class="btn"', css=hover, head="<style>.btn { color: red }</style>")
+        result = _run("compile", html)
+        assert style_of(result.html, ".btn") == ""
+        assert [squash(css) for css in style_blocks(result.html)] == [
+            squash(hover),
+            ".btn{color:red}",
+        ]
 
     def test_selector_list_with_hover_keeps_its_position(self) -> None:
         css = (
