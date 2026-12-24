@@ -12,6 +12,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.mcp import MCPContext
 from app.mcp.auth import current_scopes_var, require_scope, verify_mcp_token
 from app.mcp.config import is_tool_allowed
 from app.mcp.optimization import (
@@ -243,7 +244,7 @@ def _register_batch_tool(mcp: FastMCP) -> None:
 
     @mcp.tool()
     @require_scope("write")
-    async def mcp_batch_execute(calls: list[dict[str, Any]], ctx: Any) -> str:  # noqa: ANN401
+    async def mcp_batch_execute(calls: list[dict[str, Any]], ctx: MCPContext) -> str:
         """Execute multiple MCP tool calls in a single request to reduce round-trip overhead.
 
         Each call is ``{"tool_name": "...", "params": {...}}``.
