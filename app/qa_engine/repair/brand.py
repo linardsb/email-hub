@@ -100,7 +100,11 @@ class BrandRepair:
         return RepairResult(html=result, repairs_applied=repairs, warnings=warnings)
 
     def _repair_colors(self, html: str) -> tuple[str, list[str]]:
-        """Replace off-palette hex colors with nearest palette match, if text stays readable."""
+        """Replace off-palette hex colors with nearest palette match; text takes a readable color.
+
+        Text that cannot be read in the nearest color keeps its own, or becomes black or white
+        where the repair left it reading worse than it was written (``readable_text_color``).
+        """
         from app.projects.design_system import resolve_color_map
 
         if self._ds is None:  # pragma: no cover — guarded by repair()

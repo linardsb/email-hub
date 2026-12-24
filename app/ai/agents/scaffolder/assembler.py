@@ -550,7 +550,8 @@ class TemplateAssembler:
 
         Scans inline CSS color properties. Any hex NOT in the client's palette
         -> replaced with nearest match (Euclidean RGB distance), except text
-        that could not be read in that color.
+        that could not be read in that color: it keeps its own, or becomes black
+        or white where the repaint left it reading worse than it was written.
         """
         swept = _palette_match(client_colors)
         behind = text_backgrounds(html, swept)
