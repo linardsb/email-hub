@@ -204,24 +204,52 @@ def test_brand_without_text_colors_keeps_unsubscribe_link_readable(
     assert not failures, "\n".join(failures)
 
 
-def test_text_is_judged_on_the_background_the_sweep_leaves(registry: TemplateRegistry) -> None:
-    """The sweep turns the first rating button from red to pale yellow, which hides white text."""
-    ds = DesignSystem(
-        palette=BrandPalette(
-            primary="#ffd6e0",
-            secondary="#ffef9f",
-            accent="#c1fba4",
-            text="#333333",
-            link="#1a4fa0",
+@pytest.mark.parametrize(
+    ("template", "background", "palette", "colors"),
+    [
+        pytest.param(
+            "retention_survey",
+            "#ef5350",
+            BrandPalette(
+                primary="#ffd6e0",
+                secondary="#ffef9f",
+                accent="#c1fba4",
+                text="#333333",
+                link="#1a4fa0",
+            ),
+            {"cta_text": "#1a4fa0"},
+            id="sweep-turns-red-button-pale",
         ),
-        colors={"cta_text": "#1a4fa0"},
-    )
+        pytest.param(
+            "announcement_company",
+            "#f8f9fa",
+            BrandPalette(
+                primary="#4c0871",
+                secondary="#a15985",
+                accent="#bae604",
+                background="#6ececd",
+                text="#9ef4c1",
+            ),
+            {"heading": "#3f94f7"},
+            id="brand-without-white-colours-pale-panel",
+        ),
+    ],
+)
+def test_text_is_judged_on_its_final_background(
+    registry: TemplateRegistry,
+    template: str,
+    background: str,
+    palette: BrandPalette,
+    colors: dict[str, str],
+) -> None:
+    """The sweep and the repair repaint backgrounds that the palette replacement leaves."""
+    ds = DesignSystem(palette=palette, colors=colors)
     failures: list[str] = []
-    stages: list[str] = []
+    stages: set[str] = set()
     for name, stage, pairs in _rebranded(registry, ds):
-        for pair in pairs:
-            if name == "retention_survey" and pair[0].background == "#ef5350":
-                stages.append(stage)
-                failures += _unreadable(name, stage, [pair])
-    assert stages == ["assembled", "repaired"]
+        painted = [pair for pair in pairs if pair[0].background == background]
+        if name == template and painted:
+            stages.add(stage)
+            failures += _unreadable(name, stage, painted)
+    assert stages == {"assembled", "repaired"}
     assert not failures, "\n".join(failures)

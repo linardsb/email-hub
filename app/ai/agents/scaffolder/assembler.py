@@ -731,7 +731,7 @@ def _hex_to_rgb(h: str) -> tuple[int, int, int]:
 
 def _palette_match(client_colors: dict[str, str]) -> Callable[[str], str]:
     """How the brand color sweep maps a lowercase hex color."""
-    allowlist = {c.lower() for c in client_colors.values()} | {"#ffffff", "#000000"}
+    allowlist = {c.lower() for c in client_colors.values()}
     palette_rgb = {c: _hex_to_rgb(c) for c in allowlist}
 
     def match(color: str) -> str:
