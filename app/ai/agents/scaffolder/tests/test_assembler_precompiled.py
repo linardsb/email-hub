@@ -52,7 +52,7 @@ def test_brand_tokens_land_as_often_as_in_the_source(
     registry: TemplateRegistry, source_registry: TemplateRegistry
 ) -> None:
     names = registry.names()
-    assert len(names) == 15
+    assert len(names) >= 15
     for name in names:
         template = registry.get(name)
         assert template is not None

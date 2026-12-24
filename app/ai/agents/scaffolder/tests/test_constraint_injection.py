@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from app.ai.agents.scaffolder.assembler import TemplateAssembler
 from app.ai.agents.schemas.build_plan import DesignTokens
 from app.ai.templates.models import DefaultTokens
@@ -195,6 +197,27 @@ class TestPaletteReplacement:
         html = '<td style="background-color: #e84e0f;">'
         result = assembler._apply_palette_replacement(html, defaults, tokens)
         assert "#e84e0f" in result
+
+    @pytest.mark.parametrize("cta_text", [None, "#111111"])
+    def test_background_and_cta_text_share_a_default(self, cta_text: str | None) -> None:
+        """Each role reaches its own use of #ffffff, and no role recolours another's result."""
+        assembler = TemplateAssembler.__new__(TemplateAssembler)
+        defaults = DefaultTokens(
+            colors={"heading": "#1a1a1a", "background": "#ffffff", "cta_text": "#ffffff"}
+        )
+        colors = {"heading": "#ffffff", "background": "#fdf6ec"}
+        if cta_text:
+            colors["cta_text"] = cta_text
+        html = (
+            '<td bgcolor="{bg}" style="background-color: {bg}; color: {heading};">'
+            '<a style="color: {button};">Buy</a></td>'
+        )
+        result = assembler._apply_palette_replacement(
+            html.format(bg="#ffffff", heading="#1a1a1a", button="#ffffff"),
+            defaults,
+            DesignTokens(colors=colors),
+        )
+        assert result == html.format(bg="#fdf6ec", heading="#ffffff", button=cta_text or "#ffffff")
 
 
 class TestFontReplacement:

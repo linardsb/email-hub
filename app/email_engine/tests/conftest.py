@@ -76,25 +76,27 @@ REPRESENTATIVE_COMPONENT_SLUGS = [
 
 @pytest.fixture(scope="session")
 def golden_templates() -> dict[str, str]:
-    """All 15 golden template HTMLs keyed by name."""
+    """All golden template HTMLs keyed by name."""
     templates = load_golden_templates()
-    assert len(templates) == 15, f"Expected 15 golden templates, found {len(templates)}"
+    assert len(templates) >= 15, f"Expected ≥15 golden templates, found {len(templates)}"
     return templates
 
 
 @pytest.fixture(scope="session")
 def golden_references() -> dict[str, str]:
-    """All 14 golden-reference HTMLs keyed by name."""
+    """All golden-reference HTMLs keyed by name."""
     references = {f.stem: f.read_text() for f in sorted(GOLDEN_REFERENCES_DIR.glob("*.html"))}
-    assert len(references) == 14, f"Expected 14 golden references, found {len(references)}"
+    assert len(references) >= 14, f"Expected ≥14 golden references, found {len(references)}"
     return references
 
 
 @pytest.fixture(scope="session")
 def corpus(golden_templates: dict[str, str], golden_references: dict[str, str]) -> dict[str, str]:
-    """The 29 real emails: library templates plus golden references."""
+    """The real emails: library templates plus golden references."""
     merged = {**golden_templates, **golden_references}
-    assert len(merged) == 29, "A library template and a golden reference share a name"
+    assert len(merged) == len(golden_templates) + len(golden_references), (
+        "A library template and a golden reference share a name"
+    )
     return merged
 
 

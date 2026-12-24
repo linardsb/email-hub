@@ -91,3 +91,5 @@ Compare all computed styles per element with the installed Playwright over the 2
 - **`collapse` keeps a newline as a newline.** A stray quote ends at its line; joining lines would let it swallow later rules.
 - **`test_precompiler.py` needed no addition.** The assembler test covers the precompiled templates through the real registry.
 - **Known limit, as planned:** rules in an MSO comment's `<style>` do not guard, so in Outlook an inlined declaration beats them. Every library template sets a fallback font there, so guarding would stop fonts from being inlined at all.
+- **`_apply_palette_replacement` decides by CSS property when roles share a default.** Keeping `#ffffff` as written let `background` reach button text in all 15 library templates. `background` now never colours text, `cta_text` only colours text, and one pass keeps a role from recolouring another role's result.
+- **Tests dropped after the test check** because another test already fails with them, or because they could not fail: the three moved `extract_styles` tests, one own-style precedence case, the selector-list position test and the second-run corpus test.

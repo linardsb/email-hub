@@ -188,32 +188,6 @@ class TestConversions:
 
 
 class TestInliner:
-    def test_optimize_css_keeps_style_block(self) -> None:
-        """A <style> block stays one <style> block with its declarations."""
-        result = EmailCSSCompiler(target_clients=REAL_CLIENTS).optimize_css(STYLE_HTML)
-        blocks = style_blocks(result.html)
-        assert len(blocks) == 1
-        assert "color: red" in blocks[0]
-
-    def test_optimize_css_does_not_treat_mso_style_as_block(self) -> None:
-        """A <style> inside an MSO conditional comment stays in the comment."""
-        html = (
-            "<html><head>"
-            "<!--[if mso]><style>.mso { color: blue; }</style><![endif]-->"
-            "<style>.normal { color: red; }</style>"
-            "</head></html>"
-        )
-        result = EmailCSSCompiler(target_clients=REAL_CLIENTS).optimize_css(html)
-        blocks = style_blocks(result.html)
-        assert len(blocks) == 1
-        assert "color: red" in blocks[0]
-        assert "<!--[if mso]>" in result.html
-
-    def test_optimize_css_adds_no_style_block(self) -> None:
-        """No <style> block in, none out."""
-        result = EmailCSSCompiler(target_clients=REAL_CLIENTS).optimize_css(MINIMAL_HTML)
-        assert style_blocks(result.html) == []
-
     def test_inline_styles_basic(self) -> None:
         """Applies the document's own CSS rules as inline styles."""
         html = (
@@ -234,14 +208,6 @@ class TestInliner:
             "color": "blue",
             "font-size": "16px",
         }
-
-    def test_inline_styles_existing_precedence_not_overwritten(self) -> None:
-        """Existing inline style='color:red' not overwritten by <style> rule."""
-        html = (
-            "<html><head><style>.x { color: blue; margin: 10px }</style></head>"
-            '<body><div class="x" style="color: red">Hi</div></body></html>'
-        )
-        assert effective_style(inline_styles(html), ".x") == {"color": "red", "margin": "10px"}
 
     def test_inline_styles_leaves_style_with_media_attribute(self) -> None:
         """<style media="print"> is conditional, so its rules are never inlined."""
@@ -301,6 +267,14 @@ class TestCSSSurvives:
         assert cell is not None
         assert source is not None
         assert cell.attrs == source.attrs
+
+    def test_quotes_from_a_css_variable_are_escaped(self, method: Method) -> None:
+        compiler = EmailCSSCompiler(
+            target_clients=REAL_CLIENTS, css_variables={"f": '"Brand Sans", Arial'}
+        )
+        html = _doc('class="x" style="font-family: var(--f); color: #444444"')
+        result = getattr(compiler, method)(html)
+        assert style_of(result.html, ".x") == 'font-family: "Brand Sans", Arial; color: #444444'
 
     @pytest.mark.parametrize(
         "rule",
@@ -393,16 +367,19 @@ class TestOntologyEdits:
     @pytest.mark.parametrize(
         ("css", "style"),
         [
-            ("", "z-index: 2; display: flex !important; color: #111111"),
-            (".x { z-index: 2; display: flex !important; color: #111111 }", ""),
+            ("", "font-family: 'Segoe UI', Arial; z-index: 2; display: flex !important"),
+            (
+                ".x { font-family: 'Segoe UI', Arial; z-index: 2; display: flex !important }",
+                "",
+            ),
         ],
         ids=["own-style", "inlined-rule"],
     )
     def test_removes_and_converts_in_style_attribute(self, css: str, style: str) -> None:
         result = _run("compile", _doc(f'class="x" style="{style}"', css=css))
         assert effective_style(result.html, ".x") == {
+            "font-family": "'Segoe UI', Arial",
             "display": "table !important",
-            "color": "#111111",
         }
         _assert_one_removal_and_one_conversion(result)
 
@@ -415,11 +392,10 @@ class TestInlineCascade:
         [
             (".x { color: #111111 } .y { color: #222222 }", "", "#222222"),
             ("#cell { color: #111111 } .x { color: #222222 }", "", "#111111"),
-            ("#cell { color: #111111 }", "color: #222222", "#222222"),
             (".x { color: #111111 !important }", "color: #222222", "#111111 !important"),
             (r".text-\[16px\] { color: #111111 } .x { color: #222222 }", "", "#222222"),
         ],
-        ids=["later-rule", "higher-specificity", "own-style", "important-rule", "escaped-class"],
+        ids=["later-rule", "higher-specificity", "important-rule", "escaped-class"],
     )
     def test_winner(self, css: str, own_style: str, winner: str) -> None:
         html = _doc(f'id="cell" class="x y text-[16px]" style="{own_style}"', css=css)
@@ -512,24 +488,6 @@ class TestInlineCascade:
         assert [(el.attrs, squash(el.get_text())) for el in left] == (
             [({}, squash(media))] if media else []
         )
-
-    def test_selector_list_with_hover_keeps_its_position(self) -> None:
-        css = (
-            ".z:hover { color: #222222 } .a, .a:hover { color: #111111 }"
-            " .q:hover { color: #333333 }"
-        )
-        result = _run("compile", _doc('class="a"', css=css))
-        kept = squash("".join(style_blocks(result.html)))
-        positions = [
-            kept.find(rule)
-            for rule in (
-                ".z:hover{color:#222222}",
-                ".a:hover{color:#111111}",
-                ".q:hover{color:#333333}",
-            )
-        ]
-        assert -1 not in positions
-        assert positions == sorted(positions)
 
 
 # ── Compiler Tests ──

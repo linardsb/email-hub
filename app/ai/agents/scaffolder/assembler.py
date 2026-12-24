@@ -204,19 +204,37 @@ class TemplateAssembler:
     ) -> str:
         """Replace template default colors with client colors, matched by role.
 
-        For each role in the template's default_tokens.colors:
-        1. Look up the default hex (what's in the template HTML)
-        2. Look up the client's hex for the same role
-        3. Global find-replace (case-insensitive)
+        Roles can share a default (``background`` and ``cta_text`` are both white), so the
+        CSS property decides: ``background`` never colors text, ``cta_text`` only colors text.
+        One pass, so that no role recolors what another role has just written.
         """
+        text: dict[str, str] = {}
+        other: dict[str, str] = {}
         for role, default_hex in defaults.colors.items():
             if role.startswith("dark_"):
                 continue
             client_hex = tokens.colors.get(role)
             if client_hex is None or client_hex.lower() == default_hex.lower():
                 continue
-            html = re.sub(re.escape(default_hex), client_hex, html, flags=re.IGNORECASE)
-        return html
+            if role != "background":
+                text.setdefault(default_hex.lower(), client_hex)
+            if role != "cta_text":
+                other.setdefault(default_hex.lower(), client_hex)
+
+        defaults_re = "|".join(re.escape(default_hex) for default_hex in {**text, **other})
+        if not defaults_re:
+            return html
+
+        def _replace(m: re.Match[str]) -> str:
+            prefix, found = m.group(1) or "", m.group(2)
+            return prefix + (text if prefix else other).get(found.lower(), found)
+
+        return re.sub(
+            rf"((?<![\w-])color\s{{0,10}}:\s{{0,10}})?({defaults_re})",
+            _replace,
+            html,
+            flags=re.IGNORECASE,
+        )
 
     def _apply_component_palette_replacement(
         self,

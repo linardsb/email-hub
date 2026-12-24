@@ -167,7 +167,7 @@ def _without_css(html: str) -> str:
 
 
 class TestCorpus:
-    """All 15 library templates and 14 golden references."""
+    """All library templates and golden references."""
 
     @pytest.mark.parametrize("method", ["optimize_css", "compile"])
     def test_css_stays_well_formed(self, method: str, corpus: dict[str, str]) -> None:
@@ -193,9 +193,3 @@ class TestCorpus:
             assert squash("".join(style_blocks(result.html))) == squash(
                 "".join(style_blocks(html))
             ), name
-
-    def test_second_optimize_css_changes_nothing(self, corpus: dict[str, str]) -> None:
-        compiler = EmailCSSCompiler(target_clients=REAL_CLIENTS)
-        for name, html in corpus.items():
-            once = compiler.optimize_css(html).html
-            assert compiler.optimize_css(once).html == once, name
