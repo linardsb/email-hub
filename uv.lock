@@ -2512,15 +2512,6 @@ wheels = [
 ]
 
 [[package]]
-name = "importlib-resources"
-version = "7.1.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e4/06/b56dfa750b44e86157093bc8fca0ab81dccbf5260510de4eaf1cb69b5b99/importlib_resources-7.1.0.tar.gz", hash = "sha256:0722d4c6212489c530f2a145a34c0a7a3b4721bc96a15fada5930e2a0b760708", size = 44985, upload-time = "2026-04-12T16:36:09.232Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/8a/db/55a262f3606bebcae07cc14095338471ad7c0bbcaa37707e6f0ee49725b7/importlib_resources-7.1.0-py3-none-any.whl", hash = "sha256:1bd7b48b4088eddb2cd16382150bb515af0bd2c70128194392725f82ad2c96a1", size = 37232, upload-time = "2026-04-12T16:36:08.219Z" },
-]
-
-[[package]]
 name = "inflect"
 version = "7.5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -5358,18 +5349,17 @@ wheels = [
 
 [[package]]
 name = "python-liquid"
-version = "2.3.2"
+version = "3.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "babel" },
-    { name = "importlib-resources" },
     { name = "markupsafe" },
     { name = "python-dateutil" },
-    { name = "pytz" },
+    { name = "tzdata" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/22/33/63c8e95c908a581d0d9c2d3dad2c629660780844a67e14b659b116a8c361/python_liquid-2.3.2.tar.gz", hash = "sha256:4bf0462275d1293ca8983b6d2448752ff1057c3ba3ca4858f8bbb6544e4f15ad", size = 95561, upload-time = "2026-09-22T07:29:26.761Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9d/12/1f4a0c70565c4e23f73c6f7e5d637f0969fcc8bef69c91616c785cdca453/python_liquid-3.0.0.tar.gz", hash = "sha256:88b4b676e41f6ff6e92106c6ddf006370c6f1bfcc2d1f26f7380ea0a7e9da004", size = 79491, upload-time = "2026-11-13T08:38:30.048Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e6/12/40d61bec511b39b610c631f78d42e6f21138621ca59448c87d05ba97cb29/python_liquid-2.3.2-py3-none-any.whl", hash = "sha256:85b13b6933abed63d40f3d71c18384df886fc3be2d9c24d7d7264586e2b9c3f1", size = 141485, upload-time = "2026-09-22T07:29:25.521Z" },
+    { url = "https://files.pythonhosted.org/packages/53/77/e580e34ed90da6e15882d20f97d03abfea0410941e06c1789368479c6b69/python_liquid-3.0.0-py3-none-any.whl", hash = "sha256:0070d22cf531a4179db3151c6cab7e9eabc05cca012b916e9ee4ff43d536487a", size = 131820, upload-time = "2026-11-13T08:38:28.767Z" },
 ]
 
 [[package]]
