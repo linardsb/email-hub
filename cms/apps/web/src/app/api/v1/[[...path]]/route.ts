@@ -14,7 +14,7 @@ const BACKEND_URL = (() => {
  * Proxy all /api/v1/* requests to the FastAPI backend.
  * Injects the JWT access token from the NextAuth session. Never refreshes the session
  * or writes its cookie: a slow response would overwrite or delay a rotated refresh token.
- * The client refreshes through /api/auth/session before it calls (see lib/auth-fetch.ts).
+ * The page refreshes through /api/auth/session instead (see SESSION_POLL_SECONDS in auth.ts).
  */
 async function proxy(req: NextRequest) {
   const url = new URL(req.url);

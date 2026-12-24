@@ -34,6 +34,7 @@ describe("session refresh around the /api/v1 proxy", () => {
   let usedAt: Map<string, number>;
   let issued: number;
   let refreshCalls: number;
+  let locked: boolean;
   let sessionReads: number; // in flight
   let proxiedAuth: (string | null)[];
   let releaseSlow: () => void;
@@ -44,6 +45,7 @@ describe("session refresh around the /api/v1 proxy", () => {
     usedAt = new Map();
     issued = 0;
     refreshCalls = 0;
+    locked = false;
     sessionReads = 0;
     proxiedAuth = [];
     vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
@@ -62,6 +64,7 @@ describe("session refresh around the /api/v1 proxy", () => {
         return new Response("ok");
       }
       refreshCalls++;
+      if (locked) return new Response(null, { status: 423 });
       const { refresh_token } = JSON.parse(init.body as string) as { refresh_token: string };
       const firstUse = usedAt.get(refresh_token);
       if (firstUse !== undefined && Date.now() - firstUse >= 10_000) {
@@ -81,7 +84,7 @@ describe("session refresh around the /api/v1 proxy", () => {
     vi.unstubAllGlobals();
   });
 
-  async function signedIn(expiresInMs: number, extra: object = {}) {
+  async function signedIn(expiresInMs: number) {
     const expires = Date.now() + expiresInMs;
     jar = await encode({
       secret: SECRET,
@@ -92,7 +95,6 @@ describe("session refresh around the /api/v1 proxy", () => {
         accessToken: accessToken(expires),
         refreshToken: "R0",
         accessTokenExpires: expires,
-        ...extra,
       },
     });
   }
@@ -210,8 +212,20 @@ describe("session refresh around the /api/v1 proxy", () => {
     expect(refreshCalls).toBe(afterRefusal);
   });
 
-  it("clears an earlier refresh error once a refresh succeeds", async () => {
-    await signedIn(-1000, { error: "RefreshAccessTokenError" });
-    expect((await pollSession())?.error).toBeUndefined();
+  it("retries a failed refresh at a bounded rate from any number of tabs, then recovers", async () => {
+    await signedIn(-1000);
+    locked = true;
+    const passOneSecond = await openPage();
+    for (let second = 0; second < 60; second++) {
+      await passOneSecond();
+      await pollSession(); // another tab
+    }
+    expect(refreshCalls).toBeLessThanOrEqual(7); // all users share 30 a minute
+
+    locked = false;
+    for (let second = 0; second < 15; second++) await passOneSecond();
+    const session = await pollSession();
+    expect(session?.refreshToken).toBe("R1");
+    expect(session?.error).toBeUndefined();
   });
 });

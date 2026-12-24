@@ -28,6 +28,9 @@ export const SESSION_POLL_SECONDS = 15;
 /** Refresh this long before the access token expires: two polls, so one can be late or fail. */
 const REFRESH_EARLY_MS = 2 * SESSION_POLL_SECONDS * 1000;
 
+/** Wait this long after a failed refresh. Every tab reads the session, and all users share one limit. */
+const REFRESH_RETRY_MS = 10_000;
+
 function getExpFromToken(token: string): number {
   try {
     const parts = token.split(".");
@@ -49,9 +52,7 @@ async function refreshAccessToken(token: JWT): Promise<JWT | null> {
 
     // Refused for good: end the session, or every open page keeps polling with this token.
     if (res.status === 401) return null;
-    if (!res.ok) {
-      return { ...token, error: "RefreshAccessTokenError" };
-    }
+    if (!res.ok) throw new Error(`refresh failed: ${res.status}`);
 
     // The backend rotates the refresh token: the one sent is refused after a
     // 10-second grace window, so store the new one. It reaches the browser only
@@ -67,7 +68,11 @@ async function refreshAccessToken(token: JWT): Promise<JWT | null> {
       error: undefined,
     };
   } catch {
-    return { ...token, error: "RefreshAccessTokenError" };
+    return {
+      ...token,
+      error: "RefreshAccessTokenError",
+      accessTokenExpires: Date.now() + REFRESH_RETRY_MS,
+    };
   }
 }
 

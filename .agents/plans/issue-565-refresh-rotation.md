@@ -26,12 +26,12 @@ Loop: R-PIV (bug). Source: https://github.com/linardsb/email-hub/issues/565
 | `app/auth/service.py` | `refresh_access_token` becomes `refresh_tokens -> RefreshResponse` with a new refresh token. Its `auth.token_refreshed` log goes: it would fire before a reused token is refused, and the route logs `refresh_completed`. |
 | `app/auth/schemas.py` | `RefreshResponse.refresh_token`. |
 | `cms/packages/sdk/` | Regenerated snapshot and client. |
-| `cms/apps/web/auth.ts` | `refreshAccessToken` stores `refresh_token` and clears an `error` left by an earlier failed refresh (middleware now signs out on it). A 401 ends the session. Refreshes two session polls (30 s) before expiry. `readSession` reads the session without refreshing. The session carries `accessTokenExpiresIn`. |
+| `cms/apps/web/auth.ts` | `refreshAccessToken` stores `refresh_token` and clears an `error` left by an earlier failed refresh (middleware now signs out on it). A 401 ends the session; any other failure is retried after 10 s, whatever the number of tabs. Refreshes two session polls (30 s) before expiry. `readSession` reads the session without refreshing. The session carries `accessTokenExpiresIn`. |
 | `cms/apps/web/src/app/layout.tsx` | `SessionProvider` reads the session every `SESSION_POLL_SECONDS` (15), so an open page renews it before expiry. Images load through the proxy, which cannot refresh. |
 | `cms/apps/web/middleware.ts` | `auth(handler)` wrapper form, so the refreshed session cookie reaches the browser; a `RefreshAccessTokenError` session goes to `/login`. Static, API and public-route returns stay outside the wrapper. |
 | `cms/apps/web/src/app/api/v1/[[...path]]/route.ts` | Uses `readSession`: never refreshes and never writes the session cookie. A proxied call can last 120 s, so refreshing here would hold back the only copy of the new token past the grace window, and writing the cookie would put an old one back. |
 | `cms/apps/web/src/lib/auth-fetch.ts` | The 60 s token cache ends when the access token does, so the client refreshes through `/api/auth/session` before it calls the proxy. |
-| `cms/apps/web/src/app/api/v1/[[...path]]/route.test.ts` | Real next-auth, a cookie jar and a rotating fake backend: a slow proxied call around a refresh, in both orders; the client cache; images on a page left open past expiry; a refused session stops retrying; the stale error. |
+| `cms/apps/web/src/app/api/v1/[[...path]]/route.test.ts` | Real next-auth, a cookie jar and a rotating fake backend: a slow proxied call around a refresh, in both orders; the client cache; images on a page left open past expiry; a refused session stops retrying; a failed refresh is retried at a bounded rate and recovers. |
 | `cms/apps/web/vitest.config.ts` | Inline `next-auth` so it loads under vitest (it imports `next/server` without an extension). |
 
 ## Not doing
