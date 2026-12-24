@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { decode, encode } from "next-auth/jwt";
 import { useSession } from "next-auth/react";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { handlers } from "@/auth";
+import DashboardLayout from "@/app/(dashboard)/layout";
 import RootLayout from "@/app/layout";
 import { clearTokenCache, getAccessToken } from "@/lib/auth-fetch";
 import { GET } from "./route";
@@ -20,11 +21,17 @@ const SECRET = vi.hoisted(() => {
 });
 const ORIGIN = "http://app.test";
 const COOKIE = "authjs.session-token";
+const CSRF_COOKIE = "authjs.csrf-token";
 const ACCESS_LIFETIME_MS = 30 * 60_000;
 
 // Next.js serves headers() from the request being handled; outside Next we set it.
 let requestHeaders = new Headers();
 vi.mock("next/headers", () => ({ headers: () => requestHeaders, cookies: vi.fn() }));
+// The dashboard sidebar reads the path from the Next.js router, which is not mounted here.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  usePathname: () => "/",
+}));
 
 function accessToken(expiresAt: number): string {
   return `h.${btoa(JSON.stringify({ exp: Math.floor(expiresAt / 1000) }))}.s`;
@@ -38,6 +45,7 @@ const shownRole = () => document.querySelector("output")?.textContent;
 
 describe("session refresh around the /api/v1 proxy", () => {
   let jar: string;
+  let csrfJar: string;
   let accessLifetimeMs: number;
   let usedAt: Map<string, number>;
   let issued: number;
@@ -47,6 +55,8 @@ describe("session refresh around the /api/v1 proxy", () => {
   let webServerDown: boolean;
   let failedReads: number;
   let proxiedAuth: (string | null)[];
+  let logoutCalls: { bearer: string | null; refreshToken: string }[];
+  let logoutStatus: number;
   let releaseSlow: () => void;
 
   beforeEach(() => {
@@ -60,7 +70,26 @@ describe("session refresh around the /api/v1 proxy", () => {
     webServerDown = false;
     failedReads = 0;
     proxiedAuth = [];
+    csrfJar = "";
+    logoutCalls = [];
+    logoutStatus = 204;
     vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+      if (input === "/api/auth/csrf" || input === "/api/auth/signout") {
+        if (webServerDown) throw new TypeError("Failed to fetch");
+        const request = browserRequest(input, init);
+        const res = await (request.method === "POST" ? handlers.POST : handlers.GET)(request);
+        storeCookies(res);
+        return res;
+      }
+      if (input.endsWith("/api/v1/auth/logout")) {
+        const { refresh_token } = JSON.parse(init.body as string) as { refresh_token: string };
+        logoutCalls.push({
+          bearer: new Headers(init.headers).get("authorization"),
+          refreshToken: refresh_token,
+        });
+        if (logoutStatus === 204) usedAt.set(refresh_token, 0); // revoked: refused from now on
+        return new Response(null, { status: logoutStatus });
+      }
       if (input === "/api/auth/session") {
         if (webServerDown) {
           if (++failedReads % 2) throw new TypeError("Failed to fetch");
@@ -117,18 +146,27 @@ describe("session refresh around the /api/v1 proxy", () => {
     });
   }
 
-  function browserRequest(path: string): NextRequest {
-    requestHeaders = new Headers({
-      cookie: `${COOKIE}=${jar}`,
-      host: "app.test",
-      "x-forwarded-proto": "http",
+  function browserRequest(path: string, init?: RequestInit): NextRequest {
+    requestHeaders = new Headers(init?.headers);
+    requestHeaders.set("cookie", `${COOKIE}=${jar}; ${CSRF_COOKIE}=${csrfJar}`);
+    requestHeaders.set("host", "app.test");
+    requestHeaders.set("x-forwarded-proto", "http");
+    return new NextRequest(`${ORIGIN}${path}`, {
+      method: init?.method,
+      headers: requestHeaders,
+      body: init?.body?.toString(),
     });
-    return new NextRequest(`${ORIGIN}${path}`, { headers: requestHeaders });
   }
 
   function storeCookies(res: Response) {
-    const cookie = res.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE}=`));
-    if (cookie) jar = cookie.slice(COOKIE.length + 1).split(";")[0] ?? "";
+    const stored = (name: string) =>
+      res.headers
+        .getSetCookie()
+        .find((c) => c.startsWith(`${name}=`))
+        ?.slice(name.length + 1)
+        .split(";")[0];
+    jar = stored(COOKIE) ?? jar;
+    csrfJar = stored(CSRF_COOKIE) ?? csrfJar;
   }
 
   /** What the browser does on focus or before a fetch: GET /api/auth/session. */
@@ -189,7 +227,7 @@ describe("session refresh around the /api/v1 proxy", () => {
   });
 
   /** Mount the real layout; nothing on the page fetches. Returns a way to let time pass. */
-  async function openPage() {
+  async function openPage(children: ReactElement = createElement(RoleProbe)) {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     vi.stubGlobal("matchMedia", () => ({ matches: false, addListener() {}, removeListener() {} }));
     const passTime = (ms: number) =>
@@ -199,7 +237,7 @@ describe("session refresh around the /api/v1 proxy", () => {
           await new Promise((resolve) => setTimeout(resolve, 5)); // real time
         while (sessionReads > 0);
       });
-    render(await RootLayout({ children: createElement(RoleProbe) }), { container: document });
+    render(await RootLayout({ children }), { container: document });
     await passTime(0);
     return () => passTime(1000);
   }
@@ -275,5 +313,70 @@ describe("session refresh around the /api/v1 proxy", () => {
     const session = await pollSession();
     expect(session?.refreshToken).toBe("R1");
     expect(session?.error).toBeUndefined();
+  });
+
+  describe("logout", () => {
+    /**
+     * Click the real Logout button and wait for the sign-out to finish. jsdom does not follow
+     * the redirect, so the page stays open under the root layout, as a /login tab does.
+     */
+    async function clickLogout(finished: () => void) {
+      screen.getByRole("button", { name: "Logout" }).click();
+      await act(() => vi.waitFor(finished));
+    }
+
+    const openDashboard = () => openPage(createElement(DashboardLayout, null, null));
+
+    it("revokes both tokens on the backend, and the page left open stops renewing", async () => {
+      accessLifetimeMs = 60_000;
+      await signedIn(60_000);
+      const passOneSecond = await openDashboard();
+      for (let second = 0; second < 120; second++) await passOneSecond();
+      expect(refreshCalls).toBeGreaterThan(1); // the same wait renews before logout
+      const before = await decode({ secret: SECRET, salt: COOKIE, token: jar });
+
+      await clickLogout(() => expect(jar).toBe(""));
+      expect(logoutCalls).toEqual([
+        { bearer: `Bearer ${before?.accessToken}`, refreshToken: before?.refreshToken },
+      ]);
+
+      const callsAtLogout = refreshCalls;
+      for (let second = 0; second < 120; second++) await passOneSecond();
+      expect(refreshCalls).toBe(callsAtLogout);
+      expect(jar).toBe("");
+    });
+
+    it("cannot be undone by a session read that puts the old cookie back", async () => {
+      await signedIn(60_000);
+      const passOneSecond = await openDashboard();
+      const oldCookie = jar;
+      await clickLogout(() => expect(jar).toBe(""));
+
+      jar = oldCookie;
+      for (let second = 0; second < 60; second++) await passOneSecond();
+      expect(refreshCalls).toBe(1);
+      expect(jar).toBe("");
+    });
+
+    it("clears the cookie even when the backend cannot revoke the tokens", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {}); // next-auth logs the failure
+      logoutStatus = 500;
+      await signedIn(60_000);
+      await openDashboard();
+
+      await clickLogout(() => expect(jar).toBe(""));
+      expect(logoutCalls).toHaveLength(1);
+    });
+
+    it("tells the user they are still signed in when the web server is unreachable", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {}); // next-auth logs the failure
+      await signedIn(60_000);
+      await openDashboard();
+      const cookie = jar;
+      webServerDown = true;
+
+      await clickLogout(() => expect(screen.getByText(/still signed in/)).toBeInTheDocument());
+      expect(jar).toBe(cookie);
+    });
   });
 });

@@ -22,8 +22,11 @@ base.describe("Authentication", () => {
 
   test("logout redirects to login", async ({ authenticatedPage: page }) => {
     await expect(page.locator("nav")).toBeVisible();
-    await page.getByRole("link", { name: /logout/i }).click();
+    await page.getByRole("button", { name: /logout/i }).click();
     await page.waitForURL(/\/login/);
     await expect(page.locator("#username")).toBeVisible();
+
+    await page.goto("/projects");
+    await expect(page).toHaveURL(/\/login/);
   });
 });

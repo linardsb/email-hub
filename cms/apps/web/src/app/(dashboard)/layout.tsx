@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {
   BookOpen,
   ChartLine,
@@ -10,11 +9,11 @@ import {
   FolderOpen,
   Globe,
   LayoutDashboard,
-  LogOut,
   Paintbrush,
   Plug,
 } from "../../components/icons";
 import { ThemeToggle } from "@email-hub/ui/components/theme-toggle";
+import { LogoutButton } from "@/components/logout-button";
 import { OfflineBanner } from "@/components/ui/offline-banner";
 import { SidebarNav } from "@/components/ui/sidebar-nav";
 
@@ -101,13 +100,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
           <div className="border-sidebar-border border-t p-2">
             <div className="flex items-center justify-between px-3 py-2">
-              <Link
-                href="/login"
-                className="text-sidebar-text hover:text-sidebar-text-active flex items-center gap-3 text-sm transition-colors"
-              >
-                <LogOut className="h-5 w-5" />
-                Logout
-              </Link>
+              <LogoutButton />
               <div className="flex items-center gap-2">
                 <ThemeToggle />
               </div>
