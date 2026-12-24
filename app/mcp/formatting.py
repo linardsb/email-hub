@@ -10,9 +10,14 @@ Principles:
 
 from __future__ import annotations
 
-from typing import Any
+import math
+from typing import TYPE_CHECKING, Any
 
 from app.core.config import get_settings
+
+if TYPE_CHECKING:
+    from app.email_engine.css_compiler.compiler import CompilationResult
+    from app.qa_engine.schemas import QAResultResponse
 
 
 def truncate_html(html: str, max_chars: int = 2000) -> str:
@@ -26,35 +31,40 @@ def truncate_html(html: str, max_chars: int = 2000) -> str:
     )
 
 
-def format_qa_result(result: dict[str, Any]) -> str:
+def format_score_percent(score: float) -> str:
+    """Show the QA service's 0-1 score as a percentage, as the CMS shows it.
+
+    Exact halves round up, like the CMS's ``Math.round``; Python's ``round`` sends them to even.
+    """
+    return f"{math.floor(score * 100 + 0.5)}%"
+
+
+def format_qa_result(result: QAResultResponse) -> str:
     """Format QA check results as actionable markdown."""
     lines: list[str] = []
-    score = result.get("overall_score", 0)
-    passed = result.get("passed", 0)
-    total = result.get("total", 0)
-    failed = result.get("failed", 0)
+    score = format_score_percent(result.overall_score)
+    failed = result.checks_total - result.checks_passed
 
-    # Verdict first
-    if score >= 90:
+    # Verdict first: the service decides it, not a score threshold here
+    if result.passed:
         lines.append(
-            f"**QA Score: {score}/100** — Production ready ({passed}/{total} checks passed)"
+            f"**QA: PASSED** — score {score} "
+            f"({result.checks_passed}/{result.checks_total} checks passed)"
         )
-    elif score >= 70:
-        lines.append(f"**QA Score: {score}/100** — Needs fixes ({failed} issues found)")
     else:
-        lines.append(f"**QA Score: {score}/100** — Significant issues ({failed} checks failed)")
+        lines.append(
+            f"**QA: FAILED** — score {score} ({failed} of {result.checks_total} checks failed)"
+        )
 
     # Failed checks with fixes
-    for check in result.get("checks", []):
-        if not check.get("passed"):
-            lines.append(f"\n### {check['name']}")
-            lines.append(check.get("message", ""))
-            if details := check.get("details"):
-                for d in details[:5]:  # Cap detail items
-                    lines.append(f"  - {d}")
+    for check in result.checks:
+        if not check.passed:
+            lines.append(f"\n### {check.check_name} ({check.severity})")
+            if check.details is not None:
+                lines.append(check.details)
 
     # Guidance
-    if failed > 0:
+    if not result.passed:
         lines.append("\n**Next steps:** Fix the issues above, then re-run `qa_check` to verify.")
     else:
         lines.append(
@@ -85,32 +95,33 @@ def format_knowledge_result(results: list[dict[str, Any]]) -> str:
     return _apply_token_budget("\n".join(lines))
 
 
-def format_css_compilation(result: dict[str, Any]) -> str:
+def format_css_compilation(result: CompilationResult) -> str:
     """Format CSS compilation results showing what changed and why."""
     lines: list[str] = []
-    original_size = result.get("original_size", 0)
-    compiled_size = result.get("compiled_size", 0)
+    original_size = result.original_size
+    compiled_size = result.compiled_size
     reduction = ((original_size - compiled_size) / original_size * 100) if original_size else 0
 
     lines.append(
         f"**CSS Compiled:** {original_size:,}B → {compiled_size:,}B ({reduction:.0f}% reduction)"
     )
 
-    if conversions := result.get("conversions", []):
+    if conversions := result.conversions:
         lines.append(f"\n**{len(conversions)} CSS conversions applied** (unsupported → fallback):")
         for c in conversions[:10]:
             lines.append(
-                f"  - `{c.get('from', '?')}` → `{c.get('to', '?')}` ({c.get('reason', '')})"
+                f"  - `{c.original_property}: {c.original_value}` → "
+                f"`{c.replacement_property}: {c.replacement_value}` ({c.reason})"
             )
 
-    if removals := result.get("removed_properties", []):
+    if removals := result.removed_properties:
         lines.append(f"\n**{len(removals)} properties removed** (no email client support):")
         for r in removals[:10]:
             lines.append(f"  - `{r}`")
 
-    if compiled_html := result.get("compiled_html"):
+    if result.html:
         lines.append(f"\n**Compiled HTML** ({compiled_size:,} chars):")
-        lines.append(truncate_html(compiled_html))
+        lines.append(truncate_html(result.html))
 
     return _apply_token_budget("\n".join(lines))
 

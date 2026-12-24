@@ -3,10 +3,14 @@
 
 from __future__ import annotations
 
+import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from mcp.server.fastmcp import FastMCP
+
+from app.email_engine.css_compiler.compiler import CompilationResult
+from app.qa_engine.schemas import QACheckResult, QAResultResponse
 
 # ── Helpers ──
 
@@ -51,6 +55,38 @@ def _mock_db_ctx(*, side_effect: Exception | None = None) -> MagicMock:
     return ctx
 
 
+def _qa_result(checks: list[QACheckResult], score: float) -> QAResultResponse:
+    return QAResultResponse(
+        id=1,
+        overall_score=score,
+        passed=all(c.passed for c in checks),
+        checks_passed=sum(1 for c in checks if c.passed),
+        checks_total=len(checks),
+        checks=checks,
+        created_at=datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC),
+    )
+
+
+def _passing_qa() -> QAResultResponse:
+    return _qa_result(
+        [QACheckResult(check_name=f"check_{i}", passed=True, score=1.0) for i in range(11)], 1.0
+    )
+
+
+def _failing_qa() -> QAResultResponse:
+    checks = [QACheckResult(check_name=f"check_{i}", passed=True, score=1.0) for i in range(10)]
+    checks.append(
+        QACheckResult(
+            check_name="dark_mode",
+            passed=False,
+            score=0.0,
+            details="Missing 'color-scheme: light dark' CSS property on :root",
+            severity="error",
+        )
+    )
+    return _qa_result(checks, 0.949)
+
+
 # ── QA Tool Tests ──
 
 
@@ -59,21 +95,12 @@ class TestQAToolExecution:
 
     @pytest.mark.anyio
     async def test_qa_check_valid_html(self) -> None:
-        """Valid HTML returns formatted QA report with score."""
-        mock_result = MagicMock()
-        mock_result.model_dump.return_value = {
-            "overall_score": 95,
-            "passed": 11,
-            "total": 11,
-            "failed": 0,
-            "checks": [],
-        }
-
+        """Valid HTML returns formatted QA report with verdict and percent score."""
         with (
             patch("app.qa_engine.service.QAEngineService") as MockQA,
             patch("app.core.database.get_db_context", return_value=_mock_db_ctx()),
         ):
-            MockQA.return_value.run_checks = AsyncMock(return_value=mock_result)
+            MockQA.return_value.run_checks = AsyncMock(return_value=_passing_qa())
             mcp = FastMCP("test")
             _register_qa(mcp)
             tool_fn = mcp._tool_manager._tools["qa_check"].fn
@@ -82,7 +109,29 @@ class TestQAToolExecution:
                 html="<html><body>Hello</body></html>",
                 ctx=ctx,
             )
-            assert "95/100" in result or "score" in result.lower()
+            assert "PASSED" in result
+            assert "100%" in result
+
+    @pytest.mark.anyio
+    async def test_qa_check_failing_check_reports_it(self) -> None:
+        """A failing check is reported by name and details, not an internal error."""
+        with (
+            patch("app.qa_engine.service.QAEngineService") as MockQA,
+            patch("app.core.database.get_db_context", return_value=_mock_db_ctx()),
+        ):
+            MockQA.return_value.run_checks = AsyncMock(return_value=_failing_qa())
+            mcp = FastMCP("test")
+            _register_qa(mcp)
+            tool_fn = mcp._tool_manager._tools["qa_check"].fn
+            ctx = MagicMock()
+            result = await tool_fn(
+                html="<html><body>Hello</body></html>",
+                ctx=ctx,
+            )
+            assert "dark_mode" in result
+            assert "Missing 'color-scheme: light dark' CSS property on :root" in result
+            assert "FAILED" in result
+            assert "internal error" not in result.lower()
 
     @pytest.mark.anyio
     async def test_qa_check_empty_html_returns_error(self) -> None:
@@ -113,18 +162,9 @@ class TestQAToolExecution:
         assert "target_clients" not in properties
         assert "skip_checks" not in properties
 
-    @pytest.mark.anyio
-    async def test_production_readiness_calls_multiple_services(self) -> None:
-        """Production readiness tool calls QA, deliverability, Gmail, Outlook."""
-        mock_qa_result = MagicMock()
-        mock_qa_result.model_dump.return_value = {
-            "overall_score": 90,
-            "passed": 10,
-            "total": 11,
-            "failed": 1,
-            "checks": [],
-        }
-
+    async def _run_readiness(
+        self, qa_result: QAResultResponse, deliverability: tuple[int, bool, list[str], None]
+    ) -> str:
         mock_gmail_result = MagicMock()
         mock_gmail_result.model_dump.return_value = {
             "summary": "Summer sale",
@@ -139,14 +179,14 @@ class TestQAToolExecution:
             patch("app.core.database.get_db_context", return_value=_mock_db_ctx()),
             patch(
                 "app.qa_engine.checks.deliverability.get_detailed_result",
-                return_value=(85, True, [], None),
+                return_value=deliverability,
             ),
             patch("app.qa_engine.gmail_intelligence.predictor.GmailSummaryPredictor") as MockGmail,
             patch(
                 "app.qa_engine.outlook_analyzer.detector.OutlookDependencyDetector"
             ) as MockOutlook,
         ):
-            MockQA.return_value.run_checks = AsyncMock(return_value=mock_qa_result)
+            MockQA.return_value.run_checks = AsyncMock(return_value=qa_result)
             MockGmail.return_value.predict = AsyncMock(return_value=mock_gmail_result)
             MockOutlook.return_value.analyze = MagicMock(return_value=mock_outlook_result)
 
@@ -154,13 +194,35 @@ class TestQAToolExecution:
             _register_qa(mcp)
             tool_fn = mcp._tool_manager._tools["email_production_readiness"].fn
             ctx = AsyncMock()
-            result = await tool_fn(
+            result: str = await tool_fn(
                 html="<html><body>Hello</body></html>",
                 ctx=ctx,
                 subject="Test",
                 from_name="Sender",
             )
-            assert "QA Score" in result or "Deliverability" in result
+            return result
+
+    @pytest.mark.anyio
+    async def test_production_readiness_calls_multiple_services(self) -> None:
+        """Failing QA check makes the verdict NOT READY and names the check."""
+        result = await self._run_readiness(_failing_qa(), (85, True, [], None))
+        assert "NOT READY" in result
+        assert "dark_mode" in result
+        assert "95%" in result
+        assert "10/11" in result
+
+    @pytest.mark.anyio
+    async def test_production_readiness_ready_when_both_pass(self) -> None:
+        """QA and deliverability both passing gives READY FOR PRODUCTION."""
+        result = await self._run_readiness(_passing_qa(), (85, True, [], None))
+        assert "READY FOR PRODUCTION" in result
+        assert "NOT READY" not in result
+
+    @pytest.mark.anyio
+    async def test_production_readiness_not_ready_when_deliverability_fails(self) -> None:
+        """Passing QA with failing deliverability is NOT READY."""
+        result = await self._run_readiness(_passing_qa(), (65, False, [], None))
+        assert "NOT READY" in result
 
     @pytest.mark.anyio
     async def test_chaos_test_returns_resilience_score(self) -> None:
@@ -317,14 +379,15 @@ class TestEmailToolExecution:
     @pytest.mark.anyio
     async def test_css_optimize_shows_size_reduction(self) -> None:
         """CSS optimize shows compilation stats."""
-        mock_result = MagicMock()
-        mock_result.model_dump.return_value = {
-            "original_size": 10000,
-            "compiled_size": 6000,
-            "conversions": [],
-            "removed_properties": [],
-            "compiled_html": "<html>compiled</html>",
-        }
+        mock_result = CompilationResult(
+            html="<html>compiled</html>",
+            original_size=10000,
+            compiled_size=6000,
+            removed_properties=[],
+            conversions=[],
+            warnings=[],
+            compile_time_ms=1.0,
+        )
 
         with patch("app.email_engine.css_compiler.compiler.EmailCSSCompiler") as MockCompiler:
             MockCompiler.return_value.compile = MagicMock(return_value=mock_result)
@@ -338,7 +401,8 @@ class TestEmailToolExecution:
                 ctx=ctx,
                 target_clients=None,
             )
-            assert "40%" in result or "reduction" in result.lower()
+            assert "40%" in result
+            assert "<html>compiled</html>" in result
 
     @pytest.mark.anyio
     async def test_schema_markup_injection(self) -> None:
