@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup, Tag
 from app.ai.agents.scaffolder.assembler import TemplateAssembler
 from app.ai.agents.scaffolder.pipeline import ScaffolderPipeline
 from app.ai.agents.schemas.build_plan import DesignTokens, EmailBuildPlan, TemplateSelection
+from app.ai.shared import sanitize_html_xss
 from app.ai.templates.models import GoldenTemplate
 from app.ai.templates.registry import TemplateRegistry
 from app.projects.design_system import BrandPalette, DesignSystem
@@ -20,7 +21,7 @@ from app.qa_engine.repair.pipeline import RepairPipeline
 from app.shared.color import contrast_ratio, relative_luminance
 
 BRAND_FONT = "Inter, 'Helvetica Neue', Arial, sans-serif"
-_TEXT_COLOR_RE = re.compile(r"(?<![\w-])color\s*:\s*(#[0-9a-f]{6})\b", re.IGNORECASE)
+_TEXT_COLOR_RE = re.compile(r"(?<![\w-])color\s*:\s*(#[0-9a-f]{6}\b|rgb\([\d, ]+\))", re.IGNORECASE)
 _BACKGROUND_RE = re.compile(
     r"(?<![\w-])background(?:-color)?\s*:\s*(#[0-9a-f]{6})\b", re.IGNORECASE
 )
@@ -116,6 +117,12 @@ class _Text(NamedTuple):
         return contrast_ratio(relative_luminance(self.color), relative_luminance(self.background))
 
 
+def _hex(color: str) -> str:
+    if color.startswith("rgb"):
+        return "#" + "".join(f"{int(part):02x}" for part in re.findall(r"\d+", color))
+    return color.lower()
+
+
 def _painted_background(tag: Tag) -> str:
     for element in (tag, *tag.parents):
         painted = _BACKGROUND_RE.search(str(element.get("style", "")))
@@ -131,7 +138,7 @@ def _texts(html: str) -> list[_Text]:
     for tag in BeautifulSoup(html, "html.parser").select("[style]"):
         color = _TEXT_COLOR_RE.search(str(tag["style"]))
         if color:
-            texts.append(_Text(tag, color.group(1).lower(), _painted_background(tag)))
+            texts.append(_Text(tag, _hex(color.group(1)), _painted_background(tag)))
     return texts
 
 
@@ -147,7 +154,8 @@ def _rebranded(
         assert template is not None
         source = _texts(template.html)
         assembled = _assemble(registry, name, tokens, preoptimized=True)
-        repaired = RepairPipeline(design_system=ds).run(assembled).html
+        # The blueprint sanitizes between the two, which drops data- attributes.
+        repaired = RepairPipeline(design_system=ds).run(sanitize_html_xss(assembled)).html
         for stage, html in (("assembled", assembled), ("repaired", repaired)):
             output = _texts(html)
             assert len(output) == len(source), f"{name} ({stage}): coloured elements differ"
@@ -233,6 +241,13 @@ def test_brand_without_text_colors_keeps_unsubscribe_link_readable(
             {"heading": "#3f94f7"},
             id="brand-without-white-colours-pale-panel",
         ),
+        pytest.param(
+            "retention_winback",
+            "#fff3e0",
+            BrandPalette(primary="#ffd6e0", secondary="#5b4a42", accent="#c1fba4", text="#5b4a42"),
+            {},
+            id="own-colour-unreadable-on-the-brand-panel",
+        ),
     ],
 )
 def test_text_is_judged_on_its_final_background(
@@ -252,4 +267,45 @@ def test_text_is_judged_on_its_final_background(
             stages.add(stage)
             failures += _unreadable(name, stage, painted)
     assert stages == {"assembled", "repaired"}
+    assert not failures, "\n".join(failures)
+
+
+def test_text_that_refused_a_pale_primary_keeps_its_own_color(registry: TemplateRegistry) -> None:
+    """Otherwise the sweep or the repair gives it the brand's text colour.
+
+    ``.dark-bg`` gets that colour too, so in dark mode the text would disappear. None of these
+    texts has ``dark-text``: their inline colour is what readers see in light and dark mode.
+    """
+    ds = DesignSystem(
+        palette=BrandPalette(
+            primary="#a8e6cf",
+            secondary="#2d4a3e",
+            accent="#ffd3b6",
+            text="#2d4a3e",
+            link="#2d4a3e",
+        )
+    )
+    labels: set[str] = set()
+    failures: list[str] = []
+    for name, stage, pairs in _rebranded(registry, ds):
+        for before, after in pairs:
+            if before.color == "#e84e0f" and before.background == "#ffffff":
+                labels.add(before.tag.get_text(strip=True))
+                assert "dark-text" not in (after.tag.get("class") or [])
+                if after.color != before.color:
+                    failures.append(f"{name} ({stage}): {before.color} became {after.color}")
+    assert {"You're Invited", "New Release", "Reminder", "Contact our support team"} <= labels
+    assert not failures, "\n".join(failures)
+
+
+def test_dark_text_sits_on_a_background_that_turns_dark(registry: TemplateRegistry) -> None:
+    """A painted cell without ``dark-bg`` stays pale while its ``dark-text`` turns light."""
+    failures: list[str] = []
+    for name in registry.names():
+        template = registry.get(name)
+        assert template is not None
+        for tag in BeautifulSoup(template.html, "html.parser").select(".dark-text"):
+            painted = next((t for t in tag.parents if "background" in str(t.get("style"))), None)
+            if painted and "dark-bg" not in (painted.get("class") or []):
+                failures.append(f"{name}: {tag.get_text(strip=True)[:40]}")
     assert not failures, "\n".join(failures)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterable
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from app.qa_engine.repair.pipeline import RepairResult
@@ -122,7 +122,7 @@ class BrandRepair:
 
         behind = text_backgrounds(html, _nearest)
 
-        def _replace_color(match: re.Match[str], backgrounds: Iterable[str] = ()) -> str:
+        def _replace_color(match: re.Match[str], backgrounds: Sequence[str] = ()) -> str:
             color = match.group(0).lower()
             nearest = readable_text_color(color, _nearest(color), backgrounds)
             if nearest.lower() != color:

@@ -247,7 +247,7 @@ class TestPaletteReplacement:
             ),
             pytest.param(
                 '<table><tr><td title="a > b" style="color: {text};">Hi</td></tr></table>',
-                "#1a1a1a",
+                "rgb(26, 26, 26)",
                 id="unpainted-with-gt-in-attribute",
             ),
         ],
@@ -261,6 +261,16 @@ class TestPaletteReplacement:
             DesignTokens(colors={"heading": "#ffffff", "background": "#101010"}),
         )
         assert result == cell.format(bg="#101010", text=expected)
+
+    def test_three_digit_default_is_matched_whole(self) -> None:
+        assembler = TemplateAssembler.__new__(TemplateAssembler)
+        cells = '<td style="color: {};">Hi</td><td style="color: #111827;">Hi</td>'
+        result = assembler._apply_palette_replacement(
+            cells.format("#111"),
+            DefaultTokens(colors={"heading": "#111"}),
+            DesignTokens(colors={"heading": "#ffffff"}),
+        )
+        assert result == cells.format("rgb(17, 17, 17)")
 
 
 class TestFontReplacement:

@@ -8,7 +8,7 @@ import from ``design_sync``.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 
 from bs4 import BeautifulSoup
 from bs4.element import NavigableString
@@ -17,7 +17,9 @@ from bs4.element import NavigableString
 _MIN_READABLE_CONTRAST = 3.0
 
 _START_TAG_RE = re.compile(r"""(?:[^>"']|"[^"]*"|'[^']*')*""")
-_TEXT_COLOR_RE = re.compile(r"(?<![\w-])color\s{0,10}:\s{0,10}(#[0-9a-f]{3,6})\b", re.IGNORECASE)
+_TEXT_COLOR_RE = re.compile(
+    r"(?<![\w-])color\s{0,10}:\s{0,10}(#[0-9a-f]{3,6}\b|rgb\()", re.IGNORECASE
+)
 _BACKGROUND_RE = re.compile(
     r"(?<![\w-])background(?:-color)?\s{0,10}:[^;#\"]{0,200}(#[0-9a-f]{3,6})\b", re.IGNORECASE
 )
@@ -55,7 +57,7 @@ def text_backgrounds(html: str, recolor: Callable[[str], str]) -> dict[int, list
 
     An element without its own colour or background shows its parent's, so one colour can
     stand on several. Backgrounds are given as ``recolor`` will leave them; the unpainted page
-    is white. Only hex colours count. Colours in ``<style>`` and in comments (MSO, VML) belong
+    is white. Only hex backgrounds count. Colours in ``<style>`` and in comments (MSO, VML) belong
     to no element and are left out.
     """
     line_starts = [0, *(m.end() for m in re.finditer("\n", html))]
@@ -76,14 +78,19 @@ def text_backgrounds(html: str, recolor: Callable[[str], str]) -> dict[int, list
     return behind
 
 
-def readable_text_color(own: str, brand: str, backgrounds: Iterable[str]) -> str:
+def _lowest_contrast(color: str, backgrounds: Iterable[str]) -> float:
+    text = relative_luminance(color)
+    ratios = (contrast_ratio(text, relative_luminance(background)) for background in backgrounds)
+    return min(ratios, default=_MIN_READABLE_CONTRAST)
+
+
+def is_readable(color: str, backgrounds: Iterable[str]) -> bool:
+    """Whether text in this colour can be read on all these backgrounds."""
+    return _lowest_contrast(color, backgrounds) >= _MIN_READABLE_CONTRAST
+
+
+def readable_text_color(own: str, brand: str, backgrounds: Sequence[str]) -> str:
     """The brand's text colour, or the text's own where the brand's is unreadable."""
-    behind = [relative_luminance(background) for background in backgrounds]
-
-    def contrast(color: str) -> float:
-        text = relative_luminance(color)
-        return min((contrast_ratio(text, lum) for lum in behind), default=_MIN_READABLE_CONTRAST)
-
-    if contrast(brand) >= _MIN_READABLE_CONTRAST or contrast(brand) >= contrast(own):
+    if is_readable(brand, backgrounds):
         return brand
-    return own
+    return max(brand, own, key=lambda color: _lowest_contrast(color, backgrounds))

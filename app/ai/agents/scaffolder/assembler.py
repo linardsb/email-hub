@@ -20,7 +20,7 @@ from app.ai.agents.schemas.build_plan import (
 from app.ai.templates import GoldenTemplate, TemplateRegistry, get_template_registry
 from app.ai.templates.models import DefaultTokens
 from app.core.logging import get_logger
-from app.shared.color import readable_text_color, text_backgrounds
+from app.shared.color import is_readable, readable_text_color, text_backgrounds
 
 if TYPE_CHECKING:
     from app.projects.design_system import DesignSystem, LogoConfig, SocialLink
@@ -209,7 +209,9 @@ class TemplateAssembler:
         Roles can share a default (``background`` and ``cta_text`` are both white), so the
         CSS property decides: ``background`` never colors text, ``cta_text`` only colors text.
         One pass, so that no role recolors what another role has just written.
-        Text keeps the template's color where the client's cannot be read.
+        Text keeps the template's color where the client's cannot be read. If the template's
+        can, it is written as ``rgb()``: the color sweep and ``BrandRepair`` only recolor hex,
+        so no later step gives that text another client color.
         """
         text: dict[str, str] = {}
         other: dict[str, str] = {}
@@ -235,10 +237,14 @@ class TemplateAssembler:
         def _replace(m: re.Match[str]) -> str:
             prefix, found = m.group(1) or "", m.group(2)
             client_hex = (text if prefix else other).get(found.lower(), found)
-            return prefix + readable_text_color(found, client_hex, behind.get(m.start(2), ()))
+            backgrounds = behind.get(m.start(2), ())
+            color = readable_text_color(found, client_hex, backgrounds)
+            if color != client_hex and is_readable(color, backgrounds):
+                color = "rgb({}, {}, {})".format(*_hex_to_rgb(found))
+            return prefix + color
 
         return re.sub(
-            rf"((?<![\w-])color\s{{0,10}}:\s{{0,10}})?({defaults_re})",
+            rf"((?<![\w-])color\s{{0,10}}:\s{{0,10}})?({defaults_re})(?!\w)",
             _replace,
             html,
             flags=re.IGNORECASE,
@@ -726,6 +732,8 @@ _SAFE_CSS_SPACING_RE = re.compile(r"^[\d.]+(?:px|em|rem)$")
 
 def _hex_to_rgb(h: str) -> tuple[int, int, int]:
     h = h.lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
     return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
 
 

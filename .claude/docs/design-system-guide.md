@@ -53,7 +53,7 @@ API: `GET/PUT/DELETE /api/v1/projects/{id}/design-system`
 5. **Dark mode color replacement**: Map light colors to dark variants
 6. **Brand color sweep** (safety net): Euclidean RGB nearest-match for any remaining off-brand colors
 
-Steps 1 and 6 and `BrandRepair` share one rule, `readable_text_color()` in `app/shared/color.py`: a brand color below 3:1 on the background painted behind the text is not used, and the text keeps its own color.
+Steps 1 and 6 and `BrandRepair` share one rule, `readable_text_color()` in `app/shared/color.py`: a brand color below 3:1 on the background painted behind the text is not used, and the text keeps its own color. Step 1 writes a kept color that can itself be read as `rgb()`. Step 6 and `BrandRepair` only recolor hex, so they leave it alone. Dark-mode backgrounds are not judged.
 
 ### Brand Repair (Stage 8)
 `BrandRepair` in `app/qa_engine/repair/brand.py`:
