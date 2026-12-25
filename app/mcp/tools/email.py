@@ -32,17 +32,24 @@ Uses the caniemail ontology to know exactly which CSS properties each client sup
 Automatically converts modern CSS (gap to margin, flexbox to table layout) to \
 email-safe equivalents with per-client conditional comments where needed.
 
+target_clients takes ontology client ids such as outlook_2019_win or gmail_web (the full list is \
+GET /api/v1/ontology/clients); omit it to use the configured defaults.
+
 Returns compiled HTML with size reduction stats and a list of every CSS conversion applied.
 
 Output: Compiled HTML, original to compiled size comparison, conversion details."""
         if len(html) > _MAX_HTML_SIZE:
             return f"HTML too large ({len(html):,} chars). Maximum is {_MAX_HTML_SIZE:,} chars."
+        from app.email_engine.exceptions import UnknownTargetClientError
+
         try:
             from app.email_engine.css_compiler.compiler import EmailCSSCompiler
 
             compiler = EmailCSSCompiler(target_clients=target_clients)
             result = compiler.compile(html)
             return format_css_compilation(result)
+        except UnknownTargetClientError as exc:
+            return str(exc)
         except Exception:
             logger.exception("mcp.tool_error", tool="css_optimize")
             return "CSS optimization failed due to an internal error."

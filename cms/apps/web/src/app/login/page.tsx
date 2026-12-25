@@ -36,17 +36,24 @@ export default function LoginPage() {
     }
     setFieldErrors({});
 
+    // Middleware sets callbackUrl. Auth.js limits it to this site and returns it as result.url,
+    // on AUTH_URL's origin, which can differ from the address the user opened: push only the path.
+    const redirectTo = new URLSearchParams(window.location.search).get("callbackUrl") ?? "/";
+
     startTransition(async () => {
       const result = await signIn("credentials", {
         username,
         password,
         redirect: false,
+        redirectTo,
       });
 
       if (result?.error) {
         setError("Invalid email or password");
       } else {
-        router.push("/");
+        const to = new URL(result?.url ?? "/", window.location.href);
+        // One leading slash, so a "//host" path cannot leave the site.
+        router.push(`/${to.pathname.replace(/^\/+/, "")}${to.search}${to.hash}`);
         router.refresh();
       }
     });
@@ -57,7 +64,7 @@ export default function LoginPage() {
       <div className="border-border bg-surface-elevated w-full max-w-[24rem] rounded-lg border p-8 shadow-sm">
         <h1 className="text-foreground mb-6 text-center text-2xl font-semibold">{"Sign In"}</h1>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form method="post" onSubmit={handleSubmit} className="space-y-4">
           {error && (
             <div className="bg-badge-danger-bg text-badge-danger-text rounded-md p-3 text-sm">
               {error}
