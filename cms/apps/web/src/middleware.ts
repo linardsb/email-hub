@@ -3,6 +3,8 @@ import { NextFetchEvent, NextRequest, NextResponse } from "next/server";
 import type { AppRole } from "@/auth";
 import type { NextAuthRequest } from "next-auth";
 
+// This file must sit beside src/app: `next dev` does not load it from the package root.
+
 // Route permission map — configure which roles can access each route
 const ROLE_PERMISSIONS: Record<string, AppRole[]> = {
   "/": ["admin", "developer", "viewer"],
@@ -15,10 +17,12 @@ const ROLE_PERMISSIONS: Record<string, AppRole[]> = {
   "/intelligence": ["admin", "developer", "viewer"],
   "/knowledge": ["admin", "developer", "viewer"],
   "/figma": ["admin", "developer", "viewer"],
+  "/design-sync": ["admin", "developer", "viewer"],
   "/briefs": ["admin", "developer", "viewer"],
   "/renderings": ["admin", "developer", "viewer"],
   "/ecosystem": ["admin", "developer", "viewer"],
   "/settings": ["admin", "developer"],
+  "/unauthorized": ["admin", "developer", "viewer"],
 };
 
 const PUBLIC_ROUTES = ["/login"];
@@ -46,7 +50,7 @@ const authorize = auth((request: NextAuthRequest, _event: NextFetchEvent) => {
 
   if (!session?.user || session.error === "RefreshAccessTokenError") {
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+    loginUrl.searchParams.set("callbackUrl", pathname + request.nextUrl.search);
     return NextResponse.redirect(loginUrl);
   }
 
