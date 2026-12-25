@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
@@ -18,6 +19,7 @@ from app.qa_engine.check_config import load_defaults, merge_profile
 from app.qa_engine.checks import ALL_CHECKS
 from app.qa_engine.exceptions import QAOverrideNotAllowedError, QAResultNotFoundError
 from app.qa_engine.models import QAOverride, QAResult
+from app.qa_engine.repair import RepairPipeline
 from app.qa_engine.repository import QARepository
 from app.qa_engine.schemas import (
     BIMICheckRequest,
@@ -47,6 +49,9 @@ from app.qa_engine.schemas import (
     QACheckResult,
     QAOverrideRequest,
     QAOverrideResponse,
+    QARepairRequest,
+    QARepairResponse,
+    QAReport,
     QAResultResponse,
     QARunRequest,
 )
@@ -65,26 +70,18 @@ class QAEngineService:
         self.db = db
         self.repository = QARepository(db)
 
-    async def run_checks(self, data: QARunRequest) -> QAResultResponse:
-        """Run all QA checks against compiled HTML."""
-        operation_id = f"qa-{data.build_id or data.template_version_id or 'adhoc'}"
-        ProgressTracker.start(operation_id, "qa_scan")
-        ProgressTracker.update(
-            operation_id, status=OperationStatus.PROCESSING, progress=0, message="Starting QA scan"
-        )
+    async def _audit(
+        self, html: str, *, project_id: int | None = None, operation_id: str | None = None
+    ) -> QAReport:
+        """Run every enabled check on the HTML and score it. Stores and announces nothing.
 
-        logger.info(
-            "qa_engine.run_started",
-            build_id=data.build_id,
-            template_version_id=data.template_version_id,
-            project_id=data.project_id,
-        )
-
+        ``operation_id`` names a started progress entry to update per check.
+        """
         # Load QA config: defaults + per-project overrides
         profile = load_defaults()
-        if data.project_id:
+        if project_id:
             db_result = await self.db.execute(
-                select(Project.qa_profile).where(Project.id == data.project_id)
+                select(Project.qa_profile).where(Project.id == project_id)
             )
             project_qa_profile = db_result.scalar_one_or_none()
             profile = merge_profile(profile, project_qa_profile)
@@ -92,11 +89,12 @@ class QAEngineService:
         check_results: list[QACheckResult] = []
         total_checks = len(ALL_CHECKS)
         for i, check in enumerate(ALL_CHECKS):
-            ProgressTracker.update(
-                operation_id,
-                progress=int((i / total_checks) * 100),
-                message=f"Running {check.name} ({i + 1}/{total_checks})",
-            )
+            if operation_id:
+                ProgressTracker.update(
+                    operation_id,
+                    progress=int((i / total_checks) * 100),
+                    message=f"Running {check.name} ({i + 1}/{total_checks})",
+                )
             check_config = profile.get_check_config(check.name)
             if check_config and not check_config.enabled:
                 check_results.append(
@@ -109,7 +107,7 @@ class QAEngineService:
                     )
                 )
                 continue
-            result = await check.run(data.html, check_config)
+            result = await check.run(html, check_config)
             check_results.append(result)
 
         # Optionally run resilience check (separate from ALL_CHECKS to avoid recursion)
@@ -122,7 +120,7 @@ class QAEngineService:
             )
             res_config = profile.get_check_config(resilience_check.name)
             if not res_config or res_config.enabled:
-                resilience_result = await resilience_check.run(data.html, res_config)
+                resilience_result = await resilience_check.run(html, res_config)
                 check_results.append(resilience_result)
 
         # Run plugin QA checks (Phase 25.1)
@@ -149,7 +147,7 @@ class QAEngineService:
                     plugin_result: QACheckResult = await registry.sandbox.execute(  # type: ignore[assignment]
                         plugin_name,
                         check_fn,
-                        data.html,
+                        html,
                         check_config,
                         timeout_s=30.0,
                     )
@@ -170,43 +168,67 @@ class QAEngineService:
         overall_score = (
             sum(c.score for c in check_results) / len(check_results) if check_results else 0.0
         )
-        all_passed = passed_count == len(check_results)
+
+        return QAReport(
+            overall_score=round(overall_score, 3),
+            passed=passed_count == len(check_results),
+            checks_passed=passed_count,
+            checks_total=len(check_results),
+            checks=check_results,
+        )
+
+    async def run_checks(self, data: QARunRequest) -> QAResultResponse:
+        """Run all QA checks against compiled HTML."""
+        operation_id = f"qa-{data.build_id or data.template_version_id or 'adhoc'}"
+        ProgressTracker.start(operation_id, "qa_scan")
+        ProgressTracker.update(
+            operation_id, status=OperationStatus.PROCESSING, progress=0, message="Starting QA scan"
+        )
+
+        logger.info(
+            "qa_engine.run_started",
+            build_id=data.build_id,
+            template_version_id=data.template_version_id,
+            project_id=data.project_id,
+        )
+
+        report = await self._audit(data.html, project_id=data.project_id, operation_id=operation_id)
 
         qa_result = await self.repository.create_result(
             build_id=data.build_id,
             template_version_id=data.template_version_id,
-            overall_score=round(overall_score, 3),
-            passed=all_passed,
-            checks_passed=passed_count,
-            checks_total=len(check_results),
+            overall_score=report.overall_score,
+            passed=report.passed,
+            checks_passed=report.checks_passed,
+            checks_total=report.checks_total,
         )
 
         await self.repository.create_checks(
             qa_result_id=qa_result.id,
-            checks=[cr.model_dump() for cr in check_results],
+            checks=[cr.model_dump() for cr in report.checks],
         )
 
         ProgressTracker.update(
             operation_id,
             status=OperationStatus.COMPLETED,
             progress=100,
-            message=f"QA complete: {passed_count}/{len(check_results)} passed",
+            message=f"QA complete: {report.checks_passed}/{report.checks_total} passed",
         )
 
         logger.info(
             "qa_engine.run_completed",
             build_id=data.build_id,
             result_id=qa_result.id,
-            score=round(overall_score, 3),
-            passed=all_passed,
-            checks_passed=passed_count,
+            score=report.overall_score,
+            passed=report.passed,
+            checks_passed=report.checks_passed,
         )
 
-        if not all_passed:
+        if not report.passed:
             from app.notifications.channels import Notification
             from app.notifications.emitter import emit_notification
 
-            failed_checks = [c for c in check_results if not c.passed]
+            failed_checks = [c for c in report.checks if not c.passed]
             names = ", ".join(c.check_name for c in failed_checks[:5])
             await emit_notification(
                 Notification(
@@ -230,8 +252,37 @@ class QAEngineService:
             passed=qa_result.passed,
             checks_passed=qa_result.checks_passed,
             checks_total=qa_result.checks_total,
-            checks=check_results,
+            checks=report.checks,
             created_at=qa_result.created_at,  # pyright: ignore[reportArgumentType]
+        )
+
+    async def repair_html(self, data: QARepairRequest) -> QARepairResponse:
+        """Insert deterministic fixes into existing HTML. Stateless: no row, progress or notification."""
+        before = await self._audit(data.html)
+        result = RepairPipeline(insert_only=True).run(data.html)
+        after = await self._audit(result.html)
+
+        diff = "\n".join(
+            difflib.unified_diff(
+                data.html.splitlines(), result.html.splitlines(), "before", "after", lineterm=""
+            )
+        )
+
+        logger.info(
+            "qa_engine.repair_completed",
+            repair_count=len(result.repairs_applied),
+            warning_count=len(result.warnings),
+            score_before=before.overall_score,
+            score_after=after.overall_score,
+        )
+
+        return QARepairResponse(
+            html=result.html,
+            repairs_applied=result.repairs_applied,
+            warnings=result.warnings,
+            diff=diff,
+            before=before,
+            after=after,
         )
 
     async def run_chaos_test(

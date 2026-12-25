@@ -55,6 +55,9 @@ None matched: a grep of each changed file name gave 0 hits. `phase-53f-brandrepa
 | 14 | `cms/packages/sdk/`, `app/qa_engine/CLAUDE.md` | `make sdk-snapshot && make sdk-local`; a few lines on `/repair`. |
 
 ## Corrections made while building
+- Root cause: counting text that a browser would hide as a comment, 21 seeds lose content on the base, not 18 (observed, T2). The other three are `carousel`, `carousel-animated` and `table`.
+- T11: `BodySizeLimitMiddleware` (`app/core/middleware.py`) answers 413 above 102,400 bytes on every route, `/qa/run` included, so the 500,000-character limit cannot be reached over HTTP. T11 checks it on the schema. The middleware is not changed.
+- Task 14: the SDK snapshot is generated with the feature flags of CI's `sdk-check` job (`CREDENTIALS__ENABLED=true`). Without them, `make sdk-snapshot` drops the credentials routes.
 - Task 1: the planned pattern dropped the old `(?!\[if\s)` guard, so an opener written `<!--[if mso] >` would have fallen through and lost its block. The opener now allows the space and the guard is back.
 - Task 2: the planned `_IMG_RE` was quadratic on `<img` followed by a long run of spaces (2.0 s at 20,000 characters, observed), and the route accepts 500,000. The pattern now ends in a plain `>`, and the trailing ` /` is split off in code.
 - Task 2: the planned fragment opened a quoted value at any quote. HTML opens one only after `=`, so a stray quote (`width="600""`) would have swallowed the tags after it. The fragment follows HTML.
@@ -76,7 +79,7 @@ None matched: a grep of each changed file name gave 0 hits. `phase-53f-brandrepa
 | T8 | `service.repair_html` | a debug case that needs repairs | html contains the input in order; diff has added lines; 14 checks each side; nothing persisted, notified or tracked |
 | T9 | `service.run_checks` | failing HTML after the extraction | still one `create_result`, one `create_checks`, one `qa.check_failed`, progress entry completed |
 | T10 | `POST /api/v1/qa/repair`, service not mocked | a debug case | 200, repaired html, non-empty diff; the session has no `add`, `execute` or `commit` call |
-| T11 | same route | no user; empty html; 500,001 characters | 401; 422; 422 |
+| T11 | same route | no user; empty html; 500,001 characters | 401; 422; refused by the request schema |
 | T12 | `SectionAdapter().adapt` | the `article-2` seed | 3 `href=`, 2 `src=`, 2 conditional markers |
 
 ## Acceptance

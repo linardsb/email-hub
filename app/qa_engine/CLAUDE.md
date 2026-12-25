@@ -18,6 +18,12 @@
 13. `deliverability` — ISP-aware deliverability scoring (disabled by default)
 14. `liquid_syntax` — Liquid template syntax validation
 
+## Repairing existing HTML
+`POST /api/v1/qa/repair` (`QAEngineService.repair_html`) audits a client's own HTML, runs `RepairPipeline(insert_only=True)` and audits the result. No LLM, no sanitiser, nothing stored.
+- **Insert-only contract:** every character of the input is still in the output, in the same order. `RepairPipeline` checks it after each stage. A stage that breaks it is rolled back and named in `warnings`. `SizeRepair` does not run in this mode.
+- **Accept or reject on `diff`.** The `before` and `after` scores are information only.
+- `RepairNode` and `SectionAdapter` use the default mode, which strips ordinary comments and may remove markup.
+
 ## Eval Calibration (Phase 5, Step 5.6)
 QA gate thresholds must align with eval judge findings. After running agent evals (Step 5.4) and error analysis:
 - Compare QA gate pass/fail decisions against judge verdicts
