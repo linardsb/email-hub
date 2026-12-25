@@ -23,7 +23,9 @@ _TEXT_COLOR_RE = re.compile(
 _BACKGROUND_RE = re.compile(
     r"(?<![\w-])background(?:-color)?\s{0,10}:[^;#\"]{0,200}(#[0-9a-f]{3,6})\b", re.IGNORECASE
 )
-_BGCOLOR_RE = re.compile(r"\sbgcolor=[\"']?(#[0-9a-f]{3,6})\b", re.IGNORECASE)
+_BGCOLOR_RE = re.compile(r"\s(?:bg|fill)color=[\"']?(#[0-9a-f]{3,6})\b", re.IGNORECASE)
+# An Outlook-only block, but not the ``<!--[if !mso]><!-->`` opener, whose content is not a comment.
+_CONDITIONAL_RE = re.compile(r"(<!--\[if [^\]]*\]>)(?!<!-->)(.*?)(<!\[endif\]-->)", re.DOTALL)
 
 
 def relative_luminance(hex_color: str) -> float:
@@ -57,13 +59,18 @@ def text_backgrounds(html: str, recolor: Callable[[str], str]) -> dict[int, list
 
     An element without its own colour or background shows its parent's, so one colour can
     stand on several. Each background is a pair: as written, and as ``recolor`` will leave it.
-    The unpainted page is white. Only hex backgrounds count. Colours in ``<style>`` and in
-    comments (MSO, VML) belong to no element and are left out.
+    The unpainted page is white. Only hex backgrounds count; VML's ``fillcolor`` paints like
+    ``bgcolor``. Elements in Outlook-only conditional comments count, as Outlook shows them.
+    Colours in ``<style>`` and in other comments belong to no element and are left out.
     """
     line_starts = [0, *(m.end() for m in re.finditer("\n", html))]
+    # Blank the markers, not the content, so that offsets still point into ``html``.
+    parsed = _CONDITIONAL_RE.sub(
+        lambda m: " " * len(m.group(1)) + m.group(2) + " " * len(m.group(3)), html
+    )
     shown: dict[int, tuple[int | None, tuple[str, str]]] = {}
     behind: dict[int, list[tuple[str, str]]] = {}
-    for tag in BeautifulSoup(html, "html.parser").find_all(True):
+    for tag in BeautifulSoup(parsed, "html.parser").find_all(True):
         start = line_starts[(tag.sourceline or 1) - 1] + (tag.sourcepos or 0)
         source = m.group() if (m := _START_TAG_RE.match(html, start)) else ""
         color, background = shown.get(id(tag.parent), (None, ("#ffffff", "#ffffff")))

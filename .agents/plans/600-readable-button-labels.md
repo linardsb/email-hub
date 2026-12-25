@@ -23,6 +23,7 @@ One owner per fact, no new rule beside them.
 | File | Change |
 |---|---|
 | `app/shared/color.py` | `text_backgrounds` returns `(written, shown)` pairs. `readable_text_color` takes those pairs: brand if readable on shown; else the better of brand and own if it meets `min(3.0, own's contrast as written)`; else black or white, whichever reads better on shown |
+| `app/shared/color.py` (round 2) | `text_backgrounds` parses elements in Outlook-only conditional comments as Outlook shows them (markers blanked, offsets kept) and counts VML `fillcolor` as a painted background, so the VML button label is judged on its repainted roundrect |
 | `app/ai/agents/scaffolder/assembler.py` | `_apply_palette_replacement` maps each text default without a client colour to itself, after the role loop, so it is judged. The `rgb()` freeze applies only when the text keeps its own readable colour; a fallback is written as hex so the sweep and `BrandRepair` can move it to a readable brand colour |
 | `app/qa_engine/repair/brand.py` | Type of `_replace_color`'s backgrounds parameter only |
 | `.claude/docs/design-system-guide.md` | The shared-rule paragraph describes the fallback |
@@ -31,9 +32,10 @@ One owner per fact, no new rule beside them.
 
 | Test | Proves |
 |---|---|
-| `app/shared/tests/test_color.py` (new) | The rule and the bar, directly; template text below 3:1 on an unchanged background keeps its colour |
+| `app/shared/tests/test_color.py` (new) | The black/white fallback and the (written, shown) pairs, directly. `test_off_palette_text_stays_when_the_palette_would_hide_it` covers the bar |
 | `test_assembler_precompiled.py::test_pale_primary_without_cta_text_keeps_button_labels_readable` | Every white label on a painted button reads at least 3:1 in all library templates, assembled and repaired |
 | `test_constraint_injection.py` (LLM-token path) | The palette step alone fixes the label where no sweep or repair runs |
+| `app/components/tests/test_component_tokens.py::test_outlook_button_label_reads_on_a_pale_primary` | The `cta-button` component's VML label ends the same readable colour as its web label |
 | `test_brand_repair.py` | Text that `BrandRepair`'s repaint makes unreadable ends readable |
 
 `test_off_palette_text_stays_when_the_palette_would_hide_it` stays untouched: it guards that template text is not rewritten.
