@@ -17,11 +17,16 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
+
+if TYPE_CHECKING:
+    from app.ai.multimodal import ContentBlock
+    from app.ai.protocols import CompletionResponse
 
 logger = get_logger(__name__)
 
@@ -29,6 +34,36 @@ logger = get_logger(__name__)
 # Bounded to prevent unbounded memory growth.
 _CACHE_MAX_SIZE = 512
 _vlm_cache: dict[str, tuple[str, float]] = {}
+
+# Thinking tokens count towards this limit, so it leaves room for them before the answer.
+_MAX_TOKENS = 4096
+
+
+async def _complete_vision(content_blocks: list[ContentBlock], model: str) -> CompletionResponse:
+    """Send one vision request to the configured provider. Provider errors raise.
+
+    No ``temperature``: newer Claude models reject any value but their default.
+    """
+    from app.ai.protocols import Message
+    from app.ai.registry import get_registry
+
+    provider = get_registry().get_llm(get_settings().ai.provider)
+    return await provider.complete(
+        [Message(role="user", content=content_blocks)],
+        model_override=model,
+        max_tokens=_MAX_TOKENS,
+    )
+
+
+def _first_json_value(text: str) -> Any:  # noqa: ANN401
+    """Decode the first array of objects, or object, in ``text``, whatever surrounds it."""
+    for start in re.finditer(r"\[(?=\s*\{)|\{", text):
+        try:
+            value, _end = json.JSONDecoder().raw_decode(text, start.start())
+        except json.JSONDecodeError:
+            continue  # a bracket in the prose
+        return value
+    raise ValueError("no JSON array or object in the response")
 
 
 @dataclass(frozen=True)
@@ -75,9 +110,7 @@ async def vlm_classify_section(
         return VLMClassificationResult(component_type=slug, confidence=conf)
 
     from app.ai.capability_registry import ModelCapability
-    from app.ai.multimodal import ContentBlock, ImageBlock, TextBlock
-    from app.ai.protocols import CompletionResponse, Message
-    from app.ai.registry import get_registry
+    from app.ai.multimodal import ImageBlock, TextBlock
     from app.ai.routing import resolve_model, resolve_model_by_capabilities
 
     # Resolve vision-capable model
@@ -85,9 +118,6 @@ async def vlm_classify_section(
         requirements={ModelCapability.VISION},
         tier="standard",
     ) or resolve_model("standard")
-
-    registry = get_registry()
-    provider = registry.get_llm(model)
 
     types_list = ", ".join(candidate_types)
     prompt_text = (
@@ -107,16 +137,9 @@ async def vlm_classify_section(
         TextBlock(text=prompt_text),
     ]
 
-    messages = [Message(role="user", content=content_blocks)]
-
     try:
-        response: CompletionResponse = await provider.complete(
-            messages,
-            model=model,
-            temperature=0.0,
-            max_tokens=128,
-        )
-        parsed = json.loads(response.content)
+        response = await _complete_vision(content_blocks, model)
+        parsed = _first_json_value(response.content)
         component_type = str(parsed["component_type"])
         confidence = float(parsed["confidence"])
     except Exception:
@@ -162,6 +185,16 @@ class VLMSectionClassification:
     reasoning: str = ""
     column_layout: str | None = None  # ColumnLayout value or None
     content_signals: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class VLMSectionResponse:
+    """One provider response: the parsed classifications plus what produced them."""
+
+    classifications: dict[str, VLMSectionClassification]
+    content: str  # raw response text
+    model: str
+    usage: dict[str, int] | None
 
 
 # Cache: combined screenshot hash → dict of classifications
@@ -220,8 +253,8 @@ class VLMSectionClassifier:
             return _section_cache[cache_key]
 
         try:
-            result = await asyncio.wait_for(
-                self._call_vlm(frame_screenshots, frame_metadata),
+            response = await asyncio.wait_for(
+                self.request_sections(frame_screenshots, frame_metadata),
                 timeout=settings.design_sync.vlm_classification_timeout,
             )
         except TimeoutError:
@@ -234,32 +267,37 @@ class VLMSectionClassifier:
         # Cache result (bounded)
         if len(_section_cache) >= _SECTION_CACHE_MAX_SIZE:
             _section_cache.clear()
-        _section_cache[cache_key] = result
-        return result
+        _section_cache[cache_key] = response.classifications
+        return response.classifications
 
-    async def _call_vlm(
+    async def request_sections(
         self,
         frame_screenshots: dict[str, bytes],
         frame_metadata: list[dict[str, Any]],
-    ) -> dict[str, VLMSectionClassification]:
+        *,
+        model: str | None = None,
+    ) -> VLMSectionResponse:
+        """Make one classification request: no flag, cache or timeout.
+
+        Provider errors raise. An answer that arrived but cannot be used gives
+        empty ``classifications`` with the raw ``content``.
+
+        Args:
+            frame_screenshots: As for ``classify_sections``.
+            frame_metadata: As for ``classify_sections``.
+            model: Model id to use instead of the configured one.
+        """
         from app.ai.capability_registry import ModelCapability
-        from app.ai.multimodal import ContentBlock, ImageBlock, TextBlock
-        from app.ai.protocols import CompletionResponse, Message
-        from app.ai.registry import get_registry
+        from app.ai.multimodal import ImageBlock, TextBlock
         from app.ai.routing import resolve_model, resolve_model_by_capabilities
 
-        settings = get_settings()
-
-        # Resolve model — prefer config override, then vision-capable
-        model_id = settings.design_sync.vlm_classification_model
+        # Resolve model — prefer the caller's, then config override, then vision-capable
+        model_id = model or get_settings().design_sync.vlm_classification_model
         if not model_id:
             model_id = resolve_model_by_capabilities(
                 requirements={ModelCapability.VISION},
                 tier="standard",
             ) or resolve_model("standard")
-
-        registry = get_registry()
-        provider = registry.get_llm(model_id)
 
         # Build multimodal message: system prompt + images + metadata
         section_types = _get_section_types()
@@ -311,16 +349,13 @@ class VLMSectionClassifier:
                 )
             )
 
-        messages = [Message(role="user", content=content_blocks)]
-
-        response: CompletionResponse = await provider.complete(
-            messages,
-            model=model_id,
-            temperature=0.0,
-            max_tokens=1024,
+        response = await _complete_vision(content_blocks, model_id)
+        return VLMSectionResponse(
+            classifications=self._parse_response(response.content, frame_screenshots),
+            content=response.content,
+            model=response.model,
+            usage=response.usage,
         )
-
-        return self._parse_response(response.content, frame_screenshots)
 
     def _parse_response(
         self,
@@ -329,8 +364,8 @@ class VLMSectionClassifier:
     ) -> dict[str, VLMSectionClassification]:
         """Parse VLM JSON array response into classification dict."""
         try:
-            parsed = json.loads(content)
-        except json.JSONDecodeError:
+            parsed = _first_json_value(content)
+        except ValueError:
             logger.warning("design_sync.vlm_classification.parse_error")
             return {}
 
@@ -352,11 +387,20 @@ class VLMSectionClassifier:
             if section_type not in _get_section_types():
                 section_type = "unknown"
 
-            confidence = float(item.get("confidence", 0.0))
+            try:
+                confidence = float(item.get("confidence", 0.0))
+            except (TypeError, ValueError):
+                logger.warning("design_sync.vlm_item_malformed", node_id=nid)
+                continue
             col_layout: str | None = item.get("column_layout")
             if col_layout is not None:
                 col_layout = str(col_layout)
-            raw_signals: list[Any] = list(item.get("content_signals", []))
+            signals = item.get("content_signals")
+            raw_signals = (
+                cast(list[Any], signals)  # type: ignore[redundant-cast]
+                if isinstance(signals, list)
+                else []
+            )
             results[nid] = VLMSectionClassification(
                 node_id=nid,
                 section_type=section_type,

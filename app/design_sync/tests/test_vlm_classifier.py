@@ -8,6 +8,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.ai.protocols import CompletionResponse
+from app.ai.registry import get_registry
+from app.core.resilience import CircuitBreaker
 from app.design_sync.vlm_classifier import (
     _CACHE_MAX_SIZE,
     _vlm_cache,
@@ -32,7 +34,7 @@ def _clear_cache() -> None:
     clear_vlm_cache()
 
 
-def _mock_settings(*, enabled: bool = True) -> Any:
+def _mock_settings(*, enabled: bool = True, provider: str = "test") -> Any:
     """Patch get_settings with vlm_fallback_enabled."""
     mock_ds = type(
         "DS",
@@ -42,7 +44,8 @@ def _mock_settings(*, enabled: bool = True) -> Any:
             "low_match_confidence_threshold": 0.6,
         },
     )()
-    mock_s = type("S", (), {"design_sync": mock_ds})()
+    mock_ai = type("AI", (), {"provider": provider})()
+    mock_s = type("S", (), {"design_sync": mock_ds, "ai": mock_ai})()
     return patch("app.design_sync.vlm_classifier.get_settings", return_value=mock_s)
 
 
@@ -201,6 +204,28 @@ class TestVLMClassifySection:
         assert len(_vlm_cache) == 1
 
 
+class TestWithRealRegistry:
+    async def test_resolves_configured_provider(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The registry is keyed by provider name; the model travels as an override."""
+        provider = _make_provider('{"component_type": "hero-block", "confidence": 0.9}')
+        providers: dict[str, Any] = get_registry()._llm_providers
+        monkeypatch.setitem(providers, "fake-provider", lambda: provider)
+        monkeypatch.setattr("app.ai.registry._llm_breaker", CircuitBreaker(name="test"))
+
+        with (
+            _mock_settings(provider="fake-provider"),
+            patch("app.ai.routing.resolve_model_by_capabilities", return_value="vision-x"),
+        ):
+            result = await vlm_classify_section(_FAKE_SCREENSHOT, _CANDIDATE_TYPES)
+
+        assert result is not None
+        assert result.component_type == "hero-block"
+        assert provider.complete.await_args.kwargs == {
+            "model_override": "vision-x",
+            "max_tokens": 4096,
+        }
+
+
 class TestMatchSectionWithVLMFallback:
     @pytest.mark.asyncio
     async def test_low_confidence_triggers_vlm(self) -> None:
@@ -230,7 +255,8 @@ class TestMatchSectionWithVLMFallback:
                 "low_match_confidence_threshold": 0.6,
             },
         )()
-        mock_s = type("S", (), {"design_sync": mock_ds})()
+        mock_ai = type("AI", (), {"provider": "test"})()
+        mock_s = type("S", (), {"design_sync": mock_ds, "ai": mock_ai})()
 
         with (
             patch(
