@@ -60,10 +60,11 @@ describe("middleware", () => {
     });
   });
 
+  // Admin is asked for every page below.
   describe("routes open to every role", () => {
     it.each(
       ["/design-sync", "/unauthorized"].flatMap((route) =>
-        ["admin", "developer", "viewer"].map((role) => [route, role]),
+        ["developer", "viewer"].map((role) => [route, role]),
       ),
     )("opens %s for %s", async (route, role) => {
       mockAuth.mockResolvedValue({ user: { role } });

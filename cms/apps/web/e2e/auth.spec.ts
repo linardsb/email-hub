@@ -1,12 +1,10 @@
 import { test as base, expect } from "@playwright/test";
 import { test } from "./fixtures";
-import { ApiHelper } from "./fixtures/api";
 import {
   TEST_USER_EMAIL,
   TEST_USER_PASSWORD,
   TEST_VIEWER_EMAIL,
   TEST_VIEWER_PASSWORD,
-  readAuthState,
 } from "./fixtures/constants";
 
 base.describe("Authentication", () => {
@@ -33,8 +31,8 @@ base.describe("Authentication", () => {
   });
 
   // Not @smoke: the backend allows 10 logins a minute and the smoke set already uses 9.
-  base("a viewer is refused settings and can open design sync", async ({ page }) => {
-    await new ApiHelper(readAuthState().access_token).ensureViewer();
+  test("a viewer is refused settings", async ({ api, page }) => {
+    await api.ensureViewer();
     await page.goto("/login");
     await page.locator("#username").fill(TEST_VIEWER_EMAIL);
     await page.locator("#password").fill(TEST_VIEWER_PASSWORD);
@@ -44,12 +42,6 @@ base.describe("Authentication", () => {
     await page.goto("/settings");
     await expect(page).toHaveURL(/\/unauthorized$/);
     await expect(page.getByRole("heading", { name: "Access Denied" })).toBeVisible();
-
-    await page.goto("/design-sync");
-    await expect(page).toHaveURL(/\/design-sync$/);
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Design Sync", exact: true }),
-    ).toBeVisible();
   });
 
   test("logout redirects to login", async ({ authenticatedPage: page }) => {

@@ -15,11 +15,11 @@ Loop: R-PIV (bug). Sources: https://github.com/linardsb/email-hub/issues/596, ht
 | File | Change |
 |---|---|
 | `cms/apps/web/src/middleware.ts` | Moved from `cms/apps/web/middleware.ts`. `/design-sync` and `/unauthorized` added to `ROLE_PERMISSIONS` for all three roles. `callbackUrl` keeps the query string. |
-| `cms/apps/web/src/middleware.test.ts` | Both routes open for each role; every `page.tsx` under `src/app` is mapped or public, so a new page cannot be missed; the query string is kept. |
-| `cms/apps/web/e2e/auth.spec.ts` | `@smoke`: a page opened without a session redirects to login. Full suite only: a viewer gets Access Denied on `/settings` and can open `/design-sync`. |
+| `cms/apps/web/src/middleware.test.ts` | Both routes open for developer and viewer; every `page.tsx` under `src/app` is mapped or public (asked as admin), so a new page cannot be missed; the query string is kept. |
+| `cms/apps/web/e2e/auth.spec.ts` | `@smoke`: a page opened without a session redirects to login. Full suite only: a viewer gets Access Denied on `/settings`. |
 | `cms/apps/web/e2e/fixtures/` | The viewer account's constants and `ApiHelper.ensureViewer()`. |
 
-The viewer browser test is not `@smoke`: the backend allows 10 logins a minute per address, and the smoke set uses 9 (global setup plus 8 tests).
+The viewer browser test is the only one that covers a viewer refused `/settings`, and CI does not run it. It is not `@smoke`: the backend allows 10 logins a minute per address, and the smoke set uses 9 (global setup plus 8 tests).
 
 ## Not doing
 
