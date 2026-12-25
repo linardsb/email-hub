@@ -62,8 +62,10 @@ class TestStructureRepair:
             '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">',
             "<!-- Client header -->\n<!doctype html>",
             "<!--[if !mso]><!--><!doctype html>",
+            '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" '
+            '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd" [<!ENTITY nbsp "&#160;">]>',
         ],
-        ids=["xhtml", "comment_first", "after_shown_conditional"],
+        ids=["xhtml", "comment_first", "after_shown_conditional", "internal_subset"],
     )
     def test_adds_skeleton_after_the_existing_doctype(self, doctype: str) -> None:
         result = StructureRepair().repair(f"{doctype}\n<table><tr><td>hi</td></tr></table>").html

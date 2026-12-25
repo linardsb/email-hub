@@ -7,7 +7,10 @@ import re
 from app.qa_engine.repair.accessibility import HTML_TAG_RE
 from app.qa_engine.repair.pipeline import RepairResult
 
-_COMMENT_OR_DOCTYPE_RE = re.compile(r"<!--|<!DOCTYPE\b[^<>]*>\n?", re.IGNORECASE)
+# A doctype may declare entities in an "[...]" part, which holds "<" and ">".
+_COMMENT_OR_DOCTYPE_RE = re.compile(
+    r"<!--|<!DOCTYPE\b[^<>\[]*(?:\[[^\]]{0,2000}\]\s*)?>\n?", re.IGNORECASE
+)
 
 
 def _find_doctype(html: str) -> re.Match[str] | None:
