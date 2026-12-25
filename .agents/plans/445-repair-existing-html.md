@@ -16,7 +16,7 @@ Fix the size-stage comment bug in this PR first; a stateless backend route in `a
 - Persisting a repair, or linking it to a template version.
 - `project_id` or a design system on the route: `BrandRepair` rewrites the client's colours, and a project id brings an access check nobody asked for.
 - An MCP tool for repair, or a blueprint with another entry node.
-- The `html[:8000]` truncation in `scaffolder_node.py`: tracked in the deferred ledger.
+- The `html[:8000]` truncation in `scaffolder_node.py`: tracked separately (see the issue).
 - Stripping of ordinary comments for the two existing callers: section markers still go there. Only insert-only mode keeps them.
 - `_balance_mso_conditionals` in `app/ai/agents/outlook_fixer/mso_repair.py`, which removes the last closer and not the orphaned one. The guard protects the new route; other callers keep the bug. Reported, not fixed.
 - `_NON_MSO_OPENER_RE` and `_NON_MSO_CLOSER_RE` in `app/qa_engine/mso_parser.py`, which miss `<!--[if !mso]><!-- -->` and `<!-- <![endif]-->`. Reported, not fixed.
@@ -28,7 +28,7 @@ Fix the size-stage comment bug in this PR first; a stateless backend route in `a
 About 455 lines (`expected`): code 185 (tasks 1 to 7), tests 270 (tasks 8 to 13). Docs, the plan and the generated SDK are not counted.
 
 ## Decisions
-- D1: Insert-only is the contract: every character of the input is still in the output, in the same order. It answers the issue's question 2, and it means the diff only adds.
+- D1: Insert-only is the contract: every character of the input is still in the output, in the same order. It answers the issue's question 2, and it means a reviewer never has to look for something missing. The diff is by line, so a line that gained an attribute still shows as one `-` and one `+`.
 - D2: `RepairPipeline` enforces it at run time through its existing rollback idea. A hand-picked stage list alone fails on client HTML: an orphaned `<![endif]-->` makes `MSORepair` delete the last closer in the file (`app/ai/agents/outlook_fixer/mso_repair.py:120-129`), and the text after that block disappears.
 - D3: One stage list. `_default_stages` leaves out `SizeRepair` when `insert_only` is set. `BrandRepair` stays in the list and does nothing, because the route passes no design system.
 - D4: The guard cannot see an insertion in the wrong place, so the two stages that do that on real client markup are fixed here (tasks 2 and 3).
@@ -61,6 +61,8 @@ None matched: a grep of each changed file name gave 0 hits. `phase-53f-brandrepa
 - Task 1: the planned pattern dropped the old `(?!\[if\s)` guard, so an opener written `<!--[if mso] >` would have fallen through and lost its block. The opener now allows the space and the guard is back.
 - Task 2: the planned `_IMG_RE` was quadratic on `<img` followed by a long run of spaces (2.0 s at 20,000 characters, observed), and the route accepts 500,000. The pattern now ends in a plain `>`, and the trailing ` /` is split off in code.
 - Task 2: the planned fragment opened a quoted value at any quote. HTML opens one only after `=`, so a stray quote (`width="600""`) would have swallowed the tags after it. The fragment follows HTML.
+- Task 2: Liquid tags outside quotes (`<table {% if n > 1 %}...>`) are read whole too. An insertion inside one broke the template.
+- Task 3: a doctype inside a comment does not count, or the skeleton would land in that comment.
 - Task 2: the replacements wrote the tag name in lowercase, so one `<TABLE>` would have rolled back the whole stage in insert-only mode. The matched tag is now kept as written.
 
 ## Tests

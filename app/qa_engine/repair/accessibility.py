@@ -6,11 +6,14 @@ import re
 
 from app.qa_engine.repair.pipeline import RepairResult
 
-# The attributes of a tag. As in HTML, a quote opens a value only after "=", and a quoted value may
-# hold ">" (Liquid, for example); a stray quote is an ordinary character.
-_ATTRS = r"""((?:[^<>=]|=(?!\s*["'])|=\s*"[^"]*"|=\s*'[^']*')*)"""
+# The attributes of a tag. Quoted values and Liquid tags are read whole, since both may hold ">".
+# As in HTML, a quote opens a value only after "="; a stray quote is an ordinary character.
+_ATTRS = (
+    r"""((?:[^<>={]|=(?!\s*["'])|=\s*"[^"]*"|=\s*'[^']*'"""
+    r"""|\{(?![{%])|\{%[^%]{0,500}%\}|\{\{[^{}]{0,500}\}\})*)"""
+)
 
-_HTML_TAG_RE = re.compile(rf"<html\b{_ATTRS}>", re.IGNORECASE)
+HTML_TAG_RE = re.compile(rf"<html\b{_ATTRS}>", re.IGNORECASE)
 _LANG_ATTR_RE = re.compile(r"\blang\s*=", re.IGNORECASE)
 
 # Layout table: <table> without data-content attribute
@@ -38,7 +41,7 @@ class AccessibilityRepair:
         result = html
 
         # 1. Add lang="en" to <html> if missing
-        html_match = _HTML_TAG_RE.search(result)
+        html_match = HTML_TAG_RE.search(result)
         if html_match and not _LANG_ATTR_RE.search(html_match.group(1)):
             insert_pos = html_match.end() - 1
             result = result[:insert_pos] + ' lang="en"' + result[insert_pos:]
@@ -83,8 +86,10 @@ class AccessibilityRepair:
                 return m.group(0)
             img_count += 1
             tag = m.group(0)
-            # Insert before the end of the tag: optional whitespace, optional "/", ">"
-            before_end = tag[:-1].rstrip().removesuffix("/").rstrip()
+            # Insert before " />" or ">". A "/" right after an unquoted value belongs to the value.
+            before_end = tag[:-1].rstrip()
+            if before_end.endswith(("'/", '"/')) or before_end[-2:-1].isspace():
+                before_end = before_end.removesuffix("/").rstrip()
             return f'{before_end} alt=""{tag[len(before_end) :]}'
 
         result = _IMG_RE.sub(_add_alt, result)

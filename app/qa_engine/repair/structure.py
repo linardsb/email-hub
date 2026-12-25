@@ -4,7 +4,21 @@ from __future__ import annotations
 
 import re
 
+from app.qa_engine.repair.accessibility import HTML_TAG_RE
 from app.qa_engine.repair.pipeline import RepairResult
+
+_COMMENT_OR_DOCTYPE_RE = re.compile(r"<!--|<!DOCTYPE\b[^<>]*>\n?", re.IGNORECASE)
+
+
+def _find_doctype(html: str) -> re.Match[str] | None:
+    """Return the first doctype that is not inside a comment."""
+    match = _COMMENT_OR_DOCTYPE_RE.search(html)
+    while match and match.group() == "<!--":
+        comment_end = html.find("-->", match.start() + 2)  # "<!-->" is a whole comment
+        if comment_end == -1:
+            return None
+        match = _COMMENT_OR_DOCTYPE_RE.search(html, comment_end + 3)
+    return match
 
 
 class StructureRepair:
@@ -19,13 +33,13 @@ class StructureRepair:
         result = html
 
         # Add DOCTYPE if missing (a comment or ESP code may stand before it)
-        if not re.search(r"<!DOCTYPE\b", result, re.IGNORECASE):
+        if not _find_doctype(result):
             result = "<!DOCTYPE html>\n" + result
             repairs.append("added_doctype")
 
         # Add <html> wrapper if missing
         if not re.search(r"<html[\s>]", result, re.IGNORECASE):
-            doctype_match = re.search(r"<!DOCTYPE[^>]*>\n?", result, re.IGNORECASE)
+            doctype_match = _find_doctype(result)
             if doctype_match:
                 insert_pos = doctype_match.end()
                 result = result[:insert_pos] + "<html>\n" + result[insert_pos:] + "\n</html>"
@@ -33,7 +47,7 @@ class StructureRepair:
 
         # Add <head> if missing (insert after <html...>)
         if not re.search(r"<head[\s>]", result, re.IGNORECASE):
-            html_tag_match = re.search(r"<html[^>]*>", result, re.IGNORECASE)
+            html_tag_match = HTML_TAG_RE.search(result)
             if html_tag_match:
                 insert_pos = html_tag_match.end()
                 result = result[:insert_pos] + "\n<head></head>" + result[insert_pos:]

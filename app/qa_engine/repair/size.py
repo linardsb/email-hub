@@ -6,11 +6,12 @@ import re
 
 from app.qa_engine.repair.pipeline import RepairResult
 
-# A conditional opener is one token with the comment that directly follows it: `<!--[if !mso]><!-->`
-# and `<!--[if !mso]><!-- -->` are how other clients come to see the content. That token (group 1)
-# is kept, and so are both forms of the closer. Any other comment matches the second alternative.
+# A conditional opener is one token (group 1) and is kept, with the comment that directly follows it
+# when that comment is what shows the content to other clients: `<!--[if !mso]><!-->`,
+# `<!--[if !mso]><!-- note -->`. Both forms of the closer are kept. Any other comment is stripped.
 _COMMENT_RE = re.compile(
-    r"(<!--\[if\b[^\]<>]*\]\s*>(?:\s*<!--(?:-?>|.*?-->))?)"
+    r"(<!--\[if\b[^\]<>!]*![^\]<>]*\]\s*>(?:\s*<!--(?:-?>|.*?-->))?"
+    r"|<!--\[if\b[^\]<>]*\]\s*>(?:\s*<!--(?:-?>|\s*-->))?)"
     r"|<!--(?!\[if\b)(?!\[endif)(?!\s*<!\[endif)(?:-?>|.*?-->)",
     re.DOTALL | re.IGNORECASE,
 )
