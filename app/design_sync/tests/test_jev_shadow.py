@@ -49,6 +49,7 @@ from app.design_sync.jev_shadow.shadow import (
     run_jev_shadow,
 )
 from app.design_sync.tests.jev_shadow_capture import CapturedCase, capture_case
+from app.design_sync.tests.ladder_harness import load_target_sections
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
@@ -791,6 +792,12 @@ def test_implied_sections_counts_a_shared_section_once(tmp_path: Path) -> None:
     path.write_text(_BOUNDARY_LABELS)
     # Three candidates, one holding 2 sections, one section shared across a join: 3 + 1 - 1.
     assert script.implied_sections(script._load_labels(path)) == {"5": 3}
+
+
+def test_mammut_target_is_the_count_its_labels_imply() -> None:
+    script = _report_script()
+    implied = script.implied_sections(script._load_labels(script.DEFAULT_LABELS_O5))
+    assert load_target_sections()["10"] == implied["10"]
 
 
 def test_boundary_summary_prints_every_row_and_the_constant_answer(

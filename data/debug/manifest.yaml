@@ -43,11 +43,11 @@ cases:
     visual_threshold: 0.95
 
   - id: "10"
-    name: "Mammut Duvet Day — 18-section campaign (multi-hero, editorial, product grid, nav, footer)"
+    name: "Mammut Duvet Day — 12-section campaign (multi-hero, editorial, product grid, nav, footer)"
     source: "The Ultimate Email Design System (Community)"
     figma_node: "2833-1135"
-    sections: 12  # converter current (band grouping on, 53 D1); target is 18 (see reference HTML)
-    target_sections: 18
+    sections: 12  # converter current (band grouping on, 53 D1) — on target
+    target_sections: 12  # visual bands, counted from jev_shadow_labels_o5.yaml (#448); the hand build has 18 component blocks plus spacers
     status: active
     design_image: false
     visual_threshold: 0.95

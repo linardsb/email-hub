@@ -55,7 +55,7 @@ Section-count ladder (`data/debug/ladder_snapshot.json`, A2 target gate):
 | 7 | LEGO | **8** | 8 | **strict** |
 | 8 | performance_reimagined | **10** | 10 | **strict** |
 | 9 | slate | **8** | 8 | **strict** |
-| 10 | mammut | 12 | 18 | xfail — **below-candidate residual, see §4** |
+| 10 | mammut | **12** | 12 | **strict** (target restated from 18 by #448, see §4) |
 
 - Band grouping (`DESIGN_SYNC__BAND_GROUPING_ENABLED`) default **ON** since D1 (`50c691b2`);
   env var is the kill switch, cull by 2026-09-10.
@@ -145,7 +145,7 @@ six benefit cards stacked and image-above-text; G7–G9 then netted c7 back to t
 c8's −0.017 is a minor hero/spacing trade (the Ferrari mark renders large; no
 content loss). The section-count ladder is **unchanged at 13/9/8/10/8/12**
 (`data/debug/ladder_snapshot.json`) — G1–G9 is render-only work and does not move section
-counts; the mammut 12-vs-18 under-count (§4) stands, and c10's `section_min 0.067` is that
+counts; mammut renders its 12 visual bands (§4), and c10's `section_min 0.067` is that
 region's oversized decorative nav arrows, not a blank.
 
 *Composite eyeball (asset-coverage sanity, all 6 fixtures):* every design image renders except
@@ -181,8 +181,8 @@ serve field-less snapshots — re-sync once before judging fidelity or parity.
 
 | Residual | Tracker | State |
 |---|---|---|
-| **Mammut below-candidate under-count (12 vs 18).** The gap sits below the candidate row (raw-tree bands = 12); zero peelable `wrapper → single section → ≥2 column` shapes exist in case 10, so neither the D3 one-level peel **nor a fork-(b) faithful tree walk** reaches the missing 6 sections. Naive deep recursion was prototyped and REJECTED (over-segments: LEGO 8→18, maap 9→19). | `phase-53-d3-mammut-below-candidate-undercount` (deferred-items) | Open — needs a content-aware deep-segmentation seam; no current path to convergence |
-| A2 semantic under-count gate: only case 10 still xfails (`SEMANTIC_UNDERCOUNT_CASES = {"10"}`); advisory `collect_metrics` still reads converter-current counts (`regression_runner.py:168`) | `phase-53-a2-advisory-section-gate` (deferred-items) | Strict for 5/6/7/8/9 since the D3 ship (2026-06-12); only the mammut residual + the advisory-metrics circularity remain |
+| **Mammut below-candidate under-count (12 against a target of 18 until #448).** The gap sat below the candidate row (raw-tree bands = 12); zero peelable `wrapper → single section → ≥2 column` shapes exist in case 10, so neither the D3 one-level peel **nor a fork-(b) faithful tree walk** reached the other 6 blocks. Naive deep recursion was prototyped and REJECTED (over-segments: LEGO 8→18, maap 9→19). | `phase-53-d3-mammut-below-candidate-undercount` (deferred-items) | **Closed (#448)** — no section was missing. A section is a visual band or block (operator's decision), and blind labels under that rule count 12 (`data/debug/jev_shadow_labels_o5.yaml`); 18 counted the hand build's component blocks, spacers left out |
+| A2 section-count gate: advisory `collect_metrics` still reads converter-current counts (`regression_runner.py:168`) | `phase-53-a2-advisory-section-gate` (deferred-items) | Strict for 5 to 10 (5 to 9 since the D3 ship, 2026-06-12; 10 since #448); only the advisory-metrics circularity remains |
 | Typography schema cap: `email-design-document-v1.json` `tokens.typography maxItems:200` vs LEGO's 234 emitted entries — latent because the converter path never calls `EmailDesignDocument.validate()` | `phase-53.7-typography-maxitems-cap` (deferred-items) | Open — fix before schema-validating any persisted document |
 | Asset re-export prerequisite: `data/debug/*/assets/` are gitignored; a fresh clone must re-run `scripts/export-case-assets.py` with a `FIGMA_TOKEN`; CI runs the pixel metric on case 5's committed PNGs only | `phase-53.7-asset-reexport-prerequisite` (deferred-items) | Open — same variance class §A1 warned about; surfaced, not resolved |
 | VLM verify→correct loop: dead on the default path (`vlm_verify_enabled=False`; correction applicator is property-only — cannot add/remove/reorder/merge sections; internal metric returns 1.0 on empty input) | **53.4 — RETIRED 2026-06-12** (`.agents/plans/53-4-vlm-retirement.md`) | Flag deprecated, cull 2026-09-10; reopen conditions documented; `vlm_fallback_enabled` (matcher classification) unaffected |

@@ -458,7 +458,7 @@
   },
   "10": {
     "name": "mammut-duvet-day",
-    "target": 18,
+    "target": 12,
     "candidates": 12,
     "analyzed": 17,
     "rendered": 12,
