@@ -1,8 +1,11 @@
 """Unit tests for RepairPipeline orchestrator."""
 
+from pathlib import Path
 from unittest.mock import patch
 
 from app.qa_engine.repair.pipeline import RepairPipeline, RepairResult
+
+_DEBUG_CASE_7 = Path(__file__).resolve().parents[4] / "data/debug/7/expected.html"
 
 
 class _FailingStage:
@@ -193,3 +196,14 @@ class TestRepairNode:
 
         assert result.status == "success"
         assert "no repairs needed" in result.details
+
+    async def test_execute_keeps_links_in_non_outlook_blocks(self) -> None:
+        from app.ai.blueprints.nodes.repair_node import RepairNode
+        from app.ai.blueprints.protocols import NodeContext
+
+        html = _DEBUG_CASE_7.read_text("utf-8")
+        assert html.count("href=") == 30
+
+        result = await RepairNode().execute(NodeContext(html=html))
+
+        assert result.html.count("href=") == 30

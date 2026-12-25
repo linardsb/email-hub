@@ -1,5 +1,7 @@
 """Unit tests for individual repair stages."""
 
+import pytest
+
 from app.qa_engine.repair.accessibility import AccessibilityRepair
 from app.qa_engine.repair.dark_mode import DarkModeRepair
 from app.qa_engine.repair.links import LinkRepair
@@ -197,6 +199,30 @@ class TestSizeRepair:
         html = "<!--[if gte mso 9]><xml><![endif]-->"
         result = stage.repair(html)
         assert "<!--[if gte mso 9]>" in result.html
+
+    @pytest.mark.parametrize(
+        ("opener", "closer"),
+        [
+            ("<!--[if !mso]><!-->", "<!--<![endif]-->"),
+            ("<!--[if !mso]><!-- -->", "<!--<![endif]-->"),
+            ("<!--[IF !MSO]><!-->", "<!--<![ENDIF]-->"),
+            ("<!--[if !mso] ><!-->", "<!--<![endif]-->"),
+            ("<!--[if !mso]><!-->", "<!-- <![endif]-->"),
+        ],
+    )
+    def test_strips_only_ordinary_comments_around_shown_content(
+        self, opener: str, closer: str
+    ) -> None:
+        note = "<!-- note -->"
+        html = f'{note}{opener}Hi {note}<a href="u">link</a>{closer}{note} bye'
+        assert SizeRepair().repair(html).html == html.replace(note, "")
+
+    def test_keeps_outlook_block_with_space_in_opener(self) -> None:
+        html = "<!--[if mso] ><td>outlook</td><![endif]-->"
+        assert SizeRepair().repair(f"{html}<!-- note -->").html == html
+
+    def test_empty_comment_does_not_hide_the_text_after_it(self) -> None:
+        assert SizeRepair().repair("a<!-->b<!-- note -->c").html == "abc"
 
 
 class TestLinkRepair:
