@@ -53,9 +53,9 @@ LADDER_SNAPSHOT_PATH = _DEBUG_DIR / "ladder_snapshot.json"
 
 # ── target_sections source ───────────────────────────────────────
 # NOTE: the *design target* lives ONLY in the top-level data/debug/manifest.yaml
-# (keyed by case id). The per-case manifest.yaml's ``sections.count`` is pinned
-# to the converter's own (broken) output, so reading it would make the ladder
-# circular. See plan §2.2.
+# (keyed by case id). The per-case manifest.yaml's ``sections.count`` was
+# recorded by hand from the converter's own output and is stale for cases 5 and 6,
+# so it is not a design target. See plan §2.2.
 
 
 def load_target_sections() -> dict[str, int]:

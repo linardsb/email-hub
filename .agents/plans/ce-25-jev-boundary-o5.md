@@ -84,7 +84,7 @@ No band spans two candidates, so today's pair answer is always `different`.
 10. Let M be the implied count for case 10 (D5). A ruled change of definition, not a baseline moved to pass a check.
     - **Always**: `data/debug/manifest.yaml` case 10, `data/debug/10/manifest.yaml`,
       `docs/converter-fidelity-ceiling.md` sections 3 and 4, `.agents/plans/converter-epic-slices.md`, both ledger
-      entries, `data/debug/ladder_snapshot.json` (case 10's `target` only).
+      entries, `data/debug/ladder_snapshot.json` (case 10's `target`; after review also five stale `bags` counts).
     - **If M = 12**: delete `SEMANTIC_UNDERCOUNT_CASES`, `SEMANTIC_UNDERCOUNT_REASON` and the xfail branches that read
       them, update `baselines-and-gates.md`, close the mammut ledger entry.
     - **If M is not 12**: keep them, rewrite the reason with M and its direction, leave the ledger entry open.
