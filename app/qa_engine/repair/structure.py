@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from app.qa_engine.repair.accessibility import HTML_TAG_RE
+from app.qa_engine.repair.accessibility import HTML_TAG_RE, find_tag
 from app.qa_engine.repair.pipeline import RepairResult
 
 # A doctype may declare entities in an "[...]" part, which holds "<" and ">".
@@ -41,7 +41,7 @@ class StructureRepair:
             repairs.append("added_doctype")
 
         # Add <html> wrapper if missing
-        if not re.search(r"<html[\s>]", result, re.IGNORECASE):
+        if not find_tag(HTML_TAG_RE, result):
             doctype_match = _find_doctype(result)
             if doctype_match:
                 insert_pos = doctype_match.end()
@@ -50,7 +50,7 @@ class StructureRepair:
 
         # Add <head> if missing (insert after <html...>)
         if not re.search(r"<head[\s>]", result, re.IGNORECASE):
-            html_tag_match = HTML_TAG_RE.search(result)
+            html_tag_match = find_tag(HTML_TAG_RE, result)
             if html_tag_match:
                 insert_pos = html_tag_match.end()
                 result = result[:insert_pos] + "\n<head></head>" + result[insert_pos:]

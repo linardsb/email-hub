@@ -13,18 +13,34 @@ _ATTRS = (
     r"""|\{(?![{%])|\{%[^%]{0,500}%\}|\{\{[^{}]{0,500}\}\})*)"""
 )
 
-HTML_TAG_RE = re.compile(rf"<html\b{_ATTRS}>", re.IGNORECASE)
+# An ordinary comment, read whole so that the tags written in it are left alone. Conditional
+# comments are not matched: the markup in an Outlook-only block is real. A comment left open runs
+# to the end of the document, as it does in a browser.
+_COMMENT = r"<!--(?!\[if\b)(?!\s*<!\[endif)(?:-?>|.*?(?:-->|\Z))"
+
+
+def _tag_re(name: str) -> re.Pattern[str]:
+    """Match an ordinary comment, or the tag ``name`` with its attributes in group 1."""
+    return re.compile(rf"{_COMMENT}|<{name}\b{_ATTRS}>", re.IGNORECASE | re.DOTALL)
+
+
+def find_tag(pattern: re.Pattern[str], html: str) -> re.Match[str] | None:
+    """Return the first tag ``pattern`` matches outside ordinary comments."""
+    return next((m for m in pattern.finditer(html) if m.group(1) is not None), None)
+
+
+HTML_TAG_RE = _tag_re("html")
 _LANG_ATTR_RE = re.compile(r"\blang\s*=", re.IGNORECASE)
 
 # Layout table: <table> without data-content attribute
-_TABLE_RE = re.compile(rf"<table\b{_ATTRS}>", re.IGNORECASE)
+_TABLE_RE = _tag_re("table")
 _ROLE_ATTR_RE = re.compile(r"\brole\s*=", re.IGNORECASE)
 _DATA_CONTENT_RE = re.compile(r"\bdata-content\b", re.IGNORECASE)
 
-_TH_RE = re.compile(rf"<th\b{_ATTRS}>", re.IGNORECASE)
+_TH_RE = _tag_re("th")
 _SCOPE_ATTR_RE = re.compile(r"\bscope\s*=", re.IGNORECASE)
 
-_IMG_RE = re.compile(rf"<img\b{_ATTRS}>", re.IGNORECASE)
+_IMG_RE = _tag_re("img")
 _ALT_ATTR_RE = re.compile(r"\balt\s*=", re.IGNORECASE)
 
 
@@ -41,7 +57,7 @@ class AccessibilityRepair:
         result = html
 
         # 1. Add lang="en" to <html> if missing
-        html_match = HTML_TAG_RE.search(result)
+        html_match = find_tag(HTML_TAG_RE, result)
         if html_match and not _LANG_ATTR_RE.search(html_match.group(1)):
             insert_pos = html_match.end() - 1
             result = result[:insert_pos] + ' lang="en"' + result[insert_pos:]
@@ -53,7 +69,7 @@ class AccessibilityRepair:
         def _add_role(m: re.Match[str]) -> str:
             nonlocal table_count
             attrs = m.group(1)
-            if _ROLE_ATTR_RE.search(attrs) or _DATA_CONTENT_RE.search(attrs):
+            if attrs is None or _ROLE_ATTR_RE.search(attrs) or _DATA_CONTENT_RE.search(attrs):
                 return m.group(0)
             table_count += 1
             return f'{m.group(0)[:-1]} role="presentation">'
@@ -68,7 +84,7 @@ class AccessibilityRepair:
         def _add_scope(m: re.Match[str]) -> str:
             nonlocal th_count
             attrs = m.group(1)
-            if _SCOPE_ATTR_RE.search(attrs):
+            if attrs is None or _SCOPE_ATTR_RE.search(attrs):
                 return m.group(0)
             th_count += 1
             return f'{m.group(0)[:-1]} scope="col">'
@@ -82,7 +98,8 @@ class AccessibilityRepair:
 
         def _add_alt(m: re.Match[str]) -> str:
             nonlocal img_count
-            if _ALT_ATTR_RE.search(m.group(1)):
+            attrs = m.group(1)
+            if attrs is None or _ALT_ATTR_RE.search(attrs):
                 return m.group(0)
             img_count += 1
             tag = m.group(0)

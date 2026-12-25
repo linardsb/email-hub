@@ -107,7 +107,7 @@ async def test_repair_html_returns_repair_and_leaves_no_trace(service):
     from app.qa_engine.schemas import QARepairRequest
 
     case = Path(__file__).resolve().parents[3] / "data/debug/9/expected.html"
-    html = case.read_text("utf-8")
+    html = case.read_text("utf-8").replace("</body>", "<p>Hi {{ first_name</p></body>")
 
     with (
         patch("app.notifications.emitter.emit_notification", new_callable=AsyncMock) as emit,
@@ -118,10 +118,12 @@ async def test_repair_html_returns_repair_and_leaves_no_trace(service):
 
     assert contains_in_order(result.html, html)
     assert "added_scope_3" in result.repairs_applied
+    assert result.warnings
     diff = result.diff.split("\n")
     assert diff[:2] == ["--- before", "+++ after"]
     assert sum(line.startswith("+") and 'scope="col"' in line for line in diff) == 3
     assert (again.html, again.diff, again.repairs_applied) == (result.html, "", [])
+    assert again.before == result.after != result.before
     for report in (result.before, result.after):
         assert report.checks_total == len(report.checks) == 14
         assert report.passed is False

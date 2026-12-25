@@ -20,7 +20,7 @@
 
 ## Repairing existing HTML
 `POST /api/v1/qa/repair` (`QAEngineService.repair_html`) audits a client's own HTML, runs `RepairPipeline(insert_only=True)` and audits the result. No LLM, no sanitiser, nothing stored.
-- **Insert-only contract:** every character of the input is still in the output, in the same order. `RepairPipeline` checks it after each stage. A stage that breaks it is rolled back and named in `warnings`. `SizeRepair` does not run in this mode.
+- **Insert-only contract:** every character of the input is still in the output, in the same order. `RepairPipeline` checks it after each stage. A stage that breaks it is rolled back and named in `warnings`. `SizeRepair` and `DarkModeRepair` do not run in this mode: one strips comments, the other declares dark support for an email that may have no dark styles.
 - **Accept or reject on `diff`.** The `before` and `after` scores are information only.
 - `RepairNode` and `SectionAdapter` use the default mode, which strips ordinary comments and may remove markup.
 

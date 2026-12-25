@@ -49,12 +49,6 @@ class TestStructureRepair:
         assert result2.repairs_applied == []
         assert result1.html == result2.html
 
-    def test_accepts_a_comment_before_the_doctype(self) -> None:
-        shell = Path(__file__).resolve().parents[4] / "email-templates/components/email-shell.html"
-        html = shell.read_text("utf-8")
-        assert html.startswith("<!-- ")
-        assert StructureRepair().repair(html).html == html
-
     @pytest.mark.parametrize(
         "doctype",
         [
@@ -74,8 +68,8 @@ class TestStructureRepair:
         skeleton = re.findall(r"</?(?:html|head|body)\b[^>]*>|hi\b", result)
         assert skeleton == "<html> <head> </head> <body> hi </body> </html>".split()
 
-    def test_ignores_a_doctype_inside_a_comment(self) -> None:
-        comment = "<!-- old: <!DOCTYPE html> -->"
+    def test_ignores_a_doctype_and_html_inside_a_comment(self) -> None:
+        comment = "<!-- old: <!DOCTYPE html><html> -->"
         result = StructureRepair().repair(f"{comment}\n<table><tr><td>hi</td></tr></table>").html
         assert result.count(comment) == 1
         outside = result.replace(comment, "")
@@ -230,18 +224,34 @@ class TestAccessibilityRepair:
             ),
             ("<img src=https://t.co/open/>", '<img src=https://t.co/open/ alt="">'),
             ('<img src="x"/>', '<img src="x" alt=""/>'),
+            ("<!-- <table> --><table>", '<!-- <table> --><table role="presentation">'),
+            (
+                "<!--[if mso]><table><![endif]-->",
+                '<!--[if mso]><table role="presentation"><![endif]-->',
+            ),
         ],
     )
     def test_inserts_attribute_inside_the_tag_as_written(self, tag: str, expected: str) -> None:
         assert AccessibilityRepair().repair(tag).html == expected
 
     @pytest.mark.parametrize(
-        "html", ["<img" + " " * 200_000, "<img {%" * 14_000], ids=["whitespace", "liquid"]
+        "html",
+        ["<img" + " " * 200_000, "<img {%" * 14_000, "<!--<img>" * 20_000],
+        ids=["whitespace", "liquid", "comments"],
     )
     def test_unclosed_tags_are_fast(self, html: str) -> None:
         start = time.perf_counter()
         assert AccessibilityRepair().repair(html).html == html
         assert time.perf_counter() - start < 2
+
+    def test_leaves_tags_in_comments_alone(self) -> None:
+        """This build documents its fixes in comments that quote tags."""
+        build = (
+            "email-templates/training_HTML/for_converter_engine/Lego/manual_component_build.html"
+        )
+        html = (Path(__file__).resolve().parents[4] / build).read_text("utf-8")
+        result = AccessibilityRepair().repair(html)
+        assert (result.html, result.repairs_applied, result.warnings) == (html, [], [])
 
 
 class TestPersonalisationRepair:

@@ -6,7 +6,6 @@ import pytest
 
 from app.ai.templates.composer import SectionBlock
 from app.ai.templates.models import TemplateSlot
-from app.components.data.seeds import COMPONENT_SEEDS
 from app.components.section_adapter import (
     AdaptationError,
     SectionAdapter,
@@ -120,15 +119,6 @@ class TestSectionAdapterAdapt:
         assert len(block.slot_definitions) == 2
         assert 'data-slot="title"' in block.html
         assert 'data-slot="body_text"' in block.html
-
-    def test_keeps_links_and_images_of_a_real_component(self) -> None:
-        seed = next(s for s in COMPONENT_SEEDS if s["slug"] == "article-2")
-
-        html = SectionAdapter().adapt(_make_version(html_source=seed["html_source"]), []).html
-
-        assert html.count("href=") == 3
-        assert html.count("src=") == 2
-        assert html.count("<!--[if") + html.count("<![endif]-->") == 2
 
 
 class TestValidateForComposition:

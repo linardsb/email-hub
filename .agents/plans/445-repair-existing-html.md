@@ -30,7 +30,7 @@ About 455 lines (`expected`): code 185 (tasks 1 to 7), tests 270 (tasks 8 to 13)
 ## Decisions
 - D1: Insert-only is the contract: every character of the input is still in the output, in the same order. It answers the issue's question 2, and it means a reviewer never has to look for something missing. The diff is by line, so a line that gained an attribute still shows as one `-` and one `+`.
 - D2: `RepairPipeline` enforces it at run time through its existing rollback idea. A hand-picked stage list alone fails on client HTML: an orphaned `<![endif]-->` makes `MSORepair` delete the last closer in the file (`app/ai/agents/outlook_fixer/mso_repair.py:120-129`), and the text after that block disappears.
-- D3: One stage list. `_default_stages` leaves out `SizeRepair` when `insert_only` is set. `BrandRepair` stays in the list and does nothing, because the route passes no design system.
+- D3: One stage list. `_default_stages` leaves out `SizeRepair` and `DarkModeRepair` when `insert_only` is set (dark mode added in review: its meta declares dark support with no dark styles behind it). `BrandRepair` stays in the list and does nothing, because the route passes no design system.
 - D4: The guard cannot see an insertion in the wrong place, so the two stages that do that on real client markup are fixed here (tasks 2 and 3).
 - D5: The request is `html` only. The default QA profile applies.
 - D6: No `sanitize_web_tags_for_email` and no `sanitize_html_xss` on the output. Both remove client code. The response is JSON that returns the caller's own input; nothing is stored or rendered.
@@ -47,7 +47,7 @@ None matched: a grep of each changed file name gave 0 hits. `phase-53f-brandrepa
 | 1 | `app/qa_engine/repair/size.py` | Match a conditional opener first, with a comment that directly follows it, and keep it. Strip only other comments. A standalone `<!-->` is a complete empty comment. The closer written `<!-- <![endif]-->` is kept. |
 | 2 | `app/qa_engine/repair/accessibility.py` | The four tag patterns read quoted attribute values whole, through one shared fragment. Attributes are inserted into the matched tag, never by rebuilding it. |
 | 3 | `app/qa_engine/repair/structure.py` | A doctype counts wherever it stands. A missing `<html>` goes in after whatever doctype is there. |
-| 4 | `app/qa_engine/repair/pipeline.py` | Keyword-only `insert_only`: leaves `SizeRepair` out, and rolls back a stage whose output does not contain its input in order. The stage's own warnings are kept, its repairs dropped, and `"<stage>: rolled back (would remove input markup)"` added. |
+| 4 | `app/qa_engine/repair/pipeline.py` | Keyword-only `insert_only`: leaves `SizeRepair` and `DarkModeRepair` out, and rolls back a stage whose output does not contain its input in order. The stage's own warnings are kept, its repairs dropped, and `"<stage>: rolled back (would remove input markup)"` added. |
 | 5 | `app/qa_engine/schemas.py` | `QAReport`, `QARepairRequest`, `QARepairResponse`. |
 | 6 | `app/qa_engine/service.py` | Move the check loop of `run_checks` into `_audit`. Add `repair_html`: audit, repair, audit, diff. No row, notification or progress entry. Never log the HTML. |
 | 7 | `app/qa_engine/routes.py` | `POST /repair`, auth, 30/minute, 500,000 characters, after `/run`. |
@@ -62,7 +62,8 @@ None matched: a grep of each changed file name gave 0 hits. `phase-53f-brandrepa
 - Task 2: the planned `_IMG_RE` was quadratic on `<img` followed by a long run of spaces (2.0 s at 20,000 characters, observed), and the route accepts 500,000. The pattern now ends in a plain `>`, and the trailing ` /` is split off in code.
 - Task 2: the planned fragment opened a quoted value at any quote. HTML opens one only after `=`, so a stray quote (`width="600""`) would have swallowed the tags after it. The fragment follows HTML.
 - Task 2: Liquid tags outside quotes (`<table {% if n > 1 %}...>`) are read whole too. An insertion inside one broke the template.
-- Task 3: a doctype inside a comment does not count, or the skeleton would land in that comment.
+- Task 3: a doctype or `<html>` inside a comment does not count, or the skeleton would land in that comment.
+- Task 2: tags written inside ordinary comments are left alone; the markup in conditional blocks is still repaired.
 - Task 2: the replacements wrote the tag name in lowercase, so one `<TABLE>` would have rolled back the whole stage in insert-only mode. The matched tag is now kept as written.
 
 ## Tests

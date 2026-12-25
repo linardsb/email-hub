@@ -43,7 +43,7 @@ class RepairPipeline:
     Stage errors are caught, logged, and added to warnings — never crash the pipeline.
 
     ``insert_only`` is for HTML that is not ours. Every character of the input is still in the
-    output, in the same order: ``SizeRepair`` is left out, and a stage that would remove something
+    output, in the same order: ``SizeRepair`` and ``DarkModeRepair`` are left out, and a stage that would remove something
     is rolled back and named in the warnings.
     """
 
@@ -118,13 +118,18 @@ class RepairPipeline:
         from app.qa_engine.repair.size import SizeRepair
         from app.qa_engine.repair.structure import StructureRepair
 
-        return [
+        stages: list[RepairStage] = [
             StructureRepair(),
             MSORepair(),
             DarkModeRepair(),
             AccessibilityRepair(),
             PersonalisationRepair(),
-            *([] if insert_only else [SizeRepair()]),
+            SizeRepair(),
             LinkRepair(),
             BrandRepair(design_system),  # Last before QA gate
         ]
+        if insert_only:
+            # Size strips comments. Dark mode declares dark support that the email may not have,
+            # which makes dark text unreadable on a dark page.
+            stages = [s for s in stages if not isinstance(s, SizeRepair | DarkModeRepair)]
+        return stages

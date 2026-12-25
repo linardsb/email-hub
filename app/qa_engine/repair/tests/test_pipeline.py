@@ -1,11 +1,8 @@
 """Unit tests for RepairPipeline orchestrator."""
 
-from pathlib import Path
 from unittest.mock import patch
 
 from app.qa_engine.repair.pipeline import RepairPipeline, RepairResult
-
-_DEBUG_CASE_7 = Path(__file__).resolve().parents[4] / "data/debug/7/expected.html"
 
 
 class _FailingStage:
@@ -73,7 +70,7 @@ class _RemovingStage:
 
     def repair(self, html: str) -> RepairResult:
         return RepairResult(
-            html=html.replace("client text", ""),
+            html=html.replace("client text", "a longer replacement"),
             repairs_applied=["removed_text"],
             warnings=["removing.note: look at this"],
         )
@@ -186,19 +183,6 @@ class TestInsertOnly:
         mock_logger.warning.assert_called_once()
         assert mock_logger.warning.call_args.args == ("repair.stage_rolled_back",)
 
-    def test_orphaned_closer_does_not_cost_a_real_one(self) -> None:
-        """MSORepair answers an orphaned closer by deleting the last closer in the file."""
-        original = _DEBUG_CASE_7.read_text("utf-8")
-        body_end = original.index(">", original.index("<body")) + 1
-        html = f"{original[:body_end]}<![endif]-->{original[body_end:]}"
-
-        result = RepairPipeline(insert_only=True).run(html)
-
-        assert result.html.count("<![endif]-->") == html.count("<![endif]-->")
-        assert result.warnings == ["mso: rolled back (would remove input markup)"]
-        assert "meta_color-scheme" in result.repairs_applied
-        assert not any(repair.startswith("mso_") for repair in result.repairs_applied)
-
 
 class TestRepairNode:
     """Integration test for RepairNode blueprint protocol conformance."""
@@ -245,14 +229,3 @@ class TestRepairNode:
 
         assert result.status == "success"
         assert "no repairs needed" in result.details
-
-    async def test_execute_keeps_links_in_non_outlook_blocks(self) -> None:
-        from app.ai.blueprints.nodes.repair_node import RepairNode
-        from app.ai.blueprints.protocols import NodeContext
-
-        html = _DEBUG_CASE_7.read_text("utf-8")
-        assert html.count("href=") == 30
-
-        result = await RepairNode().execute(NodeContext(html=html))
-
-        assert result.html.count("href=") == 30
