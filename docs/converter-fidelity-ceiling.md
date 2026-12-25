@@ -35,8 +35,9 @@ ratified 2026-06-12; decision doc `.agents/plans/53-1-fork-decision.md`).
 Per-client notes:
 
 - **Gmail-class (Gmail web/iOS/Android, Apple Mail, modern webmail):** the high-fidelity
-  target. Typography/spacing/color plumbing (P52) reaches output; band structure matches the
-  design on 5 of 6 fixtures (see §3).
+  target. Typography/spacing/color plumbing (P52) reaches output; since #448 (2026-12-25) the
+  rendered section count equals the committed target on all six fixtures in §3. The targets do not
+  count alike: maap's and Starbucks' count side-by-side cards separately, mammut's counts visual bands.
 - **Outlook/Word engine:** hard ~95% ceiling — MSO ghost tables, no border-radius on tables,
   no background-image without VML, per-node `<td>` anchors carry explicit
   `mso-line-height-rule:exactly`. **The pixel metric renders gmail_web only; the Outlook
@@ -182,7 +183,7 @@ serve field-less snapshots — re-sync once before judging fidelity or parity.
 | Residual | Tracker | State |
 |---|---|---|
 | **Mammut below-candidate under-count (12 against a target of 18 until #448).** The gap sat below the candidate row (raw-tree bands = 12); zero peelable `wrapper → single section → ≥2 column` shapes exist in case 10, so neither the D3 one-level peel **nor a fork-(b) faithful tree walk** reached the other 6 blocks. Naive deep recursion was prototyped and REJECTED (over-segments: LEGO 8→18, maap 9→19). | `phase-53-d3-mammut-below-candidate-undercount` (deferred-items) | **Closed (#448)** — no section was missing. A section is a visual band or block (operator's decision), and blind labels under that rule count 12 (`data/debug/jev_shadow_labels_o5.yaml`); 18 counted the hand build's component blocks, spacers left out |
-| A2 section-count gate: advisory `collect_metrics` still reads converter-current counts (`regression_runner.py:168`) | `phase-53-a2-advisory-section-gate` (deferred-items) | Strict for 5 to 10 (5 to 9 since the D3 ship, 2026-06-12; 10 since #448); the advisory-metrics circularity and reframe's `known_failures` rows remain |
+| A2 section-count gate: advisory `collect_metrics` still reads hand-recorded counts, stale for cases 5 and 6 (`regression_runner.py:168`) | `phase-53-a2-advisory-section-gate` (deferred-items) | Strict for 5 to 10 (5 to 9 since the D3 ship, 2026-06-12; 10 since #448); the hand-recorded advisory counts and reframe's `known_failures` rows remain |
 | Typography schema cap: `email-design-document-v1.json` `tokens.typography maxItems:200` vs LEGO's 234 emitted entries — latent because the converter path never calls `EmailDesignDocument.validate()` | `phase-53.7-typography-maxitems-cap` (deferred-items) | Open — fix before schema-validating any persisted document |
 | Asset re-export prerequisite: `data/debug/*/assets/` are gitignored; a fresh clone must re-run `scripts/export-case-assets.py` with a `FIGMA_TOKEN`; CI runs the pixel metric on case 5's committed PNGs only | `phase-53.7-asset-reexport-prerequisite` (deferred-items) | Open — same variance class §A1 warned about; surfaced, not resolved |
 | VLM verify→correct loop: dead on the default path (`vlm_verify_enabled=False`; correction applicator is property-only — cannot add/remove/reorder/merge sections; internal metric returns 1.0 on empty input) | **53.4 — RETIRED 2026-06-12** (`.agents/plans/53-4-vlm-retirement.md`) | Flag deprecated, cull 2026-09-10; reopen conditions documented; `vlm_fallback_enabled` (matcher classification) unaffected |

@@ -108,7 +108,7 @@ Set-up: `capture_case` on real cases; Jev always mocked.
 |---|---|---|
 | T1 | questions built per case | splits 6/4/5/7/4/7/5, pairs 8/4/7/9/7/11/10 |
 | T2 | heuristic answers | `more` only for the four ids above; every pair `different` |
-| T3 | captured bands per case | 13/9/8/10/8/12/11 |
+| T3 | captured bands per case | 13/9/8/10/8/12/11, pinned by `test_ladder_no_drift`; T2 fails if the capture breaks |
 | T4 | both states on cases 5, 6, 9 | text excerpts present; no node id, `mj-`, hex or pixel value |
 | T5 | arrangement | 6/2833:1453 and 6/2833:1440 beside; 10/2833:1141 and 7/2833:1941 below |
 | T6 | mocked Jev echoes the heuristic | all records agree, no error |
@@ -116,11 +116,12 @@ Set-up: `capture_case` on real cases; Jev always mocked.
 | T8 | one request returns 500 | that record carries an error, the others are answered |
 | T9 | tokens and latency | one stamped record per answered request in both entry points |
 | T10 | label template | no heuristic, Jev or band key; second run refuses once a label is set |
-| T11 | implied count | 3 candidates, one with `sections: 2`, one `same` pair -> 3 |
+| T11 | implied count, checked in T12 | 3 candidates, one with `sections: 2`, one `same` pair -> 3 |
 | T12 | summary on o5 labels only | exit 0 with no O1 record; all rows, constant line and sha256 printed |
 | T13 | summary with one row lacking a Jev answer | exit 1 |
 | T14 | committed labels against the manifest | implied count of case 10 equals its `target_sections` |
 | T15 | rules file and prompt | the rules file contains `SECTION_DEFINITION` |
+| T16 | the #413 rule through the summary | a break at every passing threshold, or on the held-out design, is not "wire in" |
 
 ## Acceptance
 - [ ] AC1: `git log` on the branch shows the rule commit before the label commit; the report cites both SHAs.

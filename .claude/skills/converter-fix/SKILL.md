@@ -26,7 +26,7 @@ Target: `$ARGUMENTS`
 - **Target cases:** the cases the fix is meant to move. **Non-target:** every other corpus case. Name both
   before writing code; the non-targets are the regression guard.
 - **Ladder:** the per-case section-count ladder committed in `data/debug/ladder_snapshot.json`, enforced
-  by `TestSectionLadder.test_ladder_no_drift` (`app/design_sync/tests/test_converter_data_regression.py:266`).
+  by `TestSectionLadder.test_ladder_no_drift` (`app/design_sync/tests/test_converter_data_regression.py`).
   Report it as "unchanged from base", never as remembered numbers.
 - **A3:** the advisory pixel-fidelity score from `scripts/score-fidelity-cases.py`. Reported on every
   converter change, never a ship gate.

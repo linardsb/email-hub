@@ -26,7 +26,7 @@ cases:
     name: "MAAP x KASK — 13-section email (hero, products, nav, dark footer)"
     source: "The Ultimate Email Design System (Community)"
     figma_node: "2833-1623"
-    sections: 9  # converter current (band grouping on, 53 D1); target is 13 (see reference HTML)
+    sections: 13  # converter current (semantic peel on, 53 D3) — on target
     target_sections: 13
     status: active
     design_image: false
@@ -36,7 +36,7 @@ cases:
     name: "Starbucks Pumpkin Spice — 9-section promotional (hero, heading, CTA, 2-col, 4-col nav, social, footer)"
     source: "The Ultimate Email Design System (Community)"
     figma_node: "2833-1424"
-    sections: 5  # converter current (band grouping on, 53 D1); target is 9 (see reference HTML)
+    sections: 9  # converter current (semantic peel on, 53 D3) — on target
     target_sections: 9
     status: active
     design_image: false
