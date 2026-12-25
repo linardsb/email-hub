@@ -1,0 +1,663 @@
+'5':
+  2833:1624:
+    o5_boundary_pair:
+      2833:1629:
+        where: y 0-800 then y 800-1102
+        hint: '(no text) // New Season Collaboration | MAAP x KASK | Now Live: The KASK Protone Icon by MAAP. | Discover →'
+        label: different
+        source: hand_build
+  2833:1629:
+    o5_boundary_split:
+      2833:1629:
+        where: y 800-1102
+        hint: 'New Season Collaboration | MAAP x KASK | Now Live: The KASK Protone Icon by MAAP. | Discover →'
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1641:
+        where: y 800-1102 then y 1102-1523
+        hint: 'New Season Collaboration | MAAP x KASK | Now Live: The KASK Protone Icon by MAAP. | Discover → // MAAP x KASK
+          Protone Icon Loam | MAAP x KASK Protone Icon Opal'
+        label: different
+        source: hand_build
+  2833:1641:
+    o5_boundary_split:
+      2833:1641:
+        where: y 1102-1523
+        hint: MAAP x KASK Protone Icon Loam | MAAP x KASK Protone Icon Opal
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1655:
+        where: y 1102-1523 then y 1523-1594
+        hint: MAAP x KASK Protone Icon Loam | MAAP x KASK Protone Icon Opal // (no text)
+        label: different
+        source: hand_build
+  2833:1655:
+    o5_boundary_pair:
+      2833:1660:
+        where: y 1523-1594 then y 1594-1940
+        hint: (no text) // Man | Woman | Accessories | Collections
+        label: different
+        source: hand_build
+  2833:1660:
+    o5_boundary_split:
+      2833:1660:
+        where: y 1594-1940
+        hint: Man | Woman | Accessories | Collections
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1687:
+        where: y 1594-1940 then y 1940-2001
+        hint: Man | Woman | Accessories | Collections // (no text)
+        label: different
+        source: hand_build
+  2833:1687:
+    o5_boundary_pair:
+      2833:1692:
+        where: y 1940-2001 then y 2001-2169
+        hint: (no text) // Stores ( LaB ) | Melbourne | Amsterdam | Seoul
+        label: different
+        source: hand_build
+  2833:1692:
+    o5_boundary_split:
+      2833:1692:
+        where: y 2001-2169
+        hint: Stores ( LaB ) | Melbourne | Amsterdam | Seoul
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1727:
+        where: y 2001-2169 then y 2169-2342
+        hint: Stores ( LaB ) | Melbourne | Amsterdam | Seoul // (no text)
+        label: different
+        source: hand_build
+  2833:1727:
+    o5_boundary_split:
+      2833:1727:
+        where: y 2169-2342
+        hint: (no text)
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1738:
+        where: y 2169-2342 then y 2342-2518
+        hint: '(no text) // Contact Us Instagram Facebook Strava | No longer want to receive these emails? '
+        label: different
+        source: hand_build
+  2833:1738:
+    o5_boundary_split:
+      2833:1738:
+        where: y 2342-2518
+        hint: 'Contact Us Instagram Facebook Strava | No longer want to receive these emails? '
+        sections: 1
+        source: hand_build
+'6':
+  2833:1425:
+    o5_boundary_pair:
+      2833:1430:
+        where: y 0-540 then y 540-965
+        hint: (no text) // PUMPKIN NOW, PEPPERMINT ON THE WAY | It’s almost time to trade crunchy leaves | Order your fall
+          favorite
+        label: different
+        source: hand_build
+  2833:1430:
+    o5_boundary_split:
+      2833:1430:
+        where: y 540-965
+        hint: PUMPKIN NOW, PEPPERMINT ON THE WAY | It’s almost time to trade crunchy leaves | Order your fall favorite
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1440:
+        where: y 540-965 then y 965-1309
+        hint: PUMPKIN NOW, PEPPERMINT ON THE WAY | It’s almost time to trade crunchy leaves | Order your fall favorite //
+          The Holiday Countdown | Only three sleeps left! Our holiday menu | Peek at what’s coming
+        label: different
+        source: hand_build
+  2833:1440:
+    o5_boundary_split:
+      2833:1440:
+        where: y 965-1309
+        hint: The Holiday Countdown | Only three sleeps left! Our holiday menu | Peek at what’s coming
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1453:
+        where: y 965-1309 then y 1309-1429
+        hint: The Holiday Countdown | Only three sleeps left! Our holiday menu | Peek at what’s coming // APP | ORDER | OFFERS
+          | REWARDS
+        label: different
+        source: hand_build
+  2833:1453:
+    o5_boundary_split:
+      2833:1453:
+        where: y 1309-1429
+        hint: APP | ORDER | OFFERS | REWARDS
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1475:
+        where: y 1309-1429 then y 1429-1945
+        hint: 'APP | ORDER | OFFERS | REWARDS // Ref: 26-6-NWSL-3-0-0-EM-SR-NA-US This em'
+        label: different
+        source: hand_build
+  2833:1475:
+    o5_boundary_split:
+      2833:1475:
+        where: y 1429-1945
+        hint: 'Ref: 26-6-NWSL-3-0-0-EM-SR-NA-US This em'
+        sections: 1
+        source: hand_build
+'7':
+  2833:1870:
+    o5_boundary_pair:
+      2833:1875:
+        where: y 0-30 then y 30-497
+        hint: View online | My Account // (no text)
+        label: different
+        source: hand_build
+  2833:1875:
+    o5_boundary_split:
+      2833:1875:
+        where: y 30-497
+        hint: (no text)
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1882:
+        where: y 30-497 then y 497-703
+        hint: (no text) // Frights and brick-built delights | Conjure up even more joy this scary seas | Explore now
+        label: different
+        source: hand_build
+  2833:1882:
+    o5_boundary_split:
+      2833:1882:
+        where: y 497-703
+        hint: Frights and brick-built delights | Conjure up even more joy this scary seas | Explore now
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1892:
+        where: y 497-703 then y 703-743
+        hint: Frights and brick-built delights | Conjure up even more joy this scary seas | Explore now // (no text)
+        label: different
+        source: hand_build
+  2833:1892:
+    o5_boundary_pair:
+      2833:1897:
+        where: y 703-743 then y 743-1466
+        hint: '(no text) // Membership Tip | Your LEGO® Insiders points total is: 0 | Art prints | Bundle of 6 Halloween posters'
+        label: different
+        source: hand_build
+  2833:1897:
+    o5_boundary_split:
+      2833:1897:
+        where: y 743-1466
+        hint: 'Membership Tip | Your LEGO® Insiders points total is: 0 | Art prints | Bundle of 6 Halloween posters'
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1941:
+        where: y 743-1466 then y 1466-2538
+        hint: 'Membership Tip | Your LEGO® Insiders points total is: 0 | Art prints | Bundle of 6 Halloween posters // Expect
+          lots of treats this Halloween! | Halloween Wreath | 617 Pieces | +260 LEGO® Insiders Points'
+        label: different
+        source: hand_build
+  2833:1941:
+    o5_boundary_split:
+      2833:1941:
+        where: y 1466-2538
+        hint: Expect lots of treats this Halloween! | Halloween Wreath | 617 Pieces | +260 LEGO® Insiders Points
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:2035:
+        where: y 1466-2538 then y 2538-2593
+        hint: Expect lots of treats this Halloween! | Halloween Wreath | 617 Pieces | +260 LEGO® Insiders Points // (no text)
+        label: different
+        source: hand_build
+  2833:2035:
+    o5_boundary_pair:
+      2833:2040:
+        where: y 2538-2593 then y 2593-3223
+        hint: (no text) // Andy | 0 | Andy email@brand.emaillove.com | Unsubscribe | Privacy Policy | Cookies P
+        label: different
+        source: hand_build
+  2833:2040:
+    o5_boundary_split:
+      2833:2040:
+        where: y 2593-3223
+        hint: Andy | 0 | Andy email@brand.emaillove.com | Unsubscribe | Privacy Policy | Cookies P
+        sections: 1
+        source: hand_build
+'8':
+  2833:2258:
+    o5_boundary_split:
+      2833:2258:
+        where: y 0-548
+        hint: (no text)
+        sections: 1
+        source: visual
+    o5_boundary_pair:
+      2833:2265:
+        where: y 0-548 then y 548-836
+        hint: (no text) // PERFORMANCE REIMAGINED | The Ferrari 849 Testarossa unleashes a m
+        label: different
+        source: visual
+  2833:2265:
+    o5_boundary_split:
+      2833:2265:
+        where: y 548-836
+        hint: PERFORMANCE REIMAGINED | The Ferrari 849 Testarossa unleashes a m
+        sections: 1
+        source: visual
+    o5_boundary_pair:
+      2833:2272:
+        where: y 548-836 then y 836-1069
+        hint: PERFORMANCE REIMAGINED | The Ferrari 849 Testarossa unleashes a m // (no text)
+        label: different
+        source: visual
+  2833:2272:
+    o5_boundary_pair:
+      2833:2277:
+        where: y 836-1069 then y 1069-1333
+        hint: (no text) // V8 | ENGINE | < 2,3 sec | 0-100 KM/H
+        label: different
+        source: visual
+  2833:2277:
+    o5_boundary_split:
+      2833:2277:
+        where: y 1069-1333
+        hint: V8 | ENGINE | < 2,3 sec | 0-100 KM/H
+        sections: 1
+        source: visual
+    o5_boundary_pair:
+      2833:2300:
+        where: y 1069-1333 then y 1333-1942
+        hint: V8 | ENGINE | < 2,3 sec | 0-100 KM/H // (no text)
+        label: different
+        source: visual
+  2833:2300:
+    o5_boundary_pair:
+      2833:2305:
+        where: y 1333-1942 then y 1942-2326
+        hint: (no text) // FERRARI 849 TESTAROSSA | DESIGNED TO EXCEED LIMITS | The Ferrari 849 Testarossa has been deve |
+          DISCOVER IT
+        label: different
+        source: visual
+  2833:2305:
+    o5_boundary_split:
+      2833:2305:
+        where: y 1942-2326
+        hint: FERRARI 849 TESTAROSSA | DESIGNED TO EXCEED LIMITS | The Ferrari 849 Testarossa has been deve | DISCOVER IT
+        sections: 1
+        source: visual
+    o5_boundary_pair:
+      2833:2317:
+        where: y 1942-2326 then y 2326-2934
+        hint: FERRARI 849 TESTAROSSA | DESIGNED TO EXCEED LIMITS | The Ferrari 849 Testarossa has been deve | DISCOVER IT
+          // (no text)
+        label: different
+        source: visual
+  2833:2317:
+    o5_boundary_pair:
+      2833:2322:
+        where: y 2326-2934 then y 2934-3356
+        hint: (no text) // FERRARI 849 TESTAROSSA SPIDER | MAXIMUM DRIVING THRILLS EVEN WITH THE RO | Thanks to the retractable
+          hard top (RHT) | DISCOVER IT
+        label: different
+        source: visual
+  2833:2322:
+    o5_boundary_split:
+      2833:2322:
+        where: y 2934-3356
+        hint: FERRARI 849 TESTAROSSA SPIDER | MAXIMUM DRIVING THRILLS EVEN WITH THE RO | Thanks to the retractable hard top
+          (RHT) | DISCOVER IT
+        sections: 1
+        source: visual
+    o5_boundary_pair:
+      2833:2334:
+        where: y 2934-3356 then y 3356-3450
+        hint: FERRARI 849 TESTAROSSA SPIDER | MAXIMUM DRIVING THRILLS EVEN WITH THE RO | Thanks to the retractable hard top
+          (RHT) | DISCOVER IT // NEWS | SPORTS CARS | FORMULA1 | COLLECTIONS
+        label: different
+        source: visual
+  2833:2334:
+    o5_boundary_split:
+      2833:2334:
+        where: y 3356-3450
+        hint: NEWS | SPORTS CARS | FORMULA1 | COLLECTIONS
+        sections: 1
+        source: visual
+    o5_boundary_pair:
+      2833:2348:
+        where: y 3356-3450 then y 3450-3856
+        hint: NEWS | SPORTS CARS | FORMULA1 | COLLECTIONS // This is an automatically generated email | Ferrari N.V. - Holding
+          company - A compa
+        label: different
+        source: visual
+  2833:2348:
+    o5_boundary_split:
+      2833:2348:
+        where: y 3450-3856
+        hint: This is an automatically generated email | Ferrari N.V. - Holding company - A compa
+        sections: 1
+        source: visual
+'9':
+  2833:2074:
+    o5_boundary_pair:
+      2833:2079:
+        where: y 0-110 then y 110-537
+        hint: (no text) // (no text)
+        label: same
+        source: hand_build
+  2833:2079:
+    o5_boundary_pair:
+      2833:2084:
+        where: y 110-537 then y 537-872
+        hint: '(no text) // NO SWEAT. | The Place: The Nevada desert. | The Temperature: A balmy 116° F. | The task: Test
+          the Slate’s limit in the '
+        label: different
+        source: hand_build
+  2833:2084:
+    o5_boundary_split:
+      2833:2084:
+        where: y 537-872
+        hint: 'NO SWEAT. | The Place: The Nevada desert. | The Temperature: A balmy 116° F. | The task: Test the Slate’s limit
+          in the '
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:2117:
+        where: y 537-872 then y 872-1120
+        hint: 'NO SWEAT. | The Place: The Nevada desert. | The Temperature: A balmy 116° F. | The task: Test the Slate’s limit
+          in the  // From the Davis Dam to the Vegas Strip, o | WATCH THE VIDEO'
+        label: different
+        source: hand_build
+  2833:2117:
+    o5_boundary_split:
+      2833:2117:
+        where: y 872-1120
+        hint: From the Davis Dam to the Vegas Strip, o | WATCH THE VIDEO
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:2127:
+        where: y 872-1120 then y 1120-1131
+        hint: From the Davis Dam to the Vegas Strip, o | WATCH THE VIDEO // (no text)
+        label: different
+        source: hand_build
+  2833:2127:
+    o5_boundary_pair:
+      2833:2132:
+        where: y 1120-1131 then y 1131-1765
+        hint: (no text) // HOT TRIP, COOL GEAR. | SHOP NOW
+        label: different
+        source: hand_build
+  2833:2132:
+    o5_boundary_split:
+      2833:2132:
+        where: y 1131-1765
+        hint: HOT TRIP, COOL GEAR. | SHOP NOW
+        sections: 2
+        source: hand_build
+    o5_boundary_pair:
+      2833:2144:
+        where: y 1131-1765 then y 1765-1776
+        hint: HOT TRIP, COOL GEAR. | SHOP NOW // (no text)
+        label: different
+        source: hand_build
+  2833:2144:
+    o5_boundary_pair:
+      2833:2149:
+        where: y 1765-1776 then y 1776-2121
+        hint: (no text) // FOLLOW US | 2716 Daley Drive, Troy, MI 48083 © 2025  | Privacy Policy | Contact Us | Preference
+          | Unsubscribe
+        label: different
+        source: hand_build
+  2833:2149:
+    o5_boundary_split:
+      2833:2149:
+        where: y 1776-2121
+        hint: FOLLOW US | 2716 Daley Drive, Troy, MI 48083 © 2025  | Privacy Policy | Contact Us | Preference | Unsubscribe
+        sections: 1
+        source: hand_build
+'10':
+  2833:1136:
+    o5_boundary_pair:
+      2833:1141:
+        where: y 0-600 then y 600-1006
+        hint: (no text) // GRAB A DUVET DAY | Built for the coldest days in the highes | SHOP THE COLLECTION | DISCOVER EIGER
+          EXTREME 6.0
+        label: different
+        source: hand_build
+  2833:1141:
+    o5_boundary_split:
+      2833:1141:
+        where: y 600-1006
+        hint: GRAB A DUVET DAY | Built for the coldest days in the highes | SHOP THE COLLECTION | DISCOVER EIGER EXTREME 6.0
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1154:
+        where: y 600-1006 then y 1006-1402
+        hint: GRAB A DUVET DAY | Built for the coldest days in the highes | SHOP THE COLLECTION | DISCOVER EIGER EXTREME 6.0
+          // (no text)
+        label: different
+        source: hand_build
+  2833:1154:
+    o5_boundary_pair:
+      2833:1159:
+        where: y 1006-1402 then y 1402-1732
+        hint: (no text) // A LAYERING SYSTEM FOR LIFE IN THE EXTREM | This is not just a new collection, it's  | BUILD YOUR
+          LAYERS →
+        label: different
+        source: hand_build
+  2833:1159:
+    o5_boundary_split:
+      2833:1159:
+        where: y 1402-1732
+        hint: A LAYERING SYSTEM FOR LIFE IN THE EXTREM | This is not just a new collection, it's  | BUILD YOUR LAYERS →
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1168:
+        where: y 1402-1732 then y 1732-2186
+        hint: A LAYERING SYSTEM FOR LIFE IN THE EXTREM | This is not just a new collection, it's  | BUILD YOUR LAYERS → //
+          LAYER SMARTER
+        label: different
+        source: hand_build
+  2833:1168:
+    o5_boundary_split:
+      2833:1168:
+        where: y 1732-2186
+        hint: LAYER SMARTER
+        sections: 2
+        source: hand_build
+    o5_boundary_pair:
+      2833:1175:
+        where: y 1732-2186 then y 2186-3118
+        hint: LAYER SMARTER // Eiger Nordwand Advanced Down IN Hooded J | Extra-warm, durable down belay jacket | SHOP NOW
+          → | Eiger Nordwand Advanced Down IN Hooded J
+        label: same
+        source: hand_build
+  2833:1175:
+    o5_boundary_split:
+      2833:1175:
+        where: y 2186-3118
+        hint: Eiger Nordwand Advanced Down IN Hooded J | Extra-warm, durable down belay jacket | SHOP NOW → | Eiger Nordwand
+          Advanced Down IN Hooded J
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1218:
+        where: y 2186-3118 then y 3118-3158
+        hint: Eiger Nordwand Advanced Down IN Hooded J | Extra-warm, durable down belay jacket | SHOP NOW → | Eiger Nordwand
+          Advanced Down IN Hooded J // (no text)
+        label: different
+        source: hand_build
+  2833:1218:
+    o5_boundary_pair:
+      2833:1222:
+        where: y 3118-3158 then y 3158-3558
+        hint: (no text) // (no text)
+        label: different
+        source: hand_build
+  2833:1222:
+    o5_boundary_pair:
+      2833:1227:
+        where: y 3158-3558 then y 3558-3829
+        hint: (no text) // GIVE THE GIFT OF ADVENTURE | The holiday season is around the corner! | DISCOVER OUR GIFT GUIDE
+          →
+        label: different
+        source: hand_build
+  2833:1227:
+    o5_boundary_split:
+      2833:1227:
+        where: y 3558-3829
+        hint: GIVE THE GIFT OF ADVENTURE | The holiday season is around the corner! | DISCOVER OUR GIFT GUIDE →
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1236:
+        where: y 3558-3829 then y 3829-3869
+        hint: GIVE THE GIFT OF ADVENTURE | The holiday season is around the corner! | DISCOVER OUR GIFT GUIDE → // (no text)
+        label: different
+        source: hand_build
+  2833:1236:
+    o5_boundary_pair:
+      2833:1240:
+        where: y 3829-3869 then y 3869-4132
+        hint: (no text) // MEN | WOMEN | EQUIPMENT
+        label: different
+        source: hand_build
+  2833:1240:
+    o5_boundary_split:
+      2833:1240:
+        where: y 3869-4132
+        hint: MEN | WOMEN | EQUIPMENT
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1270:
+        where: y 3869-4132 then y 4132-4502
+        hint: MEN | WOMEN | EQUIPMENT // Privacy Policy | Unsubscribe | View in browser | Mammut Sports Group, Inc. / 458
+          Hurrican
+        label: different
+        source: hand_build
+  2833:1270:
+    o5_boundary_split:
+      2833:1270:
+        where: y 4132-4502
+        hint: Privacy Policy | Unsubscribe | View in browser | Mammut Sports Group, Inc. / 458 Hurrican
+        sections: 1
+        source: hand_build
+reframe:
+  2833:1492:
+    o5_boundary_pair:
+      2833:1497:
+        where: y 0-419 then y 419-649
+        hint: (no text) // From bold ideas to big connections, REFR | Register now
+        label: different
+        source: hand_build
+  2833:1497:
+    o5_boundary_split:
+      2833:1497:
+        where: y 419-649
+        hint: From bold ideas to big connections, REFR | Register now
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1507:
+        where: y 419-649 then y 649-1318
+        hint: From bold ideas to big connections, REFR | Register now // Reason 1 | Learn how AI-powered workflows and smart
+          | Reason 2 | Get fresh perspectives from leaders at G
+        label: different
+        source: hand_build
+  2833:1507:
+    o5_boundary_split:
+      2833:1507:
+        where: y 649-1318
+        hint: Reason 1 | Learn how AI-powered workflows and smart | Reason 2 | Get fresh perspectives from leaders at G
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1553:
+        where: y 649-1318 then y 1318-1406
+        hint: Reason 1 | Learn how AI-powered workflows and smart | Reason 2 | Get fresh perspectives from leaders at G //
+          Grab your spot
+        label: different
+        source: hand_build
+  2833:1553:
+    o5_boundary_pair:
+      2833:1561:
+        where: y 1318-1406 then y 1406-1800
+        hint: Grab your spot // (no text)
+        label: different
+        source: hand_build
+  2833:1561:
+    o5_boundary_pair:
+      2833:1566:
+        where: y 1406-1800 then y 1800-2104
+        hint: '(no text) // Join us at Vimeo REFRAME 2025 | Date: October 23, 2025 | Time: 9:30am – 6:30pm ET | Location:
+          Center 415, New York City'
+        label: different
+        source: hand_build
+  2833:1566:
+    o5_boundary_split:
+      2833:1566:
+        where: y 1800-2104
+        hint: 'Join us at Vimeo REFRAME 2025 | Date: October 23, 2025 | Time: 9:30am – 6:30pm ET | Location: Center 415, New
+          York City'
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1577:
+        where: y 1800-2104 then y 2104-2453
+        hint: 'Join us at Vimeo REFRAME 2025 | Date: October 23, 2025 | Time: 9:30am – 6:30pm ET | Location: Center 415, New
+          York City // (no text)'
+        label: different
+        source: hand_build
+  2833:1577:
+    o5_boundary_pair:
+      2833:1582:
+        where: y 2104-2453 then y 2453-2693
+        hint: (no text) // Can’t make it live? | Grab a free ticket and watch REFRAME liv
+        label: different
+        source: hand_build
+  2833:1582:
+    o5_boundary_split:
+      2833:1582:
+        where: y 2453-2693
+        hint: Can’t make it live? | Grab a free ticket and watch REFRAME liv
+        sections: 1
+        source: hand_build
+    o5_boundary_pair:
+      2833:1589:
+        where: y 2453-2693 then y 2693-2781
+        hint: Can’t make it live? | Grab a free ticket and watch REFRAME liv // Register for livestream
+        label: different
+        source: hand_build
+  2833:1589:
+    o5_boundary_pair:
+      2833:1597:
+        where: y 2693-2781 then y 2781-3210
+        hint: Register for livestream // (no text)
+        label: different
+        source: hand_build
+  2833:1597:
+    o5_boundary_pair:
+      2833:1602:
+        where: y 2781-3210 then y 3210-3608
+        hint: (no text) // *Vimeo may offer discount codes or coupo | Terms | Privacy | Unsubscribe | View in browser
+        label: different
+        source: hand_build
+  2833:1602:
+    o5_boundary_split:
+      2833:1602:
+        where: y 3210-3608
+        hint: '*Vimeo may offer discount codes or coupo | Terms | Privacy | Unsubscribe | View in browser'
+        sections: 1
+        source: hand_build

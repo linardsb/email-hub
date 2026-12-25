@@ -1,16 +1,19 @@
-"""Serialise one converter section into compact Jev state.
+"""Serialise a converter section or a raw section candidate into compact Jev state.
 
 The state carries what separates section types, button icons and slot sources
 in words (names, node types, text with a role and size bucket, image size
 buckets, whether a node sits inside a button-shaped frame, position, counts)
 and nothing Jev is weak at: no hex colours and no pixel values (docs
-``model-jaggedness/jev-1.13``).
+``model-jaggedness/jev-1.13``). The boundary states (O5) also leave out node ids
+and layer names: a candidate is described by its groups' content, arrangement and
+backgrounds.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from itertools import pairwise
 
 from app.design_sync.figma.layout_analyzer import EmailSection
 from app.design_sync.protocol import DesignNode, DesignNodeType
@@ -134,6 +137,20 @@ def _walk(node: DesignNode) -> list[tuple[DesignNode, int, bool]]:
     return out
 
 
+def _shallowest(depths: list[int]) -> list[int]:
+    """Indexes of the ``MAX_STATE_NODES`` shallowest nodes, in tree order."""
+    return sorted(sorted(range(len(depths)), key=lambda i: (depths[i], i))[:MAX_STATE_NODES])
+
+
+def _position(noun: str, index: int, total: int) -> str:
+    position = f"{noun} {index + 1} of {total}"
+    if index == 0:
+        position += " (first)"
+    if index == total - 1:
+        position += " (last)"
+    return position
+
+
 def build_section_state(
     section: EmailSection, node: DesignNode, index: int, total: int
 ) -> SectionState:
@@ -141,9 +158,7 @@ def build_section_state(
     walked = _walk(node)
     truncated = len(walked) > MAX_STATE_NODES
     if truncated:
-        # Keep the shallowest nodes (truncate deepest first), then restore tree order.
-        keep = sorted(range(len(walked)), key=lambda i: (walked[i][1], i))[:MAX_STATE_NODES]
-        walked = [walked[i] for i in sorted(keep)]
+        walked = [walked[i] for i in _shallowest([depth for _n, depth, _in in walked])]
 
     section_width = section.width or node.width or _DEFAULT_SECTION_WIDTH
     roles = {t.node_id: t.role_hint for t in section.texts}
@@ -172,16 +187,10 @@ def build_section_state(
             button_nodes.add(n.id)
         nodes.append(entry)
 
-    position = f"section {index + 1} of {total}"
-    if index == 0:
-        position += " (first)"
-    if index == total - 1:
-        position += " (last)"
-
     state: dict[str, object] = {
         "note": STATE_NOTE,
         "section": {
-            "position": position,
+            "position": _position("section", index, total),
             "name": _scrub(section.node_name or node.name, _NAME_MAX),
             "width": _section_width_bucket(section_width),
             "height": _section_height_bucket(section.height or node.height),
@@ -207,3 +216,100 @@ def build_section_state(
     if truncated:
         state["truncated"] = True
     return SectionState(state=state, ids=ids, button_nodes=frozenset(button_nodes))
+
+
+# ── Section candidates (O5) ──────────────────────────────────────
+
+_BESIDE_MIN_OVERLAP = 0.5  # share of the shorter group's height
+
+
+def _descend(candidate: DesignNode) -> tuple[list[DesignNode], str | None]:
+    """The candidate's child groups and the background they are drawn on."""
+    node, background = candidate, candidate.fill_color
+    while not is_button_shaped(node):
+        children = [c for c in node.children if c.visible]
+        if len(children) != 1:
+            return children or [node], background
+        node = children[0]
+        background = node.fill_color or background
+    return [node], background
+
+
+def child_groups(candidate: DesignNode) -> list[DesignNode]:
+    """Visible children below the candidate's single-child wrappers; a button is one group."""
+    return _descend(candidate)[0]
+
+
+def _arrangement(previous: DesignNode, group: DesignNode) -> str:
+    if previous.y is None or previous.height is None or group.y is None or group.height is None:
+        return "unknown"
+    overlap = min(previous.y + previous.height, group.y + group.height) - max(previous.y, group.y)
+    shorter = min(previous.height, group.height)
+    beside = shorter > 0 and overlap >= _BESIDE_MIN_OVERLAP * shorter
+    return "beside previous" if beside else "below previous"
+
+
+def _background_relation(previous: str | None, current: str | None) -> str:
+    if previous is None or current is None:
+        return "unknown"
+    return "same" if previous.lower() == current.lower() else "different"
+
+
+def _candidate_state(candidate: DesignNode, index: int, total: int) -> dict[str, object]:
+    groups, surface = _descend(candidate)
+    width = candidate.width or _DEFAULT_SECTION_WIDTH
+    walked = [(g, *item) for g, group in enumerate(groups) for item in _walk(group)]
+    kept = _shallowest([depth for _g, _n, depth, _in in walked])
+
+    nodes: list[list[dict[str, object]]] = [[] for _ in groups]
+    for g, n, _depth, inside in (walked[i] for i in kept):
+        entry: dict[str, object] = {"type": n.type.value.lower()}
+        if n.type == DesignNodeType.TEXT:
+            entry["text"] = _scrub(n.text_content or "", _TEXT_MAX)
+            entry["size"] = _text_size_bucket(n.font_size)
+        elif n.type in _IMAGE_TYPES:
+            entry["size"] = _image_size_bucket(n, width)
+        entry["inside_button"] = inside
+        nodes[g].append(entry)
+
+    described: list[dict[str, object]] = [{"nodes": nodes[0]}]
+    for g, (previous, group) in enumerate(pairwise(groups), start=1):
+        unfilled = previous.fill_color is None and group.fill_color is None
+        described.append(
+            {
+                "arrangement": _arrangement(previous, group),
+                # Two groups without a fill of their own sit on the same surface.
+                "background": "same"
+                if unfilled
+                else _background_relation(
+                    previous.fill_color or surface, group.fill_color or surface
+                ),
+                "nodes": nodes[g],
+            }
+        )
+    state: dict[str, object] = {
+        "position": _position("part", index, total),
+        "width": _section_width_bucket(width),
+        "height": _section_height_bucket(candidate.height),
+        "groups": described,
+    }
+    if len(kept) < len(walked):
+        state["truncated"] = True
+    return state
+
+
+def build_split_state(node: DesignNode, index: int, total: int) -> dict[str, object]:
+    """Jev state for "does this candidate hold more than one section?"."""
+    return {"note": STATE_NOTE, "part": _candidate_state(node, index, total)}
+
+
+def build_pair_state(
+    upper: DesignNode, lower: DesignNode, index: int, total: int
+) -> dict[str, object]:
+    """Jev state for "does one section continue from ``upper`` into ``lower``?"."""
+    return {
+        "note": STATE_NOTE,
+        "lower_background": _background_relation(upper.fill_color, lower.fill_color),
+        "upper": _candidate_state(upper, index, total),
+        "lower": _candidate_state(lower, index + 1, total),
+    }
