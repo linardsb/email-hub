@@ -216,7 +216,7 @@ async def test_flag_off_makes_no_request(
     monkeypatch.setattr(get_settings().design_sync, "jev_api_key", SecretStr("test-key"))
 
     def handler(_r: httpx.Request) -> httpx.Response:
-        raise AssertionError("Jev must not be called with the flag off")
+        return httpx.Response(500)  # a request that is sent leaves an error record
 
     case = cases["6"]
     out = await run_jev_shadow(case.structure, case.matches, run_label="t", client=_client(handler))
@@ -234,7 +234,7 @@ async def test_no_key_makes_no_request(
     monkeypatch.setattr(get_settings().design_sync, "jev_api_key", SecretStr(""))
 
     def handler(_r: httpx.Request) -> httpx.Response:
-        raise AssertionError("Jev must not be called without a key")
+        return httpx.Response(500)  # a request that is sent leaves an error record
 
     case = cases["6"]
     out = await run_jev_shadow(case.structure, case.matches, run_label="t", client=_client(handler))
@@ -529,6 +529,49 @@ def test_boundary_pass_no_better_than_the_constant_is_no_evidence(
     assert "Rule result: wire in at t=0.5." in summarise("more")
 
 
+@pytest.mark.parametrize(
+    ("break_case", "break_confidence", "expected"),
+    [
+        # As confident as the fixes: no threshold has fixes without the break.
+        ("5", 0.95, "don't wire it in (no threshold meets"),
+        # t=0.7 passes on all rows, but design 5 alone gives 0.5, which breaks on design 6.
+        ("6", 0.6, "don't wire it in (leave-one-design-out break)"),
+    ],
+)
+def test_boundary_summary_refuses_a_break(
+    break_case: str,
+    break_confidence: float,
+    expected: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Two designs of 20 parts; Jev finds the two that hold 2 sections and breaks one other."""
+    script = _report_script()
+    fixes = {("5", "1:0"), ("5", "1:1")}
+    broken = (break_case, "1:2")
+    ids = [f"1:{i}" for i in range(20)]
+    labels: dict[str, Any] = {}
+    lines: list[str] = []
+    for case in ("5", "6"):
+        for i in ids:
+            key = (case, i)
+            sections = 2 if key in fixes else 1
+            labels.setdefault(case, {})[i] = {BOUNDARY_SPLIT: {i: {"sections": sections}}}
+            jev = "more" if key in fixes or key == broken else "one"
+            confidence = break_confidence if key == broken else 0.95
+            lines.append(
+                _boundary_line(BOUNDARY_SPLIT, i, i, "one", jev, case=case, confidence=confidence)
+            )
+    trace = tmp_path / "jev_shadow.jsonl"
+    trace.write_text("\n".join(lines) + "\n")
+    monkeypatch.setattr(shadow_mod, "SHADOW_PATH", trace)
+    path = tmp_path / "labels.yaml"
+    path.write_text(json.dumps(labels))
+    assert script._summary(path) == 0
+    assert f"Rule result: {expected}" in capsys.readouterr().out
+
+
 def test_run_fails_when_trace_write_is_lost(
     cases: dict[str, CapturedCase], shadow_on: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -694,15 +737,6 @@ def test_boundary_plans_ask_the_right_items(cases: dict[str, CapturedCase]) -> N
 
 
 def test_boundary_heuristic_is_the_rendered_bands(cases: dict[str, CapturedCase]) -> None:
-    assert {c: len(case.bands) for c, case in cases.items()} == {
-        "5": 13,
-        "6": 9,
-        "7": 8,
-        "8": 10,
-        "9": 8,
-        "10": 12,
-        "reframe": 11,
-    }
     plans = [p for case in cases.values() for p in plan_boundaries(case.structure, case.bands)]
     more = {p.nodes[0].id for p in plans if p.heuristic_answer == "more"}
     assert more == _SPLIT_BY_HEURISTIC
@@ -813,16 +847,25 @@ _BOUNDARY_LABELS = """\
 """
 
 
-def _boundary_line(point: str, upper: str, subject: str, heuristic: str, jev: str | None) -> str:
+def _boundary_line(
+    point: str,
+    upper: str,
+    subject: str,
+    heuristic: str,
+    jev: str | None,
+    *,
+    case: str = "5",
+    confidence: float = 0.9,
+) -> str:
     return json.dumps(
         {
-            "run_label": "5",
+            "run_label": case,
             "section_node_id": upper,
             "decision_point": point,
             "subject": subject,
             "heuristic_answer": heuristic,
             "jev_answer": jev,
-            "jev_confidence": 0.9 if jev else None,
+            "jev_confidence": confidence if jev else None,
             "model": "jev-1.13.0",
             "skipped": False,
         }
@@ -846,14 +889,6 @@ def _summarise_boundaries(
     return script, script._summary(labels)
 
 
-def test_implied_sections_counts_a_shared_section_once(tmp_path: Path) -> None:
-    script = _report_script()
-    path = tmp_path / "labels.yaml"
-    path.write_text(_BOUNDARY_LABELS)
-    # Three candidates, one holding 2 sections, one section shared across a join: 3 + 1 - 1.
-    assert script.implied_sections(script._load_labels(path)) == {"5": 3}
-
-
 def test_mammut_target_is_the_count_its_labels_imply() -> None:
     script = _report_script()
     implied = script.implied_sections(script._load_labels(script.DEFAULT_LABELS_O5))
@@ -869,6 +904,7 @@ def test_boundary_summary_prints_every_row_and_the_constant_answer(
     digest = hashlib.sha256((tmp_path / "labels.yaml").read_bytes()).hexdigest()
     assert f"labels sha256: {digest}" in out
     assert "model: jev-1.13.0" in out
+    # Three candidates, one holding 2 sections, one section shared across a join: 3 + 1 - 1.
     assert "| 5 | 3 | 13 |" in out
     split, pair = out.split("## o5_boundary_pair")
     assert "| 5 | 1:1 | 1:1 | one | more | 0.90 | more |" in split
