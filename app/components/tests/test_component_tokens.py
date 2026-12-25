@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from app.ai.agents.scaffolder.assembler import TemplateAssembler
+from app.ai.agents.scaffolder.pipeline import ScaffolderPipeline
 from app.ai.agents.schemas.build_plan import DesignTokens
 from app.ai.templates.models import DefaultTokens
+from app.components.data.file_loader import load_file_components
 from app.components.section_adapter import SectionAdapter
+from app.projects.design_system import BrandPalette, DesignSystem
+from app.shared.color import contrast_ratio, relative_luminance
 
 
 @dataclass
@@ -73,3 +78,28 @@ class TestComponentPaletteReplacement:
         assert "#00ff00" in result_b
         assert "#333333" in result_b
         assert result_a != result_b
+
+    def test_outlook_button_label_reads_on_a_pale_primary(self) -> None:
+        """The VML label in the Outlook-only block is judged like the web label beside it."""
+        component = next(c for c in load_file_components() if c["slug"] == "cta-button")
+        tokens = ScaffolderPipeline._design_pass_from_system(
+            DesignSystem(
+                palette=BrandPalette(
+                    primary="#ffd6e0", secondary="#ffef9f", accent="#c1fba4", text="#333333"
+                )
+            )
+        )
+        assembler = TemplateAssembler.__new__(TemplateAssembler)
+        html = assembler._apply_palette_replacement(
+            component["html_source"], DefaultTokens(**component["default_tokens"]), tokens
+        )
+        html = assembler._brand_color_sweep(html, tokens.colors)
+
+        fill = re.search(r'fillcolor="(#[0-9a-f]{6})"', html)
+        outlook = re.search(r'<center style="color:(#[0-9a-f]{6})', html)
+        web = re.search(r'<a data-slot="cta_url"[^>]*?color: (#[0-9a-f]{6})', html)
+        assert fill and outlook and web
+        assert fill.group(1) == "#ffd6e0"
+        assert outlook.group(1) == web.group(1)
+        label, button = relative_luminance(outlook.group(1)), relative_luminance(fill.group(1))
+        assert contrast_ratio(label, button) >= 3.0

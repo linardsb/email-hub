@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from datetime import UTC
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -14,6 +14,7 @@ from app.ai.templates.precompiler import (
     CSS_PREOPTIMIZED_MARKER,
     TemplatePrecompiler,
 )
+from app.core.config.misc import EmailEngineConfig
 from app.email_engine.tests.conftest import make_mock_registry
 
 
@@ -61,6 +62,15 @@ class TestTemplatePrecompiler:
         original_size = result.optimization_metadata["original_size"]
         assert isinstance(original_size, int)
         assert original_size > 0
+
+    def test_precompile_without_targets_records_resolved_defaults(self) -> None:
+        settings = MagicMock()
+        settings.email_engine = EmailEngineConfig()
+        with patch("app.email_engine.css_compiler.compiler.get_settings", return_value=settings):
+            result = TemplatePrecompiler().precompile(_make_template())
+        assert result.optimized_for_clients == tuple(
+            EmailEngineConfig().css_compiler_target_clients
+        )
 
     def test_precompile_preserves_original_fields(self, _mock_ontology: None) -> None:
         template = _make_template(name="promo")

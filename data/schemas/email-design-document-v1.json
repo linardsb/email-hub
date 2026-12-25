@@ -267,6 +267,26 @@
           "maxItems": 50,
           "default": []
         },
+        "content_rows": {
+          "type": "array",
+          "maxItems": 130,
+          "default": [],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["ids", "y", "height"],
+            "properties": {
+              "ids": {
+                "type": "array",
+                "items": { "type": "string", "maxLength": 120 },
+                "minItems": 1,
+                "maxItems": 130
+              },
+              "y": { "type": "number" },
+              "height": { "type": "number", "minimum": 0 }
+            }
+          }
+        },
         "boundary_above": { "type": ["string", "null"], "default": null, "maxLength": 50 },
         "boundary_below": { "type": ["string", "null"], "default": null, "maxLength": 50 },
         "sampled_top_color": { "type": ["string", "null"], "default": null, "maxLength": 20 },

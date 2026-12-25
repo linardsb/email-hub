@@ -410,8 +410,7 @@ class TemplateUploadService:
         from app.email_engine.css_compiler import EmailCSSCompiler
 
         try:
-            target_clients = get_settings().email_engine.css_compiler_target_clients
-            compiler = EmailCSSCompiler(target_clients=target_clients)
+            compiler = EmailCSSCompiler()
             result = compiler.optimize_css(sanitized)
             return _CSSOptimizationResult(
                 compiled_html=result.html,
