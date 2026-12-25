@@ -171,9 +171,10 @@ def compute_ladder(case_id: str, targets: dict[str, int]) -> LadderRow | None:
 
 
 # ── snapshot (de)serialization ───────────────────────────────────
-# Structural rows the A2 drift gate compares (band_desc carries the per-wrapper
-# breakdown — "which wrappers exploded, by how much" — the harness's real signal).
-_DRIFT_KEYS = ("candidates", "analyzed", "rendered", "bands", "band_desc")
+# Rows the A2 drift gate compares (band_desc carries the per-wrapper breakdown,
+# "which wrappers exploded, by how much"; bags the text/image/button counts per
+# section, so a fix that changes extraction regenerates the snapshot too).
+_DRIFT_KEYS = ("candidates", "analyzed", "rendered", "bands", "band_desc", "bags")
 
 
 def ladder_to_dict(row: LadderRow) -> dict[str, Any]:

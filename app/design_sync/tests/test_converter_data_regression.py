@@ -277,8 +277,8 @@ class TestSectionLadder:
     own output, measured nothing. The gate is split in two:
 
     - ``test_ladder_no_drift`` (hard, green): the converter's current count ladder
-      (candidates → analyzed → rendered → bands + the per-wrapper band descriptor,
-      the harness's "real signal") must match the committed
+      (candidates → analyzed → rendered → bands + the per-wrapper band descriptor
+      and the per-section element counts) must match the committed
       ``data/debug/ladder_snapshot.json``. Catches ANY segmentation/render drift.
       Regen after an *intended* change (then re-verify expected.html):
       ``python -m app.design_sync.tests.ladder_harness --write``.
