@@ -84,10 +84,10 @@ code can dirty `data/debug/8/expected.html` with whitespace only (#354, #356). A
 ## The ladder
 
 Committed in `data/debug/ladder_snapshot.json` (per case: `name`, `target`, `candidates`, `analyzed`,
-`rendered`, `bands`, `band_desc`, `bags`). `test_ladder_no_drift` (`test_converter_data_regression.py:266`) compares
-the live ladder with it; `test_rendered_matches_target` (:301) is the design-target gate, xfail only for
+`rendered`, `bands`, `band_desc`, `bags`). `test_ladder_no_drift` (`test_converter_data_regression.py:293`) compares
+the live ladder with it; `test_rendered_matches_target` (:326) is the design-target gate, xfail only for
 a `known_failures` row in the case's own `manifest.yaml` (today reframe). Print the live ladder with
-`python -m app.design_sync.tests.ladder_harness`; `--write` (`ladder_harness.py:293`) rewrites the
+`python -m app.design_sync.tests.ladder_harness`; `--write` (`ladder_harness.py:274`) rewrites the
 snapshot, only after an intended segmentation change, and the snapshot is then committed with the fix.
 
 "Unchanged" means: `git diff origin/main -- data/debug/ladder_snapshot.json` is empty and

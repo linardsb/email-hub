@@ -107,6 +107,14 @@ def _run(cases: list[str], *, o5: bool = False) -> int:
                 return 1
         lines_before = _trace_lines()
         records = _shadow(captured, o5=o5)
+        planned = len(_requests(captured, o5=o5))
+        if _request_count(records) != planned:
+            print(
+                f"case {case_id}: {_request_count(records)} of {planned} requests recorded; "
+                "see the log for the failed ones",
+                file=sys.stderr,
+            )
+            return 1
         if _trace_lines() - lines_before != len(records):
             print(
                 f"case {case_id}: {len(records)} records not appended to {shadow.SHADOW_PATH}",
@@ -126,9 +134,13 @@ def _run(cases: list[str], *, o5: bool = False) -> int:
     return 0
 
 
-def _totals(records: list[shadow.ShadowRecord]) -> str:
+def _request_count(records: list[shadow.ShadowRecord]) -> int:
     # Every O5 record is its own request; an O1-O3 request has one ``o1_type`` record.
-    requests = sum(1 for r in records if r.decision_point in {"o1_type", *BOUNDARY_ANSWERS})
+    return sum(1 for r in records if r.decision_point in {"o1_type", *BOUNDARY_ANSWERS})
+
+
+def _totals(records: list[shadow.ShadowRecord]) -> str:
+    requests = _request_count(records)
     errors = sum(1 for r in records if r.error)
     tokens = sum(r.input_tokens or 0 for r in records)
     return f"requests={requests} records={len(records)} errors={errors} input_tokens={tokens}"
@@ -472,9 +484,10 @@ def _summary(labels_path: Path) -> int:
             print(f"| {held} | {t_pick} | {fixes} | {breaks} |")
 
         max_n = max(sum(1 for r in rows if r["conf"] >= t) for t in THRESHOLDS)
-        print(f"\nRule result: {rule_result(verdict, lodo_break, max_n)}.")
+        beats_constant = True
         if point in CONSTANT_ANSWERS:
-            _print_constant(CONSTANT_ANSWERS[point], rows)
+            beats_constant = _score_constant(CONSTANT_ANSWERS[point], rows)
+        print(f"\nRule result: {rule_result(verdict, lodo_break, max_n, beats_constant)}.")
     return 0
 
 
@@ -491,22 +504,27 @@ def _print_boundary_inputs(
         print(f"| {case_id} | {implied} | {targets.get(case_id)} |")
 
 
-def _print_constant(answer: str, rows: list[dict[str, Any]]) -> None:
-    """Score "always ``answer``" on the same rows; Jev must beat it to be evidence (D6)."""
+def _score_constant(answer: str, rows: list[dict[str, Any]]) -> bool:
+    """Print the score of "always ``answer``" on the same rows; whether Jev beats it (D6)."""
     constant = [{**r, "jev_ok": r["label"] == answer, "conf": 1.0} for r in rows]
     right = sum(1 for r in constant if r["jev_ok"])
     jev_right = sum(1 for r in rows if r["jev_ok"])
     fixes, breaks = _fix_break(constant, THRESHOLDS[-1])
     print(
-        f"Constant answer '{answer}': right {right}/{len(rows)}, fixes {fixes}, breaks {breaks}, "
+        f"\nConstant answer '{answer}': right {right}/{len(rows)}, fixes {fixes}, breaks {breaks}, "
         f"Wilson 95% lower {wilson_lower(right, len(rows)):.3f}."
     )
     print(f"Better than constant: {'yes' if jev_right > right else 'no'}.")
+    return jev_right > right
 
 
-def rule_result(verdict: str | None, lodo_break: bool, max_n: int) -> str:
+def rule_result(
+    verdict: str | None, lodo_break: bool, max_n: int, beats_constant: bool = True
+) -> str:
     """The plan T12 rule, as printed on the ``Rule result`` line."""
     if verdict is not None and not lodo_break:
+        if not beats_constant:
+            return f"no evidence to wire in (passes at t={verdict}, no better than the constant)"
         return f"wire in at t={verdict}"
     if verdict is not None:
         return "don't wire it in (leave-one-design-out break)"

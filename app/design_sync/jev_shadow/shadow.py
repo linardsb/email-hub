@@ -375,7 +375,10 @@ class _Item:
 async def _run_requests(
     items: Iterable[_Item], *, run_label: str, client: JevClient | None
 ) -> list[ShadowRecord]:
-    """Send one request per item; log failures, never raise. Reads ``items`` only when enabled."""
+    """Send one request per item; a failed one is logged and does not stop the others.
+
+    ``items`` is read only when the pass is enabled.
+    """
     settings = get_settings().design_sync
     if not settings.jev_shadow_enabled:
         return []

@@ -494,6 +494,41 @@ def test_rule_result_reports_insufficient_evidence_below_min_n() -> None:
     assert script.rule_result("0.8", False, 92) == "wire in at t=0.8"
 
 
+def test_boundary_pass_no_better_than_the_constant_is_no_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """30 parts, one of them two sections: "always one" meets the #413 rule on its own."""
+    script = _report_script()
+    trace = tmp_path / "jev_shadow.jsonl"
+    monkeypatch.setattr(shadow_mod, "SHADOW_PATH", trace)
+    ids = [f"1:{i}" for i in range(30)]
+    labels = tmp_path / "labels.yaml"
+    labels.write_text(
+        json.dumps(
+            {"5": {i: {BOUNDARY_SPLIT: {i: {"sections": 2 if i == "1:0" else 1}}} for i in ids}}
+        )
+    )
+
+    def summarise(first_answer: str) -> str:
+        # The heuristic over-splits part 1:1, so "one" is a fix there.
+        rows = [
+            _boundary_line(
+                BOUNDARY_SPLIT,
+                i,
+                i,
+                "more" if i == "1:1" else "one",
+                first_answer if i == "1:0" else "one",
+            )
+            for i in ids
+        ]
+        trace.write_text("\n".join(rows) + "\n")
+        assert script._summary(labels) == 0
+        return capsys.readouterr().out
+
+    assert "Rule result: no evidence to wire in (passes at t=0.5" in summarise("one")
+    assert "Rule result: wire in at t=0.5." in summarise("more")
+
+
 def test_run_fails_when_trace_write_is_lost(
     cases: dict[str, CapturedCase], shadow_on: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -519,6 +554,31 @@ def test_run_fails_when_trace_write_is_lost(
         assert script._run(["9"]) == 1
     finally:
         readonly.chmod(0o700)
+
+
+def test_run_fails_when_a_request_leaves_no_record(
+    cases: dict[str, CapturedCase],
+    shadow_on: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    script = _report_script()
+    failing = json.dumps(plan_boundaries(cases["9"].structure, cases["9"].bands)[0].state)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if json.dumps(body["state"]) == failing:
+            raise ValueError("boom")
+        return httpx.Response(200, json=_body(_default_answers(body["questions"])))
+
+    monkeypatch.setattr(script, "capture_case", cases.__getitem__)
+    monkeypatch.setattr(
+        script,
+        "run_boundary_shadow",
+        functools.partial(run_boundary_shadow, client=_client(handler)),
+    )
+    assert script._run(["9"], o5=True) == 1
+    assert "10 of 11 requests recorded" in capsys.readouterr().err
 
 
 def test_append_writes_the_payload_in_one_call(monkeypatch: pytest.MonkeyPatch) -> None:
