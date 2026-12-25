@@ -1547,6 +1547,8 @@ def _fills_stacked_link_list(
     Each row keeps its design order, the gap above it (from the rows' design
     boxes), and its items left to right: the text with its design typography
     (``_column_text_style``) and each icon at its design width beside it.
+    Each label stays a link, as on the navigation bar this replaces: to its own
+    URL, else the neutral ``#``; a label whose style runs carry links keeps those.
     ``slot_type="attr"`` (CE-9): the tree bridge keeps it as an ``HtmlSlot``.
     The icon sits flush and top-aligned; the rows carry no per-item offsets.
     """
@@ -1566,6 +1568,12 @@ def _fills_stacked_link_list(
             if node_id in texts:
                 t = texts[node_id]
                 style, inner = _column_text_style(t, is_heading=t.is_heading, padding="0")
+                if not any(r.link_url for r in t.style_runs):
+                    href = html.escape(_safe_url(t.hyperlink), quote=True)
+                    inner = (
+                        f'<a href="{href}" style="font-family:{font_stack(t.font_family or "Arial")};'
+                        f'color:{_safe_color(t.text_color)};text-decoration:none;">{inner}</a>'
+                    )
                 cells.append(f'<td style="{style}">{inner}</td>')
             else:
                 img = _spec_icon_img(images[node_id], image_urls)

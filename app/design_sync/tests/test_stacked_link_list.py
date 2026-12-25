@@ -33,7 +33,7 @@ from app.design_sync.figma.layout_analyzer import (
     analyze_layout,
 )
 from app.design_sync.figma.tree_normalizer import normalize_tree
-from app.design_sync.protocol import DesignFileStructure, DesignNode, DesignNodeType
+from app.design_sync.protocol import DesignFileStructure, DesignNode, DesignNodeType, StyleRun
 from app.design_sync.tests.test_snapshot_regression import _DEBUG_DIR, _run_conversion
 
 _CASE5 = _DEBUG_DIR / "5"
@@ -250,6 +250,8 @@ class TestNodeTreeRouting:
             img = re.search(r'<img[^>]*width="20"', segment)
             assert img is not None
             assert segment.index(word) < img.start()
+            # Each label stays a link, as on the navigation bar it replaces.
+            assert re.search(rf'<a href="#" style="[^"]*">{word}</a>', segment)
         lowered = html.lower()
         assert "font-size:40px" in lowered
         assert "font-weight:700" in lowered
@@ -257,6 +259,25 @@ class TestNodeTreeRouting:
         assert "text-align:left" in lowered
         assert not re.search(r"""class=["'][^"']*\bhide\b""", html)
         assert not re.search(r"<(div|p|h[1-6])\b", lowered)
+
+    def test_label_with_its_own_url_links_there_once(self) -> None:
+        section, idx = _wrap_section(_stacked_structure())
+        first, second, third = section.texts
+        run = StyleRun(start=0, end=len(second.content), link_url="https://example.com/run")
+        section = dataclasses.replace(
+            section,
+            texts=[
+                dataclasses.replace(first, hyperlink="https://example.com/a?b=1&c=2"),
+                dataclasses.replace(second, style_runs=(run,)),
+                third,
+            ],
+        )
+        html = match_section(section, idx).slot_fills[0].value
+        assert re.findall(r'<a href="([^"]*)"', html) == [
+            "https://example.com/a?b=1&amp;c=2",
+            "https://example.com/run",
+            "#",
+        ]
 
     def test_side_by_side_strip_stays_a_navigation_bar(self) -> None:
         section, idx = _wrap_section(_side_by_side_structure())
@@ -456,5 +477,5 @@ def test_case5_link_list_reaches_the_output_with_icons_and_no_hide() -> None:
     for _text_id, icon_id in _ROW_IDS:
         assert icon_id in block, icon_id
     for label in _LABELS:
-        assert label in block, label
+        assert re.search(rf'<a href="#"[^>]*>\s*{label}\s*</a>', block), label
     assert not re.search(r"""class=["'][^"']*\bhide\b""", block)

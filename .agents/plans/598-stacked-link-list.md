@@ -22,6 +22,8 @@ class `hide`: the links collapse into one 19.6px row and vanish at 375px.
   Boxes that only touch are separate rows (`ROW_OVERLAP_PX = 1.0`). Any item without geometry gives `()`.
 - `match_section`: after the CE-8 block, a `navigation-bar` result whose rows are stacked, one real text per
   row, icons only, no buttons, becomes `td` with `_fills_stacked_link_list` (`slot_type="attr"`, CE-9).
+- Each label stays an `<a>`, as on the navigation bar it replaces: its own URL, else `#` (all six case 5 labels
+  carry no URL). Style runs that already carry links keep theirs.
 - `_group_spec_pairs(elements, row_of)`: a pair folds only when icon and label share a row, or when the
   index does not place both. Threaded from `_build_column_fills` through both group builders.
 - Sections without rows (older documents, hand-built sections) keep today's behaviour.
