@@ -11,11 +11,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.ai.registry import get_registry
+from app.core.resilience import CircuitBreaker
 from app.design_sync.figma.layout_analyzer import (
     EmailSectionType,
     _classify_by_name,
@@ -82,18 +85,21 @@ def _make_provider(content: str, *, side_effect: Exception | None = None) -> Asy
     return provider
 
 
-def _mock_settings(*, enabled: bool = True, timeout: float = 15.0) -> Any:
+def _mock_settings(
+    *, enabled: bool = True, timeout: float = 15.0, model: str = "", provider: str = "test"
+) -> Any:
     mock_ds = type(
         "DS",
         (),
         {
             "vlm_classification_enabled": enabled,
-            "vlm_classification_model": "",
+            "vlm_classification_model": model,
             "vlm_classification_confidence_threshold": 0.7,
             "vlm_classification_timeout": timeout,
         },
     )()
-    mock_s = type("S", (), {"design_sync": mock_ds})()
+    mock_ai = type("AI", (), {"provider": provider})()
+    mock_s = type("S", (), {"design_sync": mock_ds, "ai": mock_ai})()
     return patch("app.design_sync.vlm_classifier.get_settings", return_value=mock_s)
 
 
@@ -191,6 +197,97 @@ class TestVLMSectionClassifier:
             result = await classifier.classify_sections(screenshots, metadata)
 
         assert result == {}
+
+
+# ── Real registry, fake provider ──
+
+_ITEM: dict[str, Any] = {"node_id": "n1", "section_type": "hero", "confidence": 0.9}
+_SHOTS = {"n1": _FAKE_SCREENSHOT}
+_META: list[dict[str, Any]] = [{"node_id": "n1", "name": "section", "index": 1, "total": 1}]
+
+
+@pytest.fixture
+def register(monkeypatch: pytest.MonkeyPatch) -> Callable[[AsyncMock], None]:
+    """Register a fake under a provider name that no model id or default matches."""
+
+    def _register(provider: AsyncMock) -> None:
+        providers: dict[str, Any] = get_registry()._llm_providers
+        monkeypatch.setitem(providers, "fake-provider", lambda: provider)
+        monkeypatch.setattr("app.ai.registry._llm_breaker", CircuitBreaker(name="test"))
+
+    return _register
+
+
+class TestWithRealRegistry:
+    async def test_classify_sections_resolves_configured_provider(
+        self, register: Callable[[AsyncMock], None]
+    ) -> None:
+        provider = _make_provider(json.dumps([_ITEM]))
+        register(provider)
+
+        with _mock_settings(model="vision-x", provider="fake-provider"):
+            result = await VLMSectionClassifier().classify_sections(_SHOTS, _META)
+
+        assert result["n1"].section_type == "hero"
+        assert provider.complete.await_args.kwargs == {
+            "model_override": "vision-x",
+            "max_tokens": 4096,
+        }
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            f"```json\n{json.dumps([_ITEM])}\n```",
+            f"Frame [3/15]: {json.dumps([_ITEM])}",
+            f"See [1]. {json.dumps([_ITEM])}",
+            json.dumps([{**_ITEM, "content_signals": None}]),
+            json.dumps([{**_ITEM, "content_signals": 3}]),
+        ],
+        ids=["json-fence", "bracketed-prose", "bracketed-number", "signals-null", "signals-int"],
+    )
+    async def test_classify_sections_parses_usable_answer(
+        self, register: Callable[[AsyncMock], None], content: str
+    ) -> None:
+        register(_make_provider(content))
+
+        with _mock_settings(model="vision-x", provider="fake-provider"):
+            result = await VLMSectionClassifier().classify_sections(_SHOTS, _META)
+
+        assert result["n1"].section_type == "hero"
+
+    async def test_request_sections_raises_provider_error(
+        self, register: Callable[[AsyncMock], None]
+    ) -> None:
+        register(_make_provider("", side_effect=RuntimeError("API down")))
+
+        with (
+            _mock_settings(enabled=False, provider="fake-provider"),
+            pytest.raises(RuntimeError, match="API down"),
+        ):
+            await VLMSectionClassifier().request_sections(_SHOTS, _META, model="vision-x")
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "I cannot classify this image.",
+            json.dumps([{**_ITEM, "confidence": "high"}]),
+            json.dumps([{**_ITEM, "confidence": None}]),
+            json.dumps(_ITEM),
+        ],
+        ids=["prose", "confidence-word", "confidence-null", "object-not-array"],
+    )
+    async def test_request_sections_keeps_unusable_answer(
+        self, register: Callable[[AsyncMock], None], content: str
+    ) -> None:
+        register(_make_provider(content))
+
+        with _mock_settings(enabled=False, provider="fake-provider"):
+            response = await VLMSectionClassifier().request_sections(
+                _SHOTS, _META, model="vision-x"
+            )
+
+        assert response.classifications == {}
+        assert response.content == content
 
 
 # ── Confidence Scoring Tests ──

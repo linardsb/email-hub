@@ -240,12 +240,12 @@ def wilson_lower(successes: int, n: int) -> float:
 
 
 def _fix_break(rows: list[dict[str, Any]], t: float) -> tuple[int, int]:
-    """Overrides at threshold t: fixes (Jev right, heuristic wrong) vs breaks."""
+    """Overrides at threshold t: fixes (model right, heuristic wrong) vs breaks."""
     fixes = breaks = 0
     for r in rows:
-        if r["conf"] < t or r["jev_ok"] == r["heur_ok"]:
+        if r["conf"] < t or r["ok"] == r["heur_ok"]:
             continue
-        if r["jev_ok"]:
+        if r["ok"]:
             fixes += 1
         else:
             breaks += 1
@@ -258,6 +258,41 @@ def _pick_threshold(rows: list[dict[str, Any]]) -> float | None:
         if breaks == 0 and fixes >= 1:
             return t
     return None
+
+
+def report_rule(rows: list[dict[str, Any]], name: str) -> str:
+    """Print the threshold and leave-one-design-out tables; return the rule's verdict.
+
+    A row needs ``case``, ``conf``, ``ok`` (model right) and ``heur_ok``. ``name``
+    is the model's column header.
+    """
+    print(f"\n| t | fixes | breaks | n at >= t | {name} correct at >= t | Wilson 95% lower |")
+    print("|---|---|---|---|---|---|")
+    verdict: str | None = None
+    for t in THRESHOLDS:
+        fixes, breaks = _fix_break(rows, t)
+        above = [r for r in rows if r["conf"] >= t]
+        ok = sum(1 for r in above if r["ok"])
+        lower = wilson_lower(ok, len(above))
+        print(f"| {t} | {fixes} | {breaks} | {len(above)} | {ok} | {lower:.3f} |")
+        if verdict is None and breaks == 0 and fixes >= 1 and len(above) >= MIN_N and lower >= 0.80:
+            verdict = f"{t}"
+
+    print("\nLeave-one-design-out (threshold picked on the other designs):\n")
+    print("| held out | t | fixes | breaks |")
+    print("|---|---|---|---|")
+    lodo_break = False
+    for held in sorted({r["case"] for r in rows}):
+        t_pick = _pick_threshold([r for r in rows if r["case"] != held])
+        if t_pick is None:
+            print(f"| {held} | none | - | - |")
+            continue
+        fixes, breaks = _fix_break([r for r in rows if r["case"] == held], t_pick)
+        lodo_break = lodo_break or breaks > 0
+        print(f"| {held} | {t_pick} | {fixes} | {breaks} |")
+
+    max_n = max(sum(1 for r in rows if r["conf"] >= t) for t in THRESHOLDS)
+    return rule_result(verdict, lodo_break, max_n)
 
 
 def _summary(labels_path: Path) -> int:
@@ -300,7 +335,7 @@ def _summary(labels_path: Path) -> int:
                 "conf": float(rec["jev_confidence"] or 0.0),
                 "label": label,
                 "heur_ok": _correct(point, rec["heuristic_answer"], str(label)),
-                "jev_ok": _correct(point, rec["jev_answer"], str(label)),
+                "ok": _correct(point, rec["jev_answer"], str(label)),
             }
         )
 
@@ -311,8 +346,8 @@ def _summary(labels_path: Path) -> int:
             print("no labelled rows")
             continue
         agree = sum(1 for r in rows if r["heur"] == r["jev"])
-        right = [r["conf"] for r in rows if r["jev_ok"]]
-        wrong = [r["conf"] for r in rows if not r["jev_ok"]]
+        right = [r["conf"] for r in rows if r["ok"]]
+        wrong = [r["conf"] for r in rows if not r["ok"]]
         print(
             "| n | agree | disagree | heuristic acc | Jev acc | mean conf right | mean conf wrong |"
         )
@@ -333,39 +368,7 @@ def _summary(labels_path: Path) -> int:
                     f"| {c} | {s} | {subj} | {r['heur']} | {r['jev']} | {r['conf']:.2f} | {r['label']} |"
                 )
 
-        print("\n| t | fixes | breaks | n at >= t | Jev correct at >= t | Wilson 95% lower |")
-        print("|---|---|---|---|---|---|")
-        verdict: str | None = None
-        for t in THRESHOLDS:
-            fixes, breaks = _fix_break(rows, t)
-            above = [r for r in rows if r["conf"] >= t]
-            ok = sum(1 for r in above if r["jev_ok"])
-            lower = wilson_lower(ok, len(above))
-            print(f"| {t} | {fixes} | {breaks} | {len(above)} | {ok} | {lower:.3f} |")
-            if (
-                verdict is None
-                and breaks == 0
-                and fixes >= 1
-                and len(above) >= MIN_N
-                and lower >= 0.80
-            ):
-                verdict = f"{t}"
-
-        print("\nLeave-one-design-out (threshold picked on the other designs):\n")
-        print("| held out | t | fixes | breaks |")
-        print("|---|---|---|---|")
-        lodo_break = False
-        for held in sorted({r["case"] for r in rows}):
-            t_pick = _pick_threshold([r for r in rows if r["case"] != held])
-            if t_pick is None:
-                print(f"| {held} | none | - | - |")
-                continue
-            fixes, breaks = _fix_break([r for r in rows if r["case"] == held], t_pick)
-            lodo_break = lodo_break or breaks > 0
-            print(f"| {held} | {t_pick} | {fixes} | {breaks} |")
-
-        max_n = max(sum(1 for r in rows if r["conf"] >= t) for t in THRESHOLDS)
-        print(f"\nRule result: {rule_result(verdict, lodo_break, max_n)}.")
+        print(f"\nRule result: {report_rule(rows, 'Jev')}.")
     return 0
 
 
