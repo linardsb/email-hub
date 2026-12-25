@@ -6409,6 +6409,86 @@ export type QaOverrideResponse = {
 };
 
 /**
+ * QARepairRequest
+ *
+ * Request to repair existing email HTML without regenerating it.
+ */
+export type QaRepairRequest = {
+    /**
+     * Html
+     *
+     * Existing email HTML to repair
+     */
+    html: string;
+};
+
+/**
+ * QARepairResponse
+ *
+ * The caller's own HTML with fixes inserted, and what was done to it.
+ */
+export type QaRepairResponse = {
+    /**
+     * Html
+     *
+     * Input HTML with fixes inserted; nothing is removed
+     */
+    html: string;
+    /**
+     * Repairs Applied
+     */
+    repairs_applied: Array<string>;
+    /**
+     * Warnings
+     *
+     * Problems left for a person, and any repair rolled back to keep the input whole
+     */
+    warnings: Array<string>;
+    /**
+     * Diff
+     *
+     * Unified diff from input to output, empty when nothing changed. Accept or reject the repair on this.
+     */
+    diff: string;
+    /**
+     * QA audit of the input. Information only.
+     */
+    before: QaReport;
+    /**
+     * QA audit of the output. Information only.
+     */
+    after: QaReport;
+};
+
+/**
+ * QAReport
+ *
+ * QA audit of one HTML string. Not stored.
+ */
+export type QaReport = {
+    /**
+     * Overall Score
+     */
+    overall_score: number;
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Checks Passed
+     */
+    checks_passed: number;
+    /**
+     * Checks Total
+     */
+    checks_total: number;
+    /**
+     * Checks
+     */
+    checks: Array<QaCheckResult>;
+};
+
+/**
  * QAResultResponse
  *
  * Full QA result with individual checks.
@@ -11594,6 +11674,31 @@ export type RunQaChecksApiV1QaRunPostResponses = {
 };
 
 export type RunQaChecksApiV1QaRunPostResponse = RunQaChecksApiV1QaRunPostResponses[keyof RunQaChecksApiV1QaRunPostResponses];
+
+export type RepairHtmlApiV1QaRepairPostData = {
+    body: QaRepairRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/qa/repair';
+};
+
+export type RepairHtmlApiV1QaRepairPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RepairHtmlApiV1QaRepairPostError = RepairHtmlApiV1QaRepairPostErrors[keyof RepairHtmlApiV1QaRepairPostErrors];
+
+export type RepairHtmlApiV1QaRepairPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: QaRepairResponse;
+};
+
+export type RepairHtmlApiV1QaRepairPostResponse = RepairHtmlApiV1QaRepairPostResponses[keyof RepairHtmlApiV1QaRepairPostResponses];
 
 export type GetLatestQaResultApiV1QaResultsLatestGetData = {
     body?: never;

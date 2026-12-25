@@ -1,5 +1,11 @@
 """Unit tests for individual repair stages."""
 
+import re
+import time
+from pathlib import Path
+
+import pytest
+
 from app.qa_engine.repair.accessibility import AccessibilityRepair
 from app.qa_engine.repair.dark_mode import DarkModeRepair
 from app.qa_engine.repair.links import LinkRepair
@@ -42,6 +48,46 @@ class TestStructureRepair:
         result2 = stage.repair(result1.html)
         assert result2.repairs_applied == []
         assert result1.html == result2.html
+
+    @pytest.mark.parametrize(
+        "doctype",
+        [
+            '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" '
+            '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">',
+            "<!-- Client header -->\n<!doctype html>",
+            "<!--[if !mso]><!--><!doctype html>",
+            '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" '
+            '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd" [<!ENTITY nbsp "&#160;">]>',
+        ],
+        ids=["xhtml", "comment_first", "after_shown_conditional", "internal_subset"],
+    )
+    def test_adds_skeleton_after_the_existing_doctype(self, doctype: str) -> None:
+        result = StructureRepair().repair(f"{doctype}\n<table><tr><td>hi</td></tr></table>").html
+        assert result.startswith(doctype)
+        assert result.lower().count("<!doctype") == 1
+        skeleton = re.findall(r"</?(?:html|head|body)\b[^>]*>|hi\b", result)
+        assert skeleton == "<html> <head> </head> <body> hi </body> </html>".split()
+
+    def test_ignores_a_doctype_and_html_inside_a_comment(self) -> None:
+        comment = "<!-- old: <!DOCTYPE html><html> -->"
+        result = StructureRepair().repair(f"{comment}\n<table><tr><td>hi</td></tr></table>").html
+        assert result.count(comment) == 1
+        outside = result.replace(comment, "")
+        skeleton = re.findall(r"<!DOCTYPE html>|</?(?:html|head|body)>|hi\b", outside)
+        assert skeleton == [
+            "<!DOCTYPE html>",
+            *"<html> <head> </head> <body> hi </body> </html>".split(),
+        ]
+
+    def test_adds_head_after_an_html_tag_with_a_quoted_bracket(self) -> None:
+        before, after = '<!DOCTYPE html>\n<html title="a > b">', "<body>hi</body></html>"
+        result = StructureRepair().repair(before + after).html
+        assert result == f"{before}\n<head></head>{after}"
+
+    def test_unclosed_comments_are_fast(self) -> None:
+        start = time.perf_counter()
+        StructureRepair().repair("<!--" * 25_000)
+        assert time.perf_counter() - start < 2
 
 
 class TestMSORepair:
@@ -144,6 +190,69 @@ class TestAccessibilityRepair:
         )
         assert 'scope="col"' in result.html
 
+    @pytest.mark.parametrize(
+        ("tag", "expected"),
+        [
+            (
+                """<img src="{% if n > 1 %}a.png{% endif %}" width="10">""",
+                """<img src="{% if n > 1 %}a.png{% endif %}" width="10" alt="">""",
+            ),
+            ("<img src='a>b.png'>", "<img src='a>b.png' alt=\"\">"),
+            ('<table title="a > b">', '<table title="a > b" role="presentation">'),
+            ('<th title="a > b">', '<th title="a > b" scope="col">'),
+            ('<html title="a > b">', '<html title="a > b" lang="en">'),
+            ('<img src="x" />', '<img src="x" alt="" />'),
+            ('<IMG SRC="x">', '<IMG SRC="x" alt="">'),
+            ("<TABLE>", '<TABLE role="presentation">'),
+            ("<TH>", '<TH scope="col">'),
+            ("<HTML>", '<HTML lang="en">'),
+            (
+                '<table width="600""><tr><td class="a">',
+                '<table width="600"" role="presentation"><tr><td class="a">',
+            ),
+            (
+                '<table {% if n > 1 %}bgcolor="#fff"{% endif %}>',
+                '<table {% if n > 1 %}bgcolor="#fff"{% endif %} role="presentation">',
+            ),
+            (
+                '<img {% if n < 1 %}width="5"{% endif %} src="a">',
+                '<img {% if n < 1 %}width="5"{% endif %} src="a" alt="">',
+            ),
+            (
+                "<table {{ a | default: b > c }}>",
+                '<table {{ a | default: b > c }} role="presentation">',
+            ),
+            ("<img src=https://t.co/open/>", '<img src=https://t.co/open/ alt="">'),
+            ('<img src="x"/>', '<img src="x" alt=""/>'),
+            ("<!-- <table> --><table>", '<!-- <table> --><table role="presentation">'),
+            (
+                "<!--[if mso]><table><![endif]-->",
+                '<!--[if mso]><table role="presentation"><![endif]-->',
+            ),
+        ],
+    )
+    def test_inserts_attribute_inside_the_tag_as_written(self, tag: str, expected: str) -> None:
+        assert AccessibilityRepair().repair(tag).html == expected
+
+    @pytest.mark.parametrize(
+        "html",
+        ["<img" + " " * 200_000, "<img {%" * 14_000, "<!--<img>" * 20_000],
+        ids=["whitespace", "liquid", "comments"],
+    )
+    def test_unclosed_tags_are_fast(self, html: str) -> None:
+        start = time.perf_counter()
+        assert AccessibilityRepair().repair(html).html == html
+        assert time.perf_counter() - start < 2
+
+    def test_leaves_tags_in_comments_alone(self) -> None:
+        """This build documents its fixes in comments that quote tags."""
+        build = (
+            "email-templates/training_HTML/for_converter_engine/Lego/manual_component_build.html"
+        )
+        html = (Path(__file__).resolve().parents[4] / build).read_text("utf-8")
+        result = AccessibilityRepair().repair(html)
+        assert (result.html, result.repairs_applied, result.warnings) == (html, [], [])
+
 
 class TestPersonalisationRepair:
     def test_warns_on_imbalanced_liquid(self) -> None:
@@ -197,6 +306,38 @@ class TestSizeRepair:
         html = "<!--[if gte mso 9]><xml><![endif]-->"
         result = stage.repair(html)
         assert "<!--[if gte mso 9]>" in result.html
+
+    @pytest.mark.parametrize(
+        ("opener", "closer"),
+        [
+            ("<!--[if !mso]><!-->", "<!--<![endif]-->"),
+            ("<!--[if !mso]><!-- -->", "<!--<![endif]-->"),
+            ("<!--[IF !MSO]><!-->", "<!--<![ENDIF]-->"),
+            ("<!--[if !mso] ><!-->", "<!--<![endif]-->"),
+            ("<!--[if !mso]><!-->", "<!-- <![endif]-->"),
+        ],
+    )
+    def test_strips_only_ordinary_comments_around_shown_content(
+        self, opener: str, closer: str
+    ) -> None:
+        note = "<!-- note -->"
+        html = f'{note}{opener}Hi {note}<a href="u">link</a>{closer}{note} bye'
+        assert SizeRepair().repair(html).html == html.replace(note, "")
+
+    def test_keeps_outlook_block_with_space_in_opener(self) -> None:
+        html = "<!--[if mso] ><td>outlook</td><![endif]-->"
+        assert SizeRepair().repair(f"{html}<!-- note -->").html == html
+
+    def test_empty_comment_does_not_hide_the_text_after_it(self) -> None:
+        assert SizeRepair().repair("a<!-->b<!-- note -->c").html == "abc"
+
+    def test_strips_a_comment_that_opens_an_outlook_block(self) -> None:
+        html = "<!--[if mso]>\n<!-- note -->\n<td>outlook</td><![endif]-->bye"
+        assert SizeRepair().repair(html).html == html.replace("<!-- note -->", "")
+
+    def test_keeps_a_comment_that_shows_a_negated_block(self) -> None:
+        html = "<!--[if !mso]><!-- note -->text<!--<![endif]-->"
+        assert SizeRepair().repair(html).html == html
 
 
 class TestLinkRepair:

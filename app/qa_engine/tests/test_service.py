@@ -1,13 +1,16 @@
 # pyright: reportUnknownParameterType=false, reportMissingParameterType=false, reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportCallIssue=false
 """Unit tests for QAEngineService business logic."""
 
-from unittest.mock import AsyncMock, MagicMock
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.core.progress import OperationStatus, ProgressTracker
 from app.qa_engine.exceptions import QAOverrideNotAllowedError, QAResultNotFoundError
 from app.qa_engine.schemas import QAOverrideRequest, QARunRequest
 from app.qa_engine.service import QAEngineService
+from app.qa_engine.tests._helpers import contains_in_order
 from app.qa_engine.tests.conftest import make_qa_check, make_qa_override, make_qa_result
 from app.shared.schemas import PaginationParams
 
@@ -72,6 +75,62 @@ async def test_run_checks_with_template_version_id(service):
     result = await service.run_checks(data)
 
     assert result.template_version_id == 99
+
+
+async def test_run_checks_failure_is_saved_announced_and_tracked(service, sample_html_minimal):
+    ProgressTracker.clear()
+    service.repository.create_result = AsyncMock(return_value=make_qa_result(id=3, build_id=42))
+
+    with patch("app.notifications.emitter.emit_notification", new_callable=AsyncMock) as emit:
+        result = await service.run_checks(QARunRequest(build_id=42, html=sample_html_minimal))
+
+    service.repository.create_result.assert_awaited_once()
+    saved = service.repository.create_result.call_args.kwargs
+    assert saved["passed"] is False
+    assert saved["checks_passed"] == sum(c.passed for c in result.checks)
+    assert saved["overall_score"] == round(sum(c.score for c in result.checks) / 14, 3)
+    service.repository.create_checks.assert_awaited_once_with(
+        qa_result_id=3, checks=[c.model_dump() for c in result.checks]
+    )
+    emit.assert_awaited_once()
+    assert emit.call_args.args[0].event == "qa.check_failed"
+    entry = ProgressTracker.get("qa-42")
+    assert entry is not None
+    assert (entry.status, entry.progress) == (OperationStatus.COMPLETED, 100)
+    ProgressTracker.clear()
+
+
+# ── Repair HTML ──
+
+
+async def test_repair_html_returns_repair_and_leaves_no_trace(service):
+    from app.qa_engine.schemas import QARepairRequest
+
+    case = Path(__file__).resolve().parents[3] / "data/debug/9/expected.html"
+    html = case.read_text("utf-8").replace("</body>", "<p>Hi {{ first_name</p></body>")
+
+    with (
+        patch("app.notifications.emitter.emit_notification", new_callable=AsyncMock) as emit,
+        patch.object(ProgressTracker, "start") as start,
+    ):
+        result = await service.repair_html(QARepairRequest(html=html))
+        again = await service.repair_html(QARepairRequest(html=result.html))
+
+    assert contains_in_order(result.html, html)
+    assert "added_scope_3" in result.repairs_applied
+    assert result.warnings
+    diff = result.diff.split("\n")
+    assert diff[:2] == ["--- before", "+++ after"]
+    assert sum(line.startswith("+") and 'scope="col"' in line for line in diff) == 3
+    assert (again.html, again.diff, again.repairs_applied) == (result.html, "", [])
+    assert again.before == result.after != result.before
+    for report in (result.before, result.after):
+        assert report.checks_total == len(report.checks) == 14
+        assert report.passed is False
+    service.repository.create_result.assert_not_called()
+    service.repository.create_checks.assert_not_called()
+    emit.assert_not_called()
+    start.assert_not_called()
 
 
 # ── Get Result ──

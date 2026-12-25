@@ -31,6 +31,42 @@ class QACheckResult(BaseModel):
     severity: str = "warning"
 
 
+class QAReport(BaseModel):
+    """QA audit of one HTML string. Not stored."""
+
+    overall_score: float
+    passed: bool
+    checks_passed: int
+    checks_total: int
+    checks: list[QACheckResult]
+
+
+class QARepairRequest(BaseModel):
+    """Request to repair existing email HTML without regenerating it."""
+
+    html: str = Field(
+        ..., min_length=1, max_length=500_000, description="Existing email HTML to repair"
+    )
+
+
+class QARepairResponse(BaseModel):
+    """The caller's own HTML with fixes inserted, and what was done to it."""
+
+    html: str = Field(description="Input HTML with fixes inserted; nothing is removed")
+    repairs_applied: list[str]
+    warnings: list[str] = Field(
+        description="Problems left for a person, and any repair rolled back to keep the input whole"
+    )
+    diff: str = Field(
+        description=(
+            "Unified diff from input to output, empty when nothing changed. "
+            "Accept or reject the repair on this."
+        )
+    )
+    before: QAReport = Field(description="QA audit of the input. Information only.")
+    after: QAReport = Field(description="QA audit of the output. Information only.")
+
+
 class QAOverrideRequest(BaseModel):
     """Request to override failing QA checks."""
 

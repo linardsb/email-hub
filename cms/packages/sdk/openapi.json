@@ -4014,6 +4014,53 @@
         ]
       }
     },
+    "/api/v1/qa/repair": {
+      "post": {
+        "tags": [
+          "qa-engine"
+        ],
+        "summary": "Repair existing email HTML without regenerating it",
+        "description": "Insert deterministic fixes into the caller's HTML and return it with a diff and QA audits.\n\nOnly inserts: everything in the input is still in the output, in the same order.\nThe HTML is not sanitised, and nothing is stored.",
+        "operationId": "repair_html_api_v1_qa_repair_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QARepairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QARepairResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/qa/results/latest": {
       "get": {
         "tags": [
@@ -20667,6 +20714,108 @@
         ],
         "title": "QAOverrideResponse",
         "description": "Response for a QA override."
+      },
+      "QARepairRequest": {
+        "properties": {
+          "html": {
+            "type": "string",
+            "maxLength": 500000,
+            "minLength": 1,
+            "title": "Html",
+            "description": "Existing email HTML to repair"
+          }
+        },
+        "type": "object",
+        "required": [
+          "html"
+        ],
+        "title": "QARepairRequest",
+        "description": "Request to repair existing email HTML without regenerating it."
+      },
+      "QARepairResponse": {
+        "properties": {
+          "html": {
+            "type": "string",
+            "title": "Html",
+            "description": "Input HTML with fixes inserted; nothing is removed"
+          },
+          "repairs_applied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Repairs Applied"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "Problems left for a person, and any repair rolled back to keep the input whole"
+          },
+          "diff": {
+            "type": "string",
+            "title": "Diff",
+            "description": "Unified diff from input to output, empty when nothing changed. Accept or reject the repair on this."
+          },
+          "before": {
+            "$ref": "#/components/schemas/QAReport",
+            "description": "QA audit of the input. Information only."
+          },
+          "after": {
+            "$ref": "#/components/schemas/QAReport",
+            "description": "QA audit of the output. Information only."
+          }
+        },
+        "type": "object",
+        "required": [
+          "html",
+          "repairs_applied",
+          "warnings",
+          "diff",
+          "before",
+          "after"
+        ],
+        "title": "QARepairResponse",
+        "description": "The caller's own HTML with fixes inserted, and what was done to it."
+      },
+      "QAReport": {
+        "properties": {
+          "overall_score": {
+            "type": "number",
+            "title": "Overall Score"
+          },
+          "passed": {
+            "type": "boolean",
+            "title": "Passed"
+          },
+          "checks_passed": {
+            "type": "integer",
+            "title": "Checks Passed"
+          },
+          "checks_total": {
+            "type": "integer",
+            "title": "Checks Total"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/QACheckResult"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "overall_score",
+          "passed",
+          "checks_passed",
+          "checks_total",
+          "checks"
+        ],
+        "title": "QAReport",
+        "description": "QA audit of one HTML string. Not stored."
       },
       "QAResultResponse": {
         "properties": {
