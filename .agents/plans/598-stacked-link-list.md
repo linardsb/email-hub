@@ -32,7 +32,7 @@ class `hide`: the links collapse into one 19.6px row and vanish at 375px.
 
 | # | File | Change |
 |---|---|---|
-| 1 | `app/design_sync/tests/test_stacked_link_list.py` | RED tests 1a-1f (written by a separate agent, proven RED on base) |
+| 1 | `app/design_sync/tests/test_stacked_link_list.py` | RED tests 1a-1e (written by a separate agent, proven RED on base); 1f and the schema checks were dropped in review as duplicates of the case 5 snapshot and the existing schema tests |
 | 2 | `app/design_sync/figma/layout_analyzer.py` | `ContentRow`, `EmailSection.content_rows`, `ROW_OVERLAP_PX`, `_content_rows`, call in `analyze_layout` |
 | 3 | `app/design_sync/email_design_document.py`, `data/schemas/email-design-document-v{1,2}.json` | `DocumentContentRow`, four hops, schema (`maxItems` 130 = 50 texts + 50 images + 30 buttons) |
 | 4 | `app/design_sync/component_matcher.py` | swap, `_row_index`, `_is_stacked_link_list`, `_fills_stacked_link_list`, `_column_text_style`, `_same_row`, `row_of` threading |

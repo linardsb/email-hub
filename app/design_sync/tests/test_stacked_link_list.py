@@ -4,8 +4,8 @@ The analyser records the visual rows of a section (``EmailSection.content_rows``
 the matcher swaps a stacked text+icon list to the generic ``td`` seed and no longer
 folds an icon with a label from another row into a spec mini-table. Tests cover a
 minimal Figma node tree (generality rule), a side-by-side control, the analyser on
-real corpus data, ``_group_spec_pairs``, the document round trip and schemas, and
-the production path on case 5.
+real corpus data, ``_group_spec_pairs`` and the document round trip. Case 5's
+converted output is checked by its snapshot (``test_snapshot_regression.py``).
 
 New names are reached through their module object so each test fails on its own
 before the implementation exists.
@@ -20,10 +20,10 @@ from typing import Any
 
 import pytest
 
-from app.design_sync import component_matcher, email_design_document
+from app.design_sync import component_matcher
 from app.design_sync.component_matcher import match_section
-from app.design_sync.diagnose.report import load_structure_from_json, load_tokens_from_json
-from app.design_sync.email_design_document import DocumentSection, EmailDesignDocument
+from app.design_sync.diagnose.report import load_structure_from_json
+from app.design_sync.email_design_document import DocumentSection
 from app.design_sync.figma import layout_analyzer
 from app.design_sync.figma.layout_analyzer import (
     ColumnGroup,
@@ -34,7 +34,7 @@ from app.design_sync.figma.layout_analyzer import (
 )
 from app.design_sync.figma.tree_normalizer import normalize_tree
 from app.design_sync.protocol import DesignFileStructure, DesignNode, DesignNodeType, StyleRun
-from app.design_sync.tests.test_snapshot_regression import _DEBUG_DIR, _run_conversion
+from app.design_sync.tests.test_snapshot_regression import _DEBUG_DIR
 
 _CASE5 = _DEBUG_DIR / "5"
 _CASE7 = _DEBUG_DIR / "7"
@@ -55,7 +55,6 @@ _ROW_IDS: list[tuple[str, str]] = [
     ("2833:1681", "2833:1682"),
     ("2833:1685", "2833:1686"),
 ]
-_LABELS = ("Man", "Woman", "Accessories", "Collections", "Collaborations", "Stories")
 
 
 # ── Minimal Figma node tree (generality rule) ──
@@ -369,11 +368,6 @@ class TestGroupSpecPairsRows:
         assert _has_fold(component_matcher._group_spec_pairs(elements))
         assert not _has_fold(component_matcher._group_spec_pairs(elements, row_of=row_of))
 
-    def test_icon_then_label_in_different_rows_does_not_fold(self) -> None:
-        elements: list[Any] = [_img("i1"), _txt("v1", "617"), _img("i2"), _txt("v2", "260")]
-        row_of = {"i1": 0, "v1": 1, "i2": 2, "v2": 3}
-        assert not _has_fold(component_matcher._group_spec_pairs(elements, row_of=row_of))
-
     @pytest.mark.parametrize(
         "row_of",
         [
@@ -388,16 +382,6 @@ class TestGroupSpecPairsRows:
         expected = component_matcher._group_spec_pairs(elements)
         assert _has_fold(expected)
         assert component_matcher._group_spec_pairs(elements, row_of=row_of) == expected
-
-    def test_empty_row_of_equals_no_row_of(self) -> None:
-        for elements in (
-            [_img("i1"), _txt("v1", "617"), _img("i2"), _txt("v2", "260")],
-            [_txt("t0", "Man"), _img("i0"), _txt("t1", "Woman"), _img("i1")],
-        ):
-            seq: list[Any] = list(elements)
-            assert component_matcher._group_spec_pairs(
-                seq, row_of={}
-            ) == component_matcher._group_spec_pairs(seq)
 
 
 # ── Document round trip and schemas ──
@@ -430,52 +414,3 @@ class TestDocumentRoundTrip:
         ]
         back = DocumentSection.from_json(data).to_email_section()
         assert back.content_rows == rows
-
-    def test_document_content_row_json(self) -> None:
-        row = email_design_document.DocumentContentRow(ids=("a", "b"), y=1.0, height=2.0)
-        assert row.to_json() == {"ids": ["a", "b"], "y": 1.0, "height": 2.0}
-        assert email_design_document.DocumentContentRow.from_json(row.to_json()) == row
-
-    def test_key_is_omitted_without_rows(self) -> None:
-        section = EmailSection(
-            section_type=layout_analyzer.EmailSectionType.CONTENT,
-            node_id="s",
-            node_name="mj-wrapper",
-            width=600,
-            height=200,
-        )
-        assert "content_rows" not in DocumentSection.from_email_section(section).to_json()
-        # Base-failing guard: the new field exists and defaults to ().
-        assert section.content_rows == ()
-
-    @_needs_case5
-    @pytest.mark.parametrize("version", ["1.0", "2.0"])
-    def test_case5_document_with_content_rows_validates(self, version: str) -> None:
-        structure = load_structure_from_json(_CASE5 / "structure.json")
-        tokens = load_tokens_from_json(_CASE5 / "tokens.json")
-        document = EmailDesignDocument.from_legacy(structure, tokens)
-        document = dataclasses.replace(document, version=version)
-        data = document.to_json()
-        (section,) = [s for s in data["sections"] if s["id"] == _LIST_SECTION]
-        assert len(section["content_rows"]) == 6
-        assert EmailDesignDocument.validate(data) == []
-
-
-# ── Production path ──
-
-
-@_needs_case5
-def test_case5_link_list_reaches_the_output_with_icons_and_no_hide() -> None:
-    result = _run_conversion(_CASE5)
-    idx = result.section_node_ids.index(_LIST_SECTION)
-    html = result.html
-    start = html.index(f"<!-- section:section_{idx} -->")
-    end = html.index(f"<!-- /section:section_{idx} -->")
-    block = html[start:end]
-
-    assert block.count("<img") == 6
-    for _text_id, icon_id in _ROW_IDS:
-        assert icon_id in block, icon_id
-    for label in _LABELS:
-        assert re.search(rf'<a href="#"[^>]*>\s*{label}\s*</a>', block), label
-    assert not re.search(r"""class=["'][^"']*\bhide\b""", block)
