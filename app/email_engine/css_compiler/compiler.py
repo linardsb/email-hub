@@ -51,9 +51,10 @@ def resolve_target_clients(requested: list[str] | None, registry: OntologyRegist
     targets = requested or get_settings().email_engine.css_compiler_target_clients
     unknown = [cid for cid in targets if registry.get_client(cid) is None]
     if unknown:
+        source = "" if requested else " in EMAIL_ENGINE__CSS_COMPILER_TARGET_CLIENTS"
         msg = (
-            f"Unknown CSS compiler target clients: {', '.join(unknown)}. "
-            "Use client ids from app/knowledge/ontology/data/clients.yaml."
+            f"Unknown CSS compiler target clients{source}: {', '.join(unknown)}. "
+            "Valid client ids are listed at GET /api/v1/ontology/clients."
         )
         raise UnknownTargetClientError(msg)
     return list(targets)

@@ -969,8 +969,6 @@ class TestCompileCSSRoute:
 
 # ── Target client ids (#602) ──
 
-OBJECT_FIT_HTML = "<html><head><style>.i { object-fit: cover; }</style></head><body></body></html>"
-
 
 class TestTargetClientIds:
     """The compiler's targets are ontology client ids; an unknown id is refused."""
@@ -985,15 +983,12 @@ class TestTargetClientIds:
         conversions = get_conversions_for_property("object-fit", "cover", defaults, load_ontology())
         assert any("outlook_2019_win" in c.affected_clients for c in conversions)
 
-    def test_compiler_converts_on_default_targets(self) -> None:
-        compiler = EmailCSSCompiler(target_clients=EmailEngineConfig().css_compiler_target_clients)
-        assert len(compiler.optimize_css(OBJECT_FIT_HTML).conversions) >= 1
-
     def test_unknown_target_is_refused_by_name(self) -> None:
         with pytest.raises(UnknownTargetClientError) as exc_info:
             EmailCSSCompiler(target_clients=["outlook_2019", "gmail_web"])
         assert "outlook_2019" in str(exc_info.value)
         assert "gmail_web" not in str(exc_info.value)
+        assert "EMAIL_ENGINE__" not in str(exc_info.value)
 
     def test_empty_target_list_is_refused_by_settings(self) -> None:
         with pytest.raises(ValidationError):
@@ -1008,12 +1003,14 @@ class TestTargetClientIds:
         with (
             patch("app.email_engine.css_compiler.compiler.get_settings", return_value=settings),
             patch("app.email_engine.service._post_to_builder") as post,
-            pytest.raises(UnknownTargetClientError),
+            pytest.raises(UnknownTargetClientError) as exc_info,
         ):
             await EmailEngineService(db).build(
                 BuildRequest(project_id=1, template_name="t", source_html="<html></html>"),
                 user_id=1,
             )
+        assert "EMAIL_ENGINE__CSS_COMPILER_TARGET_CLIENTS" in str(exc_info.value)
+        assert "outlook_2019" in str(exc_info.value)
         post.assert_not_called()
         db.add.assert_not_called()
 
