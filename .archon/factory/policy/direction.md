@@ -14,5 +14,6 @@ An item is ready when its issue says why, what changes, and how to tell it is do
 - something it depends on has not landed;
 - it has more than one reasonable reading;
 - it overlaps an open deferred item or an active plan.
+- it is more than one change: say how you would cut it. The factory orders no pieces (`engineering.md`, "What a stage finds").
 
 For the product check only: when it notices a bug that was there before the change, it follows the section "What a stage finds" in `engineering.md` beside this file.
