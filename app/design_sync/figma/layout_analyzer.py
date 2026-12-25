@@ -204,6 +204,20 @@ class ContentGroup:
 
 
 @dataclass(frozen=True)
+class ContentRow:
+    """One visual row of a section's content, from Figma geometry (#598).
+
+    ``node_ids`` are the text, image and button ids whose boxes overlap
+    vertically within one column, left to right; ``y`` and ``height`` are the
+    row's design box (top of its highest item to bottom of its lowest).
+    """
+
+    node_ids: tuple[str, ...]
+    y: float
+    height: float
+
+
+@dataclass(frozen=True)
 class EmailSection:
     """A detected email section with its content."""
 
@@ -275,6 +289,11 @@ class EmailSection:
     # composes them side-by-side (the design lays them out horizontally) while
     # each still COUNTS as its own section for the A2 target gate.
     peel_row_id: str | None = None
+    # #598 — which content items share a visual row (stacked vs side by side),
+    # banded from Figma geometry within each column, rows top to bottom. Empty
+    # on sections built before the field existed (older persisted documents)
+    # or when an item has no geometry -> readers keep their old behaviour.
+    content_rows: tuple[ContentRow, ...] = ()
     # 53.3b — source node id of a gradient fill captured at 52.5. The matcher
     # resolves it against ``tokens.gradients[*].node_id`` to emit the
     # background-image override; ``None`` when the section carries no gradient.
@@ -503,6 +522,7 @@ def analyze_layout(
         texts = _detect_content_hierarchy(_extract_texts(node, exclude_node_ids=button_node_ids))
         images = _extract_images(node, exclude_node_ids=button_node_ids)
         roles = _compute_content_roles(texts, images, buttons)
+        content_rows = _content_rows(node, texts, images, buttons, col_groups)
 
         # Extract child content groups (preserves parent-child structure)
         child_groups = _extract_content_groups(node, button_name_hints=button_name_hints)
@@ -611,6 +631,7 @@ def analyze_layout(
                 stroke_color=stroke_color,
                 stroke_weight=stroke_weight,
                 peel_row_id=peel_row_id,
+                content_rows=content_rows,
                 gradient_ref=gradient_ref,
                 effects_summary=_collect_effects_summary(node),
                 sizing_horizontal=node.layout_sizing_horizontal,
@@ -2121,6 +2142,76 @@ def _compute_content_roles(
     if len(short_labeled) >= 2:
         roles.append("event-info")
     return tuple(roles)
+
+
+# #598 — two boxes share a row only when they overlap by more than this, so
+# boxes that merely touch (one row's bottom == the next row's top) stay apart.
+ROW_OVERLAP_PX = 1.0
+
+
+def _content_rows(
+    node: DesignNode,
+    texts: list[TextBlock],
+    images: list[ImagePlaceholder],
+    buttons: list[ButtonElement],
+    col_groups: list[ColumnGroup],
+) -> tuple[ContentRow, ...]:
+    """Band the section's content into visual rows from Figma geometry (#598).
+
+    Rows never cross a column: each ``ColumnGroup`` is banded on its own (a tall
+    image in one column would otherwise fold the other column's rows into one),
+    and items in no group form one more partition. Within a partition, items
+    sorted by y join the current band while they start above its bottom by more
+    than ``ROW_OVERLAP_PX``. Returns ``()`` when any item lacks geometry: the
+    fact is unknown, and readers fall back to their pre-#598 behaviour.
+    """
+    ids = [t.node_id for t in texts] + [i.node_id for i in images] + [b.node_id for b in buttons]
+    nodes: dict[str, DesignNode] = {}
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        nodes[current.id] = current
+        stack.extend(current.children)
+    # id -> (x, top, bottom)
+    box: dict[str, tuple[float, float, float]] = {}
+    for i in ids:
+        n = nodes.get(i)
+        if n is None or n.y is None or n.height is None:
+            return ()
+        box[i] = (n.x if n.x is not None else 0.0, n.y, n.y + n.height)
+
+    claimed: set[str] = set()
+    partitions: list[list[str]] = []
+    for g in col_groups:
+        group_ids = [e.node_id for e in g.texts] + [e.node_id for e in g.images]
+        group_ids += [e.node_id for e in g.buttons]
+        part = [i for i in group_ids if i in box and i not in claimed]
+        claimed.update(part)
+        partitions.append(part)
+    partitions.append([i for i in ids if i not in claimed])
+
+    bands: list[list[str]] = []
+    for part in partitions:
+        band: list[str] = []
+        band_bottom = 0.0
+        for i in sorted(part, key=lambda i: (box[i][1], box[i][0])):
+            if band and box[i][1] < band_bottom - ROW_OVERLAP_PX:
+                band.append(i)
+                band_bottom = max(band_bottom, box[i][2])
+            else:
+                band = [i]
+                bands.append(band)
+                band_bottom = box[i][2]
+    rows = [
+        ContentRow(
+            node_ids=tuple(sorted(band, key=lambda i: (box[i][0], box[i][1]))),
+            y=min(box[i][1] for i in band),
+            height=max(box[i][2] for i in band) - min(box[i][1] for i in band),
+        )
+        for band in bands
+    ]
+    rows.sort(key=lambda r: (r.y, box[r.node_ids[0]][0]))
+    return tuple(rows)
 
 
 def _assign_role_hints(texts: list[TextBlock], frame_id: str) -> list[TextBlock]:

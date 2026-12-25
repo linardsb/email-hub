@@ -307,15 +307,15 @@ async def test_o3_container_fills_are_skipped_not_asked(
     records = await run_jev_shadow(
         case.structure, case.matches, run_label="o3", client=_client(handler)
     )
-    # On case 5 the container fills that hold nested tables are the footer pair
-    # and the nav links; its ``col_N`` fills each hold one node and are asked.
+    # On case 5 the container fills that hold nested tables are the footer pair;
+    # its ``col_N`` fills each hold one node and are asked. (The stacked link
+    # list fills ``td`` with an ``attr`` slot since #598, which O3 never asks.)
     container = [
         r
         for r in records
-        if r.decision_point == "o3_slot"
-        and r.subject in {"footer_editorial", "footer_legal", "nav_links"}
+        if r.decision_point == "o3_slot" and r.subject in {"footer_editorial", "footer_legal"}
     ]
-    assert {r.subject for r in container} == {"footer_editorial", "footer_legal", "nav_links"}
+    assert {r.subject for r in container} == {"footer_editorial", "footer_legal"}
     for r in container:
         assert r.skipped is True
         assert r.heuristic_answer in {"unmapped", "multi_node"}
