@@ -6,18 +6,22 @@ import re
 
 from app.qa_engine.repair.pipeline import RepairResult
 
-_HTML_TAG_RE = re.compile(r"<html\b([^>]*)>", re.IGNORECASE)
+# The attributes of a tag. As in HTML, a quote opens a value only after "=", and a quoted value may
+# hold ">" (Liquid, for example); a stray quote is an ordinary character.
+_ATTRS = r"""((?:[^<>=]|=(?!\s*["'])|=\s*"[^"]*"|=\s*'[^']*')*)"""
+
+_HTML_TAG_RE = re.compile(rf"<html\b{_ATTRS}>", re.IGNORECASE)
 _LANG_ATTR_RE = re.compile(r"\blang\s*=", re.IGNORECASE)
 
 # Layout table: <table> without data-content attribute
-_TABLE_RE = re.compile(r"<table\b([^>]*)>", re.IGNORECASE)
+_TABLE_RE = re.compile(rf"<table\b{_ATTRS}>", re.IGNORECASE)
 _ROLE_ATTR_RE = re.compile(r"\brole\s*=", re.IGNORECASE)
 _DATA_CONTENT_RE = re.compile(r"\bdata-content\b", re.IGNORECASE)
 
-_TH_RE = re.compile(r"<th\b([^>]*)>", re.IGNORECASE)
+_TH_RE = re.compile(rf"<th\b{_ATTRS}>", re.IGNORECASE)
 _SCOPE_ATTR_RE = re.compile(r"\bscope\s*=", re.IGNORECASE)
 
-_IMG_RE = re.compile(r"<img\b([^>]*?)(/?>)", re.IGNORECASE)
+_IMG_RE = re.compile(rf"<img\b{_ATTRS}>", re.IGNORECASE)
 _ALT_ATTR_RE = re.compile(r"\balt\s*=", re.IGNORECASE)
 
 
@@ -36,9 +40,8 @@ class AccessibilityRepair:
         # 1. Add lang="en" to <html> if missing
         html_match = _HTML_TAG_RE.search(result)
         if html_match and not _LANG_ATTR_RE.search(html_match.group(1)):
-            attrs = html_match.group(1)
-            new_tag = f'<html{attrs} lang="en">'
-            result = result[: html_match.start()] + new_tag + result[html_match.end() :]
+            insert_pos = html_match.end() - 1
+            result = result[:insert_pos] + ' lang="en"' + result[insert_pos:]
             repairs.append("added_lang")
 
         # 2. Add role="presentation" to layout tables (those without data-content)
@@ -50,7 +53,7 @@ class AccessibilityRepair:
             if _ROLE_ATTR_RE.search(attrs) or _DATA_CONTENT_RE.search(attrs):
                 return m.group(0)
             table_count += 1
-            return f'<table{attrs} role="presentation">'
+            return f'{m.group(0)[:-1]} role="presentation">'
 
         result = _TABLE_RE.sub(_add_role, result)
         if table_count:
@@ -65,7 +68,7 @@ class AccessibilityRepair:
             if _SCOPE_ATTR_RE.search(attrs):
                 return m.group(0)
             th_count += 1
-            return f'<th{attrs} scope="col">'
+            return f'{m.group(0)[:-1]} scope="col">'
 
         result = _TH_RE.sub(_add_scope, result)
         if th_count:
@@ -76,12 +79,13 @@ class AccessibilityRepair:
 
         def _add_alt(m: re.Match[str]) -> str:
             nonlocal img_count
-            attrs = m.group(1)
-            closing = m.group(2)
-            if _ALT_ATTR_RE.search(attrs):
+            if _ALT_ATTR_RE.search(m.group(1)):
                 return m.group(0)
             img_count += 1
-            return f'<img{attrs} alt=""{closing}'
+            tag = m.group(0)
+            # Insert before the end of the tag: optional whitespace, optional "/", ">"
+            before_end = tag[:-1].rstrip().removesuffix("/").rstrip()
+            return f'{before_end} alt=""{tag[len(before_end) :]}'
 
         result = _IMG_RE.sub(_add_alt, result)
         if img_count:

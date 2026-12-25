@@ -64,6 +64,21 @@ class _CorruptThenRaiseStage:
         raise RuntimeError(msg)
 
 
+class _RemovingStage:
+    """Test helper: stage that deletes client text, and warns about something else."""
+
+    @property
+    def name(self) -> str:
+        return "removing"
+
+    def repair(self, html: str) -> RepairResult:
+        return RepairResult(
+            html=html.replace("client text", ""),
+            repairs_applied=["removed_text"],
+            warnings=["removing.note: look at this"],
+        )
+
+
 class TestRepairPipeline:
     def test_runs_default_stages(self) -> None:
         pipeline = RepairPipeline()
@@ -149,6 +164,40 @@ class TestRepairPipeline:
         assert "<!DOCTYPE html>" in result.html
         # Links should have fixed empty href
         assert 'href="#"' in result.html
+
+
+class TestInsertOnly:
+    def test_rolls_back_a_stage_that_removes_input(self) -> None:
+        received: list[str] = []
+        html = "<td>client text</td>"
+        pipeline = RepairPipeline(
+            stages=[_RemovingStage(), _RecordingStage("after", received)], insert_only=True
+        )
+        with patch("app.qa_engine.repair.pipeline.logger") as mock_logger:
+            result = pipeline.run(html)
+
+        assert received == [html]
+        assert result.html == html
+        assert result.repairs_applied == ["after_noop"]
+        assert sorted(result.warnings) == [
+            "removing.note: look at this",
+            "removing: rolled back (would remove input markup)",
+        ]
+        mock_logger.warning.assert_called_once()
+        assert mock_logger.warning.call_args.args == ("repair.stage_rolled_back",)
+
+    def test_orphaned_closer_does_not_cost_a_real_one(self) -> None:
+        """MSORepair answers an orphaned closer by deleting the last closer in the file."""
+        original = _DEBUG_CASE_7.read_text("utf-8")
+        body_end = original.index(">", original.index("<body")) + 1
+        html = f"{original[:body_end]}<![endif]-->{original[body_end:]}"
+
+        result = RepairPipeline(insert_only=True).run(html)
+
+        assert result.html.count("<![endif]-->") == html.count("<![endif]-->")
+        assert result.warnings == ["mso: rolled back (would remove input markup)"]
+        assert "meta_color-scheme" in result.repairs_applied
+        assert not any(repair.startswith("mso_") for repair in result.repairs_applied)
 
 
 class TestRepairNode:

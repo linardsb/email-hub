@@ -18,16 +18,18 @@ class StructureRepair:
         repairs: list[str] = []
         result = html
 
-        # Add DOCTYPE if missing
-        if not re.match(r"\s*<!DOCTYPE", result, re.IGNORECASE):
+        # Add DOCTYPE if missing (a comment or ESP code may stand before it)
+        if not re.search(r"<!DOCTYPE\b", result, re.IGNORECASE):
             result = "<!DOCTYPE html>\n" + result
             repairs.append("added_doctype")
 
         # Add <html> wrapper if missing
         if not re.search(r"<html[\s>]", result, re.IGNORECASE):
-            result = result.replace("<!DOCTYPE html>\n", "<!DOCTYPE html>\n<html>\n", 1)
-            result += "\n</html>"
-            repairs.append("added_html")
+            doctype_match = re.search(r"<!DOCTYPE[^>]*>\n?", result, re.IGNORECASE)
+            if doctype_match:
+                insert_pos = doctype_match.end()
+                result = result[:insert_pos] + "<html>\n" + result[insert_pos:] + "\n</html>"
+                repairs.append("added_html")
 
         # Add <head> if missing (insert after <html...>)
         if not re.search(r"<head[\s>]", result, re.IGNORECASE):

@@ -5,9 +5,11 @@ from collections import Counter
 from pathlib import Path
 
 from bs4 import BeautifulSoup
+from bs4.element import Comment
 
 from app.components.data.seeds import COMPONENT_SEEDS
 from app.qa_engine.repair.pipeline import RepairPipeline
+from app.qa_engine.tests._helpers import contains_in_order
 
 _ROOT = Path(__file__).resolve().parents[4]
 _OPENER = r"<!--\s*\[if[^\]]*\]\s*>"
@@ -44,9 +46,28 @@ def _content(html: str) -> Counter[str]:
     return found
 
 
+def _ordinary_comments(html: str) -> Counter[str]:
+    soup = BeautifulSoup(_WRAPPER_RE.sub("", html), "html.parser")
+    return Counter(str(c) for c in soup.find_all(string=lambda text: isinstance(text, Comment)))
+
+
 def test_default_pipeline_loses_no_content() -> None:
     losses: dict[str, list[str]] = {}
     for name, html in _fixtures().items():
         if lost := _content(html) - _content(RepairPipeline().run(html).html):
             losses[name] = list(lost)[:3]
     assert not losses, f"{len(losses)} fixtures lose content: {losses}"
+
+
+def test_insert_only_pipeline_only_inserts() -> None:
+    problems: list[str] = []
+    for name, html in _fixtures().items():
+        result = RepairPipeline(insert_only=True).run(html)
+        if _content(html) - _content(result.html):
+            problems.append(f"{name}: content lost")
+        if _ordinary_comments(html) - _ordinary_comments(result.html):
+            problems.append(f"{name}: comment lost")
+        if not contains_in_order(result.html, html):
+            problems.append(f"{name}: input characters lost or moved")
+        problems.extend(f"{name}: {w}" for w in result.warnings if "rolled back" in w)
+    assert not problems, "\n".join(problems)

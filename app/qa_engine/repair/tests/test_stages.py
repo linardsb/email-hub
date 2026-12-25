@@ -1,5 +1,9 @@
 """Unit tests for individual repair stages."""
 
+import re
+import time
+from pathlib import Path
+
 import pytest
 
 from app.qa_engine.repair.accessibility import AccessibilityRepair
@@ -44,6 +48,28 @@ class TestStructureRepair:
         result2 = stage.repair(result1.html)
         assert result2.repairs_applied == []
         assert result1.html == result2.html
+
+    def test_accepts_a_comment_before_the_doctype(self) -> None:
+        shell = Path(__file__).resolve().parents[4] / "email-templates/components/email-shell.html"
+        html = shell.read_text("utf-8")
+        assert html.startswith("<!-- ")
+        assert StructureRepair().repair(html).html == html
+
+    @pytest.mark.parametrize(
+        "doctype",
+        [
+            '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" '
+            '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">',
+            "<!-- Client header -->\n<!doctype html>",
+        ],
+        ids=["xhtml", "comment_first"],
+    )
+    def test_adds_skeleton_after_the_existing_doctype(self, doctype: str) -> None:
+        result = StructureRepair().repair(f"{doctype}\n<table><tr><td>hi</td></tr></table>").html
+        assert result.startswith(doctype)
+        assert result.lower().count("<!doctype") == 1
+        skeleton = re.findall(r"</?(?:html|head|body)\b[^>]*>|hi\b", result)
+        assert skeleton == "<html> <head> </head> <body> hi </body> </html>".split()
 
 
 class TestMSORepair:
@@ -145,6 +171,37 @@ class TestAccessibilityRepair:
             '<html lang="en"><body><table data-content="true"><tr><th>Header</th></tr></table></body></html>'
         )
         assert 'scope="col"' in result.html
+
+    @pytest.mark.parametrize(
+        ("tag", "expected"),
+        [
+            (
+                """<img src="{% if n > 1 %}a.png{% endif %}" width="10">""",
+                """<img src="{% if n > 1 %}a.png{% endif %}" width="10" alt="">""",
+            ),
+            ("<img src='a>b.png'>", "<img src='a>b.png' alt=\"\">"),
+            ('<table title="a > b">', '<table title="a > b" role="presentation">'),
+            ('<th title="a > b">', '<th title="a > b" scope="col">'),
+            ('<html title="a > b">', '<html title="a > b" lang="en">'),
+            ('<img src="x" />', '<img src="x" alt="" />'),
+            ('<IMG SRC="x">', '<IMG SRC="x" alt="">'),
+            ("<TABLE>", '<TABLE role="presentation">'),
+            ("<TH>", '<TH scope="col">'),
+            ("<HTML>", '<HTML lang="en">'),
+            (
+                '<table width="600""><tr><td class="a">',
+                '<table width="600"" role="presentation"><tr><td class="a">',
+            ),
+        ],
+    )
+    def test_inserts_attribute_inside_the_tag_as_written(self, tag: str, expected: str) -> None:
+        assert AccessibilityRepair().repair(tag).html == expected
+
+    def test_unclosed_tag_with_long_whitespace_is_fast(self) -> None:
+        html = "<img" + " " * 200_000
+        start = time.perf_counter()
+        assert AccessibilityRepair().repair(html).html == html
+        assert time.perf_counter() - start < 2
 
 
 class TestPersonalisationRepair:

@@ -32,3 +32,9 @@ def valid_html(
     parts.append(f"<body>{body}</body>")
     parts.append("</html>")
     return "\n".join(parts)
+
+
+def contains_in_order(output: str, source: str) -> bool:
+    """True when every character of ``source`` is still in ``output``, in the same order."""
+    remaining = iter(output)
+    return all(char in remaining for char in source)

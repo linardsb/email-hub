@@ -1,4 +1,4 @@
-"""Cascading auto-repair pipeline — 8 deterministic stages, zero LLM calls."""
+"""Cascading auto-repair pipeline — deterministic stages, zero LLM calls."""
 
 from __future__ import annotations
 
@@ -31,18 +31,35 @@ class RepairStage(Protocol):
     def repair(self, html: str) -> RepairResult: ...
 
 
+def _keeps_input(before: str, after: str) -> bool:
+    """True when every character of ``before`` is in ``after``, in the same order."""
+    rest = iter(after)
+    return all(char in rest for char in before)
+
+
 class RepairPipeline:
-    """Runs 8 repair stages in sequence. Each receives previous stage's output.
+    """Runs the repair stages in sequence. Each receives previous stage's output.
 
     Stage errors are caught, logged, and added to warnings — never crash the pipeline.
+
+    ``insert_only`` is for HTML that is not ours. Every character of the input is still in the
+    output, in the same order: ``SizeRepair`` is left out, and a stage that would remove something
+    is rolled back and named in the warnings.
     """
 
     def __init__(
         self,
         stages: list[RepairStage] | None = None,
         design_system: DesignSystem | None = None,
+        *,
+        insert_only: bool = False,
     ) -> None:
-        self._stages = stages if stages is not None else self._default_stages(design_system)
+        self._insert_only = insert_only
+        self._stages = (
+            stages
+            if stages is not None
+            else self._default_stages(design_system, insert_only=insert_only)
+        )
 
     def run(self, html: str) -> RepairResult:
         """Run all stages sequentially. Return final HTML + all repairs + warnings."""
@@ -54,9 +71,18 @@ class RepairPipeline:
             snapshot = current
             try:
                 result = stage.repair(current)
+                all_warnings.extend(result.warnings)
+                if self._insert_only and not _keeps_input(snapshot, result.html):
+                    reason = "would remove input markup"
+                    logger.warning(
+                        "repair.stage_rolled_back",
+                        stage=stage.name,
+                        error=reason,
+                    )
+                    all_warnings.append(f"{stage.name}: rolled back ({reason})")
+                    continue
                 current = result.html
                 all_repairs.extend(result.repairs_applied)
-                all_warnings.extend(result.warnings)
                 if result.repairs_applied:
                     logger.info(
                         "repair.stage_applied",
@@ -80,7 +106,9 @@ class RepairPipeline:
         )
 
     @staticmethod
-    def _default_stages(design_system: DesignSystem | None = None) -> list[RepairStage]:
+    def _default_stages(
+        design_system: DesignSystem | None = None, *, insert_only: bool = False
+    ) -> list[RepairStage]:
         from app.qa_engine.repair.accessibility import AccessibilityRepair
         from app.qa_engine.repair.brand import BrandRepair
         from app.qa_engine.repair.dark_mode import DarkModeRepair
@@ -96,7 +124,7 @@ class RepairPipeline:
             DarkModeRepair(),
             AccessibilityRepair(),
             PersonalisationRepair(),
-            SizeRepair(),
+            *([] if insert_only else [SizeRepair()]),
             LinkRepair(),
-            BrandRepair(design_system),  # Stage 8: last before QA gate
+            BrandRepair(design_system),  # Last before QA gate
         ]
