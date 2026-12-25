@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest, type NextFetchEvent } from "next/server";
 
@@ -10,11 +11,19 @@ vi.mock("@/auth", () => ({
 }));
 
 async function callMiddleware(pathname: string) {
-  const { default: middleware } = await import("../middleware");
+  const { default: middleware } = await import("./middleware");
   const request = new NextRequest(new URL(`https://app.test${pathname}`));
   // The wrapper is typed as NextMiddleware (Response | void); it always returns a Response.
   return (await middleware(request, {} as NextFetchEvent)) as Response;
 }
+
+// Every page's route: `(dashboard)/figma/page.tsx` is `/figma`.
+const pageRoutes = readdirSync("src/app", { recursive: true, encoding: "utf8" })
+  .filter((file) => /(^|\/)page\.tsx$/.test(file))
+  .map((file) => {
+    const segments = file.split("/").slice(0, -1);
+    return "/" + segments.filter((segment) => !segment.startsWith("(")).join("/");
+  });
 
 describe("middleware", () => {
   beforeEach(() => {
@@ -38,6 +47,43 @@ describe("middleware", () => {
       mockAuth.mockResolvedValue(session);
       const res = await callMiddleware("/projects");
       expect(res.headers.get("location")).toBe("https://app.test/login?callbackUrl=%2Fprojects");
+    });
+  });
+
+  describe("login redirect", () => {
+    it("keeps the query string, so sign-in returns to the same view", async () => {
+      mockAuth.mockResolvedValue(null);
+      const res = await callMiddleware("/renderings?tab=failures");
+      const location = new URL(res.headers.get("location") ?? "");
+      expect(location.pathname).toBe("/login");
+      expect(location.searchParams.get("callbackUrl")).toBe("/renderings?tab=failures");
+    });
+  });
+
+  // Admin is asked for every page below.
+  describe("routes open to every role", () => {
+    it.each(
+      ["/design-sync", "/unauthorized"].flatMap((route) =>
+        ["developer", "viewer"].map((role) => [route, role]),
+      ),
+    )("opens %s for %s", async (route, role) => {
+      mockAuth.mockResolvedValue({ user: { role } });
+      const res = await callMiddleware(route);
+      expect(res.headers.get("location")).toBeNull();
+      expect(res.headers.get("x-middleware-next")).toBe("1");
+    });
+  });
+
+  // A page missing from the role map is refused for everyone. Admin is in every entry.
+  describe("every page has a role map entry or is public", () => {
+    it("finds the pages", () => {
+      expect(pageRoutes).toContain("/projects/[id]/workspace");
+    });
+
+    it.each(pageRoutes)("opens %s for admin", async (route) => {
+      mockAuth.mockResolvedValue({ user: { role: "admin" } });
+      const res = await callMiddleware(route);
+      expect(res.headers.get("location")).toBeNull();
     });
   });
 
