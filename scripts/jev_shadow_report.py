@@ -3,7 +3,8 @@
 Drives each design through the real ``convert_document`` path, captures the
 component matches that shipped, runs the Jev shadow pass on them and appends
 the records to ``traces/jev_shadow.jsonl``. ``--summary`` joins the records with
-hand-authored labels and prints the report tables.
+hand-authored labels and prints the report tables. ``--o5`` switches every mode
+from the O1-O3 questions to the O5 section-boundary questions.
 
 Usage (from repo root):
 
@@ -12,6 +13,9 @@ Usage (from repo root):
     DESIGN_SYNC__JEV_SHADOW_ENABLED=true uv run python scripts/jev_shadow_report.py
     uv run python scripts/jev_shadow_report.py --emit-label-template
     uv run python scripts/jev_shadow_report.py --summary
+    uv run python scripts/jev_shadow_report.py --o5 --dry-run
+    DESIGN_SYNC__JEV_SHADOW_ENABLED=true uv run python scripts/jev_shadow_report.py --o5
+    uv run python scripts/jev_shadow_report.py --o5 --summary
 
 It is a script, not a test: CI never calls the Jev API.
 """
@@ -20,8 +24,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import math
+import statistics
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -36,19 +42,31 @@ from app.core.config import get_settings  # noqa: E402
 from app.design_sync.jev_shadow import shadow  # noqa: E402
 from app.design_sync.jev_shadow.client import JevClient, JevError  # noqa: E402
 from app.design_sync.jev_shadow.shadow import (  # noqa: E402
+    BOUNDARY_ANSWERS,
+    BOUNDARY_PAIR,
+    BOUNDARY_SPLIT,
     BUTTON_ICON,
+    BoundaryPlan,
     index_nodes,
+    plan_boundaries,
     plan_section,
+    run_boundary_shadow,
     run_jev_shadow,
 )
-from app.design_sync.tests.jev_shadow_capture import capture_case  # noqa: E402
+from app.design_sync.protocol import DesignNode, DesignNodeType  # noqa: E402
+from app.design_sync.tests.jev_shadow_capture import CapturedCase, capture_case  # noqa: E402
+from app.design_sync.tests.ladder_harness import load_target_sections  # noqa: E402
 from app.design_sync.tests.test_snapshot_regression import _normalize_html  # noqa: E402
 
 ALL_CASES = ("5", "6", "7", "8", "9", "10", "reframe")
 DEFAULT_LABELS = REPO / "data" / "debug" / "jev_shadow_labels.yaml"
 THRESHOLDS = (0.5, 0.6, 0.7, 0.8, 0.9)
-DECISION_POINTS = ("o1_type", "o1_template", "o2_button_icon", "o3_slot")
-REQUIRED_LABELS = frozenset({"o1_type", "o1_template", "o2_button_icon"})
+DEFAULT_LABELS_O5 = REPO / "data" / "debug" / "jev_shadow_labels_o5.yaml"
+SECTION_POINTS = ("o1_type", "o1_template", "o2_button_icon", "o3_slot")
+DECISION_POINTS = (*SECTION_POINTS, BOUNDARY_SPLIT, BOUNDARY_PAIR)
+REQUIRED_LABELS = frozenset(DECISION_POINTS) - {"o3_slot"}
+# The answer that is right most often without looking (pre-registration, D6): "no" to both.
+CONSTANT_ANSWERS = {point: no for point, (_yes, no) in BOUNDARY_ANSWERS.items()}
 MIN_N = 16  # zero-error Wilson lower bound reaches 0.80 only at n >= 16 (plan T12)
 Z = 1.96
 
@@ -58,7 +76,14 @@ Key = tuple[str, str, str, str]  # case, section_node_id, decision_point, subjec
 # ── Run ──────────────────────────────────────────────────────────
 
 
-def _run(cases: list[str]) -> int:
+def _shadow(captured: CapturedCase, *, o5: bool) -> list[shadow.ShadowRecord]:
+    label = captured.case_id
+    if o5:
+        return asyncio.run(run_boundary_shadow(captured.structure, captured.bands, run_label=label))
+    return asyncio.run(run_jev_shadow(captured.structure, captured.matches, run_label=label))
+
+
+def _run(cases: list[str], *, o5: bool = False) -> int:
     settings = get_settings().design_sync
     if not settings.jev_shadow_enabled:
         print(
@@ -69,7 +94,7 @@ def _run(cases: list[str]) -> int:
     if not settings.jev_api_key.get_secret_value():
         print("DESIGN_SYNC__JEV_API_KEY is empty.", file=sys.stderr)
         return 1
-    total_tokens = total_records = total_errors = 0
+    all_records: list[shadow.ShadowRecord] = []
     for case_id in cases:
         captured = capture_case(case_id)
         if case_id != "reframe":
@@ -81,28 +106,32 @@ def _run(cases: list[str]) -> int:
                 )
                 return 1
         lines_before = _trace_lines()
-        records = asyncio.run(
-            run_jev_shadow(captured.structure, captured.matches, run_label=case_id)
-        )
+        records = _shadow(captured, o5=o5)
         if _trace_lines() - lines_before != len(records):
             print(
                 f"case {case_id}: {len(records)} records not appended to {shadow.SHADOW_PATH}",
                 file=sys.stderr,
             )
             return 1
-        tokens = sum(r.input_tokens or 0 for r in records)
-        errors = sum(1 for r in records if r.error)
-        o1 = sum(1 for r in records if r.decision_point == "o1_type")
+        print(f"case {case_id}: {_totals(records)}")
+        all_records += records
+    latencies = [r.latency_ms for r in all_records if r.latency_ms is not None]
+    print(f"total: {_totals(all_records)}")
+    if latencies:
         print(
-            f"case {case_id}: sections={len(captured.matches)} o1_records={o1} "
-            f"records={len(records)} errors={errors} input_tokens={tokens}"
+            f"model={', '.join(sorted({r.model for r in all_records}))} "
+            f"latency_ms median={statistics.median(latencies):.0f} max={max(latencies):.0f}"
         )
-        total_tokens += tokens
-        total_records += len(records)
-        total_errors += errors
-    print(f"total: records={total_records} errors={total_errors} input_tokens={total_tokens}")
     print(f"records appended to {shadow.SHADOW_PATH}")
     return 0
+
+
+def _totals(records: list[shadow.ShadowRecord]) -> str:
+    # Every O5 record is its own request; an O1-O3 request has one ``o1_type`` record.
+    requests = sum(1 for r in records if r.decision_point in {"o1_type", *BOUNDARY_ANSWERS})
+    errors = sum(1 for r in records if r.error)
+    tokens = sum(r.input_tokens or 0 for r in records)
+    return f"requests={requests} records={len(records)} errors={errors} input_tokens={tokens}"
 
 
 def _trace_lines() -> int:
@@ -110,21 +139,32 @@ def _trace_lines() -> int:
     return path.read_bytes().count(b"\n") if path.exists() else 0
 
 
-def _dry_run(cases: list[str]) -> int:
+def _requests(
+    captured: CapturedCase, *, o5: bool
+) -> list[tuple[dict[str, object], dict[str, dict[str, object]]]]:
+    """The (state, questions) of every request a run would send for one case."""
+    if o5:
+        boundaries = plan_boundaries(captured.structure, captured.bands)
+        return [(p.state, p.questions) for p in boundaries]
+    nodes = index_nodes(captured.structure)
+    total = len(captured.matches)
+    plans = [
+        plan_section(match, nodes[match.section.node_id], i, total)
+        for i, match in enumerate(captured.matches)
+    ]
+    return [(p.section_state.state, p.questions) for p in plans]
+
+
+def _dry_run(cases: list[str], *, o5: bool = False) -> int:
     requests = questions = 0
     for case_id in cases:
-        captured = capture_case(case_id)
-        nodes = index_nodes(captured.structure)
-        total = len(captured.matches)
-        for i, match in enumerate(captured.matches):
-            plan = plan_section(match, nodes[match.section.node_id], i, total)
-            requests += 1
-            questions += len(plan.questions)
-            if i == 0:
-                body = {"state": plan.section_state.state, "questions": plan.questions}
-                print(f"── case {case_id}, section 0 request ──")
-                print(json.dumps(body, indent=2))
-        print(f"case {case_id}: {total} requests built")
+        built = _requests(capture_case(case_id), o5=o5)
+        state, asked = built[0]
+        print(f"── case {case_id}, first request ──")
+        print(json.dumps({"state": state, "questions": asked}, indent=2))
+        print(f"case {case_id}: {len(built)} requests built")
+        requests += len(built)
+        questions += sum(len(q) for _state, q in built)
     print(f"dry run: {requests} requests, {questions} questions, nothing sent")
     return 0
 
@@ -177,16 +217,79 @@ def _load_labels(path: Path) -> dict[Key, dict[str, Any]]:
         for section_id, points in (sections or {}).items():
             for point, subjects in (points or {}).items():
                 for subject, entry in (subjects or {}).items():
+                    if point == BOUNDARY_SPLIT:  # stored as a count, scored as one/more
+                        count = entry["sections"]
+                        yes, no = BOUNDARY_ANSWERS[point]
+                        entry["label"] = None if count is None else (yes if count > 1 else no)
                     out[(str(case_id), str(section_id), point, str(subject))] = entry
     return out
 
 
-def _emit_label_template(path: Path) -> int:
+def implied_sections(labels: dict[Key, dict[str, Any]]) -> dict[str, int]:
+    """Sections per design from the O5 labels (pre-registration, D5).
+
+    Each candidate counts its own sections (1 unless it has a split label); a
+    section that runs across a join was counted on both sides, so each ``same``
+    pair takes one off.
+    """
+    out: dict[str, int] = {}
+    for case_id in {key[0] for key in labels}:
+        rows = [(key[2], entry) for key, entry in labels.items() if key[0] == case_id]
+        pairs = [e["label"] for point, e in rows if point == BOUNDARY_PAIR]
+        extra = sum(e["sections"] - 1 for point, e in rows if point == BOUNDARY_SPLIT)
+        out[case_id] = len(pairs) + 1 + extra - pairs.count("same")
+    return out
+
+
+def _texts(node: DesignNode) -> list[str]:
+    own = [node.text_content] if node.type == DesignNodeType.TEXT and node.text_content else []
+    return own + [t for child in node.children if child.visible for t in _texts(child)]
+
+
+def _boundary_row(plan: BoundaryPlan, top: float) -> dict[str, Any]:
+    """A blank label row: where to look in ``reference_1x.png`` and what text is there."""
+
+    def span(node: DesignNode) -> str:
+        y = (node.y or 0.0) - top
+        return f"y {y:.0f}-{y + (node.height or 0.0):.0f}"
+
+    def hint(node: DesignNode) -> str:
+        return " | ".join(" ".join(t.split())[:40] for t in _texts(node)[:4]) or "(no text)"
+
+    answer = "sections" if plan.decision_point == BOUNDARY_SPLIT else "label"
+    return {
+        "where": " then ".join(span(n) for n in plan.nodes),
+        "hint": " // ".join(hint(n) for n in plan.nodes),
+        answer: None,
+        "source": None,
+    }
+
+
+def _write_template(path: Path, tree: dict[str, Any], rows: int) -> int:
+    path.write_text(yaml.safe_dump(tree, sort_keys=False, allow_unicode=True, width=120))
+    print(f"wrote {rows} rows to {path}")
+    return 0
+
+
+def _emit_label_template(path: Path, cases: list[str], *, o5: bool = False) -> int:
     existing = _load_labels(path)
     if any(e.get("label") is not None for e in existing.values()):
         print(f"{path} has labels already; refusing to overwrite.", file=sys.stderr)
         return 1
-    records = _load_records()
+    if o5:
+        boundaries: dict[str, Any] = {}
+        rows = 0
+        for case_id in cases:
+            captured = capture_case(case_id)
+            plans = plan_boundaries(captured.structure, captured.bands)
+            for plan in plans:
+                section = boundaries.setdefault(case_id, {}).setdefault(plan.nodes[0].id, {})
+                section[plan.decision_point] = {
+                    plan.nodes[-1].id: _boundary_row(plan, plans[0].nodes[0].y or 0.0)
+                }
+            rows += len(plans)
+        return _write_template(path, boundaries, rows)
+    records = {k: rec for k, rec in _load_records().items() if k[2] in SECTION_POINTS}
     if not records:
         print(f"no records in {shadow.SHADOW_PATH}; run the shadow pass first.", file=sys.stderr)
         return 1
@@ -211,9 +314,7 @@ def _emit_label_template(path: Path) -> int:
         tree.setdefault(case_id, {}).setdefault(section_id, {}).setdefault(point, {})[subject] = (
             entry
         )
-    path.write_text(yaml.safe_dump(tree, sort_keys=False, allow_unicode=True, width=120))
-    print(f"wrote {sum(1 for r in records.values() if not r['skipped'])} rows to {path}")
-    return 0
+    return _write_template(path, tree, sum(1 for r in records.values() if not r["skipped"]))
 
 
 # ── Summary ──────────────────────────────────────────────────────
@@ -266,11 +367,11 @@ def _summary(labels_path: Path) -> int:
     missing = [k for k, e in labels.items() if k[2] in REQUIRED_LABELS and e.get("label") is None]
     if not labels or missing:
         print(
-            f"{len(missing)} O1/O2 labels still null in {labels_path}; label them first.",
+            f"{len(missing)} required labels still null in {labels_path}; label them first.",
             file=sys.stderr,
         )
         return 1
-    # A labelled O1/O2 row whose latest record has no Jev answer would leave n silently.
+    # A labelled required row whose latest record has no Jev answer would leave n silently.
     unanswered = [
         k
         for k in labels
@@ -278,7 +379,7 @@ def _summary(labels_path: Path) -> int:
     ]
     if unanswered:
         print(
-            f"{len(unanswered)} labelled O1/O2 rows have no Jev answer in {shadow.SHADOW_PATH} "
+            f"{len(unanswered)} labelled rows have no Jev answer in {shadow.SHADOW_PATH} "
             f"(first: {unanswered[0]}); re-run those cases first.",
             file=sys.stderr,
         )
@@ -304,7 +405,12 @@ def _summary(labels_path: Path) -> int:
             }
         )
 
+    labelled_points = {key[2] for key in labels}
+    if labelled_points & set(BOUNDARY_ANSWERS):
+        _print_boundary_inputs(labels_path, labels, records)
     for point in DECISION_POINTS:
+        if point not in labelled_points:
+            continue
         rows = rows_by_point.get(point, [])
         print(f"\n## {point} (n={len(rows)})\n")
         if not rows:
@@ -323,11 +429,12 @@ def _summary(labels_path: Path) -> int:
             f"| {sum(right) / len(right) if right else float('nan'):.2f} "
             f"| {sum(wrong) / len(wrong) if wrong else float('nan'):.2f} |"
         )
-        disagreements = [r for r in rows if r["heur"] != r["jev"]]
-        if disagreements:
+        # An O5 label file has no record of the answers, so its report needs every row.
+        listed = rows if point in CONSTANT_ANSWERS else [r for r in rows if r["heur"] != r["jev"]]
+        if listed:
             print("\n| case | section | subject | heuristic | Jev | conf | label |")
             print("|---|---|---|---|---|---|---|")
-            for r in disagreements:
+            for r in listed:
                 c, s, _p, subj = r["key"]
                 print(
                     f"| {c} | {s} | {subj} | {r['heur']} | {r['jev']} | {r['conf']:.2f} | {r['label']} |"
@@ -366,7 +473,35 @@ def _summary(labels_path: Path) -> int:
 
         max_n = max(sum(1 for r in rows if r["conf"] >= t) for t in THRESHOLDS)
         print(f"\nRule result: {rule_result(verdict, lodo_break, max_n)}.")
+        if point in CONSTANT_ANSWERS:
+            _print_constant(CONSTANT_ANSWERS[point], rows)
     return 0
+
+
+def _print_boundary_inputs(
+    labels_path: Path, labels: dict[Key, dict[str, Any]], records: dict[Key, dict[str, Any]]
+) -> None:
+    models = sorted({records[key]["model"] for key in labels})
+    print(f"labels sha256: {hashlib.sha256(labels_path.read_bytes()).hexdigest()}")
+    print(f"model: {', '.join(models)}")
+    print("\n| case | sections by label | target_sections |")
+    print("|---|---|---|")
+    targets = load_target_sections()
+    for case_id, implied in sorted(implied_sections(labels).items()):
+        print(f"| {case_id} | {implied} | {targets.get(case_id)} |")
+
+
+def _print_constant(answer: str, rows: list[dict[str, Any]]) -> None:
+    """Score "always ``answer``" on the same rows; Jev must beat it to be evidence (D6)."""
+    constant = [{**r, "jev_ok": r["label"] == answer, "conf": 1.0} for r in rows]
+    right = sum(1 for r in constant if r["jev_ok"])
+    jev_right = sum(1 for r in rows if r["jev_ok"])
+    fixes, breaks = _fix_break(constant, THRESHOLDS[-1])
+    print(
+        f"Constant answer '{answer}': right {right}/{len(rows)}, fixes {fixes}, breaks {breaks}, "
+        f"Wilson 95% lower {wilson_lower(right, len(rows)):.3f}."
+    )
+    print(f"Better than constant: {'yes' if jev_right > right else 'no'}.")
 
 
 def rule_result(verdict: str | None, lodo_break: bool, max_n: int) -> str:
@@ -385,7 +520,10 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--cases", default=",".join(ALL_CASES), help="comma-separated case ids")
-    parser.add_argument("--labels", type=Path, default=DEFAULT_LABELS)
+    parser.add_argument("--labels", type=Path, help="default: the label file of the question set")
+    parser.add_argument(
+        "--o5", action="store_true", help="section-boundary questions instead of O1-O3"
+    )
     parser.add_argument(
         "--summary", action="store_true", help="join records with labels; print tables"
     )
@@ -397,15 +535,17 @@ def main() -> int:
     args = parser.parse_args()
     cases = [c.strip() for c in args.cases.split(",") if c.strip()]
 
+    labels = args.labels or (DEFAULT_LABELS_O5 if args.o5 else DEFAULT_LABELS)
+
     if args.check_key:
         return _check_key()
     if args.dry_run:
-        return _dry_run(cases)
+        return _dry_run(cases, o5=args.o5)
     if args.emit_label_template:
-        return _emit_label_template(args.labels)
+        return _emit_label_template(labels, cases, o5=args.o5)
     if args.summary:
-        return _summary(args.labels)
-    return _run(cases)
+        return _summary(labels)
+    return _run(cases, o5=args.o5)
 
 
 if __name__ == "__main__":

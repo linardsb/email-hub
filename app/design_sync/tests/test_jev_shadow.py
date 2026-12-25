@@ -2,7 +2,7 @@
 
 Jev is always mocked with ``httpx.MockTransport``; canned bodies follow the
 documented response shape ``{model, answers, usage}`` (docs.typesafe.ai/api.md,
-read 2026-09-28). Real fixtures only: cases 5, 6 and 9.
+read 2026-09-28). Real fixtures only: the seven ``data/debug`` cases.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import ast
 import copy
 import dataclasses
 import functools
+import hashlib
 import importlib.util
 import inspect
 import json
@@ -31,15 +32,20 @@ from app.design_sync.jev_shadow import shadow as shadow_mod
 from app.design_sync.jev_shadow.client import JevClient, JevError
 from app.design_sync.jev_shadow.questions import (
     NONE_OPTION,
+    SECTION_DEFINITION,
     SECTION_TYPE_OPTIONS,
     SLUG_DESCRIPTIONS,
     resolve_slots,
 )
 from app.design_sync.jev_shadow.shadow import (
+    BOUNDARY_PAIR,
+    BOUNDARY_SPLIT,
     SectionPlan,
     ShadowRecord,
     index_nodes,
+    plan_boundaries,
     plan_section,
+    run_boundary_shadow,
     run_jev_shadow,
 )
 from app.design_sync.tests.jev_shadow_capture import CapturedCase, capture_case
@@ -52,7 +58,7 @@ Handler = Callable[[httpx.Request], httpx.Response]
 
 @pytest.fixture(scope="module")
 def cases() -> dict[str, CapturedCase]:
-    return {c: capture_case(c) for c in ("5", "6", "9")}
+    return {c: capture_case(c) for c in ("5", "6", "7", "8", "9", "10", "reframe")}
 
 
 @pytest.fixture
@@ -214,6 +220,10 @@ async def test_flag_off_makes_no_request(
     case = cases["6"]
     out = await run_jev_shadow(case.structure, case.matches, run_label="t", client=_client(handler))
     assert out == []
+    out = await run_boundary_shadow(
+        case.structure, case.bands, run_label="t", client=_client(handler)
+    )
+    assert out == []
 
 
 async def test_no_key_makes_no_request(
@@ -227,6 +237,10 @@ async def test_no_key_makes_no_request(
 
     case = cases["6"]
     out = await run_jev_shadow(case.structure, case.matches, run_label="t", client=_client(handler))
+    assert out == []
+    out = await run_boundary_shadow(
+        case.structure, case.bands, run_label="t", client=_client(handler)
+    )
     assert out == []
 
 
@@ -594,3 +608,214 @@ async def test_section_failure_log_carries_traceback(
     failed = [kw for event, kw in calls if event == "design_sync.jev_shadow_section_failed"]
     assert failed
     assert all(kw.get("exc_info") is True for kw in failed)
+
+
+# ── Section boundaries (O5) ──────────────────────────────────────
+
+_SPLIT_BY_HEURISTIC = {"2833:1641", "2833:1727", "2833:1440", "2833:1453"}
+
+
+def test_boundary_plans_ask_the_right_items(cases: dict[str, CapturedCase]) -> None:
+    counts = {}
+    for case_id, case in cases.items():
+        plans = plan_boundaries(case.structure, case.bands)
+        points = [p.decision_point for p in plans]
+        counts[case_id] = (points.count(BOUNDARY_SPLIT), points.count(BOUNDARY_PAIR))
+    assert counts == {
+        "5": (6, 8),
+        "6": (4, 4),
+        "7": (5, 7),
+        "8": (7, 9),
+        "9": (4, 7),
+        "10": (7, 11),
+        "reframe": (5, 10),
+    }
+
+
+def test_boundary_heuristic_is_the_rendered_bands(cases: dict[str, CapturedCase]) -> None:
+    assert {c: len(case.bands) for c, case in cases.items()} == {
+        "5": 13,
+        "6": 9,
+        "7": 8,
+        "8": 10,
+        "9": 8,
+        "10": 12,
+        "reframe": 11,
+    }
+    plans = [p for case in cases.values() for p in plan_boundaries(case.structure, case.bands)]
+    more = {p.nodes[0].id for p in plans if p.heuristic_answer == "more"}
+    assert more == _SPLIT_BY_HEURISTIC
+    pairs = {p.heuristic_answer for p in plans if p.decision_point == BOUNDARY_PAIR}
+    assert pairs == {"different"}
+
+
+async def test_boundary_pass_agrees_when_jev_echoes_heuristics(
+    cases: dict[str, CapturedCase], shadow_on: Path
+) -> None:
+    case = cases["6"]
+    plans = plan_boundaries(case.structure, case.bands)
+    yes = {json.dumps(p.state) for p in plans if p.heuristic_answer in {"more", "same"}}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        (qid,) = body["questions"]
+        noul = 0.9 if json.dumps(body["state"]) in yes else 0.2
+        return httpx.Response(200, json=_body({qid: {"type": "noul", "noul": noul}}))
+
+    records = await run_boundary_shadow(
+        case.structure, case.bands, run_label="6", client=_client(handler)
+    )
+    assert len(records) == len(plans)
+    assert all(r.agree is True and r.error is None for r in records)
+    assert {r.jev_confidence for r in records} == {0.9, 0.8}
+    # One request per record, each with its own tokens and latency.
+    assert all(r.input_tokens == 318 and r.latency_ms is not None for r in records)
+    assert len(shadow_on.read_text().splitlines()) == len(records)
+
+
+async def test_boundary_request_failure_is_recorded_and_others_continue(
+    cases: dict[str, CapturedCase], shadow_on: Path
+) -> None:
+    case = cases["6"]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body["state"].get("part", {}).get("position") == "part 2 of 5":
+            return httpx.Response(500)
+        return httpx.Response(200, json=_body(_default_answers(body["questions"])))
+
+    records = await run_boundary_shadow(
+        case.structure, case.bands, run_label="6", client=_client(handler)
+    )
+    failed = [r for r in records if r.error]
+    assert [(r.decision_point, r.subject) for r in failed] == [(BOUNDARY_SPLIT, "2833:1430")]
+    assert failed[0].jev_answer is None and failed[0].latency_ms is None
+    assert all(r.jev_answer is not None for r in records if not r.error)
+
+
+async def test_tokens_and_latency_are_stamped_once_per_answered_request(
+    cases: dict[str, CapturedCase], shadow_on: Path
+) -> None:
+    case = cases["6"]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if _position(request).startswith("section 1 of"):
+            return httpx.Response(500)
+        return httpx.Response(
+            200, json=_body(_default_answers(json.loads(request.content)["questions"]))
+        )
+
+    records = await run_jev_shadow(
+        case.structure, case.matches, run_label="6", client=_client(handler)
+    )
+    stamped = [r for r in records if r.input_tokens is not None]
+    assert len(stamped) == len(case.matches) - 1
+    assert all(r.decision_point == "o1_type" and r.latency_ms is not None for r in stamped)
+    assert sum(r.latency_ms is not None for r in records) == len(stamped)
+
+
+def test_labelling_rules_open_with_the_definition_jev_gets() -> None:
+    repo = Path(__file__).resolve().parents[3]
+    rules = (repo / "data" / "debug" / "jev_shadow_o5_labeling_rules.md").read_text()
+    assert SECTION_DEFINITION in rules
+
+
+def test_boundary_label_template_is_blind_and_keeps_labels(
+    cases: dict[str, CapturedCase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = _report_script()
+    monkeypatch.setattr(script, "capture_case", cases.__getitem__)
+    path = tmp_path / "labels.yaml"
+    assert script._emit_label_template(path, ["6"], o5=True) == 0
+    rows = script._load_labels(path)
+    assert len(rows) == 8
+    fields = {(key[2], *entry) for key, entry in rows.items()}
+    assert fields == {
+        (BOUNDARY_SPLIT, "where", "hint", "sections", "source", "label"),  # label is derived
+        (BOUNDARY_PAIR, "where", "hint", "label", "source"),
+    }
+    assert all(entry["label"] is None for entry in rows.values())
+
+    path.write_text(path.read_text().replace("sections: null", "sections: 2", 1))
+    labelled = path.read_text()
+    assert script._emit_label_template(path, ["6"], o5=True) == 1
+    assert path.read_text() == labelled
+
+
+_BOUNDARY_LABELS = """\
+"5":
+  "1:1":
+    o5_boundary_split: {"1:1": {sections: 2, source: hand_build}}
+    o5_boundary_pair: {"1:2": {label: same, source: hand_build}}
+  "1:2":
+    o5_boundary_pair: {"1:3": {label: different, source: hand_build}}
+"""
+
+
+def _boundary_line(point: str, upper: str, subject: str, heuristic: str, jev: str | None) -> str:
+    return json.dumps(
+        {
+            "run_label": "5",
+            "section_node_id": upper,
+            "decision_point": point,
+            "subject": subject,
+            "heuristic_answer": heuristic,
+            "jev_answer": jev,
+            "jev_confidence": 0.9 if jev else None,
+            "model": "jev-1.13.0",
+            "skipped": False,
+        }
+    )
+
+
+def _summarise_boundaries(
+    split_answer: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Any, int]:
+    script = _report_script()
+    trace = tmp_path / "jev_shadow.jsonl"
+    lines = [
+        _boundary_line(BOUNDARY_SPLIT, "1:1", "1:1", "one", split_answer),
+        _boundary_line(BOUNDARY_PAIR, "1:1", "1:2", "different", "different"),
+        _boundary_line(BOUNDARY_PAIR, "1:2", "1:3", "different", "different"),
+    ]
+    trace.write_text("\n".join(lines) + "\n")
+    monkeypatch.setattr(shadow_mod, "SHADOW_PATH", trace)
+    labels = tmp_path / "labels.yaml"
+    labels.write_text(_BOUNDARY_LABELS)
+    return script, script._summary(labels)
+
+
+def test_implied_sections_counts_a_shared_section_once(tmp_path: Path) -> None:
+    script = _report_script()
+    path = tmp_path / "labels.yaml"
+    path.write_text(_BOUNDARY_LABELS)
+    # Three candidates, one holding 2 sections, one section shared across a join: 3 + 1 - 1.
+    assert script.implied_sections(script._load_labels(path)) == {"5": 3}
+
+
+def test_boundary_summary_prints_every_row_and_the_constant_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _script, code = _summarise_boundaries("more", tmp_path, monkeypatch)
+    out = capsys.readouterr().out
+    assert code == 0
+    digest = hashlib.sha256((tmp_path / "labels.yaml").read_bytes()).hexdigest()
+    assert f"labels sha256: {digest}" in out
+    assert "model: jev-1.13.0" in out
+    assert "| 5 | 3 | 13 |" in out
+    split, pair = out.split("## o5_boundary_pair")
+    assert "| 5 | 1:1 | 1:1 | one | more | 0.90 | more |" in split
+    assert "Constant answer 'one': right 0/1, fixes 0, breaks 0" in split
+    assert "Better than constant: yes." in split
+    # Agreements are listed too: the printed text is all the report writer receives.
+    assert "| 5 | 1:2 | 1:3 | different | different | 0.90 | different |" in pair
+    assert "Constant answer 'different': right 1/2" in pair
+    assert "Better than constant: no." in pair
+    assert "o1_type" not in out
+
+
+def test_boundary_summary_fails_when_a_row_has_no_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _script, code = _summarise_boundaries(None, tmp_path, monkeypatch)
+    assert code == 1
