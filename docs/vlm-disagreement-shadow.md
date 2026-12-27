@@ -28,6 +28,8 @@ The question is whether the VLM names the type better than Jev where Jev and the
 | heuristic right | 13/13 | 0/13 | 6/13 |
 | all | 13/37 | 20/37 | 27/37 |
 
+The last two rows are not a fair comparison with Jev: where the heuristic is right and Jev disagrees, Jev is always wrong.
+
 - **Why the rule fails.** Up to a threshold of 0.8 the VLM would break at least 4 sections the heuristic gets right. At 0.9 it
   breaks none and fixes 8, but 8 answers are too few: the rule needs 16.
 - **The lead over Jev is not evidence of a better model.** On the 24 rows the VLM alone is right on 4 and Jev alone on 3 (derived
@@ -91,25 +93,26 @@ After the run, a change to the prompt, crops, rows, model or rule voids the stor
 
 ## 3. What the VLM got wrong
 
-Ten of 37 rows (counted from section 7, derived). Reasons are the model's own, from the stored answers.
+Ten of 37 rows (counted from section 7, derived). The model's own reasons are in the results file.
 
-**Breaks: the heuristic is right, the VLM is wrong (7).** Five of the seven are a mid-email image called `hero`.
+**Breaks: the heuristic is right, the VLM is wrong (7).** Five of the seven are an image below the opening hero, also called `hero`.
 
 | Case | Section | VLM (confidence) | Label | What the crop shows |
 |---|---|---|---|---|
-| 10 | 2833:1154 | hero (0.85) | content | full-width photo of four models |
+| 10 | 2833:1154 | hero (0.85) | content | full-width photo of one model in four outfits |
 | 10 | 2833:1222 | hero (0.80) | content | full-width photo of two hikers |
 | 8 | 2833:2272 | hero (0.85) | content | engine on a dark background |
-| 8 | 2833:2300 | hero (0.60) | content | full-width photo of a car |
+| 8 | 2833:2300 | hero (0.60) | content | large photo of a car on a dark background |
 | reframe | 2833:1561 | hero (0.72) | content | speaker photo with a name band |
 | 7 | 2833:1892 | divider (0.82) | content | thin decorative band, no text |
 | 7 | 2833:2041 | header (0.55) | content | account bar: "Andy" and a count |
 
 Jev also answers `hero` on six of these seven rows. It gets the seventh, 7 2833:2041, wrong as `social`.
 
-The label for 7 2833:1892 is open to question: `data/debug/jev_shadow_labeling_rules.md` counts a thin decorative full-width band
-as a `divider`. The label is frozen and stays. Changing it would not rescue the rule: at 0.8 three breaks remain, and at 0.9
-there are still only 8 answers (derived).
+The label for 7 2833:1892 follows a revised labelling rule: a decorative band between sections is `content`
+(`data/debug/jev_shadow_labeling_rules.md`). An earlier line in that file said `divider`, and the prompt does not state the
+revision. The pass rule fails either way: with that row counted as right, three breaks remain at 0.8, and at 0.9 there are
+still only 8 answers (derived).
 
 **Missed fixes: the heuristic is wrong and so is the VLM (3).**
 
@@ -127,7 +130,8 @@ misses: the icon-and-label tiles in case 6 (2833:1455, 1460, 1465, 1470), which 
 **Unusable answers:** none. Every answer was an array with a listed type and a confidence from 0 to 1. The longest used 426 of the
 4,096 output tokens, so none was cut off (observed in the results file).
 
-**Small crops did not hurt.** The VLM is right on 13 of the 15 crops under 200 px on one side, and on 14 of the other 22 (derived).
+**No sign that small crops hurt.** The VLM is right on 13 of the 15 crops under 200 px on one side, and on 14 of the other 22
+(derived). The two groups hold different kinds of section, so this is not a test of size alone.
 
 ## 4. Cost
 
@@ -140,8 +144,9 @@ misses: the icon-and-label tiles in case 6 (2833:1455, 1460, 1465, 1470), which 
 - Prices: $4 per million input tokens and $20 per million output tokens, read on 2026-12-25 from
   https://platform.claude.com/docs/en/about-claude/pricing.
 - Not included: the unscored smoke call, and anything billed for a request the SDK gave up on and sent again.
-- Jev cost about $0.00012 per section (derived: $0.011 / 92 sections, from `docs/jev-shadow-report.md` section 4). The VLM costs
-  about 64 times as much per section (derived: 0.0077 / 0.00012).
+- Jev cost about $0.00012 per section (derived: 251,644 input tokens at $0.042 per million over 92 sections, from
+  `docs/jev-shadow-report.md` section 4). The VLM costs about 67 times as much per section (derived from unrounded totals), and
+  Jev's figure also covers its template, icon and slot questions.
 
 ## 5. Latency
 
@@ -155,8 +160,9 @@ misses: the icon-and-label tiles in case 6 (2833:1455, 1460, 1465, 1470), which 
   after 120 seconds and the SDK then tries again, so these look like one lost request plus a normal second one. The results file
   does not record retries, so this is an inference.
 - The other 34 took 2.1 to 5.8 seconds, with a mean of 3.6 (derived from the results file).
-- `classify_sections`, the converter-side entry point, gives up after 15 seconds by default (`vlm_classification_timeout`), so
-  requests this slow would return nothing there.
+- `VLMSectionClassifier.classify_sections`, written for the converter but not called by it, gives up after 15 seconds by default
+  (`vlm_classification_timeout`). A request this slow would return nothing there. It sends all sections in one request, which
+  was not timed.
 - Each figure includes setting up a new connection. Jev's latency was never recorded, so there is no comparison.
 
 ## 6. Limits and what is left out
@@ -164,8 +170,8 @@ misses: the icon-and-label tiles in case 6 (2833:1455, 1460, 1465, 1470), which 
 - **Seven Email Love designs only.** Whether disagreement rates shift on other designs was not measured: #423 has no committed
   design yet.
 - **One answer per section**, with no fixed temperature. The spread between runs is unknown.
-- **Only disagreement rows.** The VLM was not asked about the 55 sections where Jev and the heuristic agree, so this says nothing
-  about its accuracy on a whole email.
+- **Only disagreement rows.** The VLM was not scored on the 55 sections where Jev and the heuristic agree (one served as the
+  smoke call), so this says nothing about its accuracy on a whole email.
 - **At most 37 answers.** The rule has little room for error at this size: 35 of 37 right, or 16 of 16 at a higher threshold
   (derived).
 
@@ -173,7 +179,8 @@ misses: the icon-and-label tiles in case 6 (2833:1455, 1460, 1465, 1470), which 
 `match_section_with_vlm_fallback` triggered by disagreement. This result does not support building them. They would first need:
 
 1. a Jev answer while the converter runs; today Jev runs only in the offline shadow script
-2. a fallback that logs the VLM's answer without applying it; today `match_section_with_vlm_fallback` applies it
+2. a fallback that logs the VLM's answer without applying it. The converter does not call `match_section_with_vlm_fallback` today.
+   With its flag on, that function applies the answer, and it picks a component rather than a section type, with another prompt
 
 ## 7. `--summary` output (observed, 2026-12-27)
 
