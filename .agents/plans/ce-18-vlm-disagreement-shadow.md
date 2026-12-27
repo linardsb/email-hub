@@ -57,10 +57,10 @@ Reused: crops from `app/design_sync/fidelity_gate.py` (`root_frame`, `design_box
 | T8 | `--summary` | a missing row; an unusable row | exit 1; counted as wrong |
 
 ## Acceptance
-- [ ] The pre-registration commit is older than the results file, and every result line carries the commit it ran on
-- [ ] `--summary` for Jev is identical before and after task 3
-- [ ] `git diff --stat origin/main...HEAD` shows no change to `component_matcher.py`, `converter_service.py` or any `expected.html`
-- [ ] `make check-full` green on the head
-- [ ] Pass 2: the report shows answers for all 37 rows, both verdicts, cost and latency per section
+- [x] The pre-registration commit is older than the results file, and every result line carries the commit it ran on
+- [x] `--summary` for Jev is identical before and after task 3
+- [x] `git diff --stat origin/main...HEAD` shows no change to `component_matcher.py`, `converter_service.py` or any `expected.html`
+- [x] `make check-full` green on the head
+- [x] Pass 2: the report shows answers for all 37 rows, both verdicts, cost and latency per section
 
 The converter-output conventions (A3 before and after, side-by-sides) do not apply: no converter output changes.

@@ -1,8 +1,9 @@
 # VLM on Jev-heuristic disagreement, shadow (CE-18)
 
-**Issue:** #436, plan `.agents/plans/ce-18-vlm-disagreement-shadow.md`.
-**Status: not yet run.** This page holds the pre-registration and the run commands. Results are added after the owner's run.
-**Scope:** offline only. No converter output changes, and no model answer is applied anywhere.
+**Issue:** #436, plan `.agents/plans/ce-18-vlm-disagreement-shadow.md`, PR #616. **Date:** 2026-12-27.
+**Provenance:** `data/debug/vlm_shadow_results.jsonl`, recorded by the owner with `claude-opus-5-5`. Figures are observed from
+`uv run python scripts/vlm_shadow_report.py --summary` (full output in section 7) unless a line says otherwise.
+**Scope:** offline only, on seven Email Love designs. No converter output changes, and no model answer is applied anywhere.
 
 Three sources name a section's type (hero, footer, nav and so on):
 
@@ -12,9 +13,34 @@ Three sources name a section's type (hero, footer, nav and so on):
 
 The question is whether the VLM names the type better than Jev where Jev and the heuristic disagree.
 
-## 1. Pre-registration
+## 1. Verdict
 
-Fixed in the commit that adds this page, before any VLM answer exists.
+**Don't wire it in.** The VLM fails the pass rule. It beats Jev on the ticket's 24 errors, but only by one row.
+
+| Pre-registered line | Result |
+|---|---|
+| Rule result | don't wire it in: no confidence threshold meets breaks = 0, fixes >= 1, n >= 16 and Wilson >= 0.80 |
+| Versus Jev | better: 21 of 24 against 20 of 24 |
+
+| Rows | Heuristic | Jev | VLM |
+|---|---|---|---|
+| heuristic wrong | 0/24 | 20/24 | 21/24 |
+| heuristic right | 13/13 | 0/13 | 6/13 |
+| all | 13/37 | 20/37 | 27/37 |
+
+- **Why the rule fails.** Up to a threshold of 0.8 the VLM would break at least 4 sections the heuristic gets right. At 0.9 it
+  breaks none and fixes 8, but 8 answers are too few: the rule needs 16.
+- **The lead over Jev is not evidence of a better model.** On the 24 rows the VLM alone is right on 4 and Jev alone on 3 (derived
+  from section 7). One changed answer would undo the lead, and a repeat run may differ.
+- **The ticket's "wrong if" has two parts.** The first, no better than Jev on the 24 errors, is not met, by that one row. The
+  second, a shift on designs not made with Email Love, was not measured (section 6).
+- **Second view, not the verdict.** Without the two rows that no longer disagree, the VLM is right on 19 of 22 and Jev on 18 of
+  22 (derived).
+
+## 2. Pre-registration
+
+Fixed on 2026-12-25 in commit `f452b66e` of PR #616, before any VLM answer existed. The answers were committed two days later,
+in commit `4344f35c`. The squash merge drops both commits from `main`; the PR keeps them. The text below is unchanged since then.
 
 **What was already known.** The labels and Jev's answers were public before this page (PR #413). Only the rule, rows, prompt,
 crops and model are fixed ahead of the VLM's answers.
@@ -63,38 +89,172 @@ missing. Any missing row blocks the verdict.
 
 After the run, a change to the prompt, crops, rows, model or rule voids the stored answers and needs a new paid run.
 
-## 2. How to run it
+## 3. What the VLM got wrong
 
-The owner runs this once, with their own key. It makes one unscored smoke call and 37 measured calls. Expected cost is well under
-$1. The derived ceiling is about $3.25: 38 calls x 4,096 output tokens x $20 per million = $3.11, plus about 27,000 input
-tokens at $4 per million (expected) = $0.11. Each rerun adds one smoke call, and the SDK may retry a lost connection or a
-server error. The recorded latency includes such retries.
+Ten of 37 rows (counted from section 7, derived). Reasons are the model's own, from the stored answers.
 
-```bash
-git fetch origin archon/task-dynamous-community-archon-softwar-b07ebe066bca1d2f
-git worktree add --detach ../email-hub-436 FETCH_HEAD && cd ../email-hub-436
-```
+**Breaks: the heuristic is right, the VLM is wrong (7).** Five of the seven are a mid-email image called `hero`.
 
-Run this line alone, then paste the key and press return. Nothing is shown.
+| Case | Section | VLM (confidence) | Label | What the crop shows |
+|---|---|---|---|---|
+| 10 | 2833:1154 | hero (0.85) | content | full-width photo of four models |
+| 10 | 2833:1222 | hero (0.80) | content | full-width photo of two hikers |
+| 8 | 2833:2272 | hero (0.85) | content | engine on a dark background |
+| 8 | 2833:2300 | hero (0.60) | content | full-width photo of a car |
+| reframe | 2833:1561 | hero (0.72) | content | speaker photo with a name band |
+| 7 | 2833:1892 | divider (0.82) | content | thin decorative band, no text |
+| 7 | 2833:2041 | header (0.55) | content | account bar: "Andy" and a count |
 
-```bash
-printf 'Anthropic key: '; read -rs AI__API_KEY; echo; export AI__API_KEY AI__PROVIDER=anthropic
-```
+Jev also answers `hero` on six of these seven rows. It gets the seventh, 7 2833:2041, wrong as `social`.
 
-```bash
-uv run python scripts/vlm_shadow_report.py --run
-```
+The label for 7 2833:1892 is open to question: `data/debug/jev_shadow_labeling_rules.md` counts a thin decorative full-width band
+as a `divider`. The label is frozen and stays. Changing it would not rescue the rule: at 0.8 three breaks remain, and at 0.9
+there are still only 8 answers (derived).
 
-If it stops, run that last command again: it keeps the stored answers and asks only the missing rows. When it says every
-row has an answer:
+**Missed fixes: the heuristic is wrong and so is the VLM (3).**
 
-```bash
-unset AI__API_KEY AI__PROVIDER
-git add data/debug/vlm_shadow_results.jsonl
-git commit -m "chore(design-sync): record VLM shadow answers (#436)"
-pnpm --dir cms install --frozen-lockfile
-git push origin HEAD:archon/task-dynamous-community-archon-softwar-b07ebe066bca1d2f
-```
+| Case | Section | VLM (confidence) | Label | What the crop shows |
+|---|---|---|---|---|
+| 10 | 2833:1270 | social (0.88) | footer | logo and social icons. The legal text is not in the image, as declared before the run |
+| 5 | 2833:1629 | content (0.75) | hero | heading, text and a small button under the first image |
+| reframe | 2833:1497 | cta (0.72) | hero | text and a wide button under the first image |
 
-The frontend install is there because the pre-push hook may run the full `make check`, which takes several minutes. When the
-push is done, `cd` back and run `git worktree remove ../email-hub-436`.
+The last two follow a labelling rule the prompt does not state: the first text band under the hero image is also `hero`.
+
+**Where Jev and the VLM differ on the 24 errors.** Jev is right on all three rows above. The VLM is right on the four rows Jev
+misses: the icon-and-label tiles in case 6 (2833:1455, 1460, 1465, 1470), which Jev calls `content` and the label calls `nav`.
+
+**Unusable answers:** none. Every answer was an array with a listed type and a confidence from 0 to 1. The longest used 426 of the
+4,096 output tokens, so none was cut off (observed in the results file).
+
+**Small crops did not hurt.** The VLM is right on 13 of the 15 crops under 200 px on one side, and on 14 of the other 22 (derived).
+
+## 4. Cost
+
+| | Total, 37 sections | Mean per section |
+|---|---|---|
+| Input tokens | 22,411 | 606 |
+| Output tokens, including thinking | 9,750 | 264 |
+| Cost (derived) | $0.2846 | $0.0077 |
+
+- Prices: $4 per million input tokens and $20 per million output tokens, read on 2026-12-25 from
+  https://platform.claude.com/docs/en/about-claude/pricing.
+- Not included: the unscored smoke call, and anything billed for a request the SDK gave up on and sent again.
+- Jev cost about $0.00012 per section (derived: $0.011 / 92 sections, from `docs/jev-shadow-report.md` section 4). The VLM costs
+  about 64 times as much per section (derived: 0.0077 / 0.00012).
+
+## 5. Latency
+
+| | Seconds per section |
+|---|---|
+| Median | 3.7 |
+| Mean | 13.4 |
+| Maximum | 124.3 |
+
+- **Three sections took 123 to 124 seconds:** 5 2833:1650, 6 2833:1475 and reframe 2833:1497. The adapter gives up on a request
+  after 120 seconds and the SDK then tries again, so these look like one lost request plus a normal second one. The results file
+  does not record retries, so this is an inference.
+- The other 34 took 2.1 to 5.8 seconds, with a mean of 3.6 (derived from the results file).
+- `classify_sections`, the converter-side entry point, gives up after 15 seconds by default (`vlm_classification_timeout`), so
+  requests this slow would return nothing there.
+- Each figure includes setting up a new connection. Jev's latency was never recorded, so there is no comparison.
+
+## 6. Limits and what is left out
+
+- **Seven Email Love designs only.** Whether disagreement rates shift on other designs was not measured: #423 has no committed
+  design yet.
+- **One answer per section**, with no fixed temperature. The spread between runs is unknown.
+- **Only disagreement rows.** The VLM was not asked about the 55 sections where Jev and the heuristic agree, so this says nothing
+  about its accuracy on a whole email.
+- **At most 37 answers.** The rule has little room for error at this size: 35 of 37 right, or 16 of 16 at a higher threshold
+  (derived).
+
+**Not built: the live fallback.** The ticket also asks for an async `match_all`, a live per-node image export, and
+`match_section_with_vlm_fallback` triggered by disagreement. This result does not support building them. They would first need:
+
+1. a Jev answer while the converter runs; today Jev runs only in the offline shadow script
+2. a fallback that logs the VLM's answer without applying it; today `match_section_with_vlm_fallback` applies it
+
+## 7. `--summary` output (observed, 2026-12-27)
+
+To reproduce it without calling a model: `uv run python scripts/vlm_shadow_report.py --summary`. The commands for the paid run are
+in this page's first version (PR #616, commit `f452b66e`).
+
+| case | section | heuristic | Jev | VLM | conf | label |
+|---|---|---|---|---|---|---|
+| 10 | 2833:1154 | content | hero | hero | 0.85 | content |
+| 10 | 2833:1168 | content | hero | content | 0.80 | content |
+| 10 | 2833:1222 | content | hero | hero | 0.80 | content |
+| 10 | 2833:1270 | social | footer | social | 0.88 | footer |
+| 5 | 2833:1629 | content | hero | content | 0.75 | hero |
+| 5 | 2833:1643 | hero | content | content | 0.62 | content |
+| 5 | 2833:1650 | hero | content | content | 0.80 | content |
+| 5 | 2833:1660 | content | nav | nav | 0.85 | nav |
+| 5 | 2833:1697 | content | nav | nav | 0.60 | nav |
+| 5 | 2833:1729 | hero | content | content | 0.70 | content |
+| 5 | 2833:1732 | hero | content | content | 0.72 | content |
+| 5 | 2833:1735 | hero | content | content | 0.75 | content |
+| 6 | 2833:1430 | content | hero | hero | 0.65 | hero |
+| 6 | 2833:1442 | hero | content | content | 0.60 | content |
+| 6 | 2833:1455 | cta | content | nav | 0.50 | nav |
+| 6 | 2833:1460 | cta | content | nav | 0.60 | nav |
+| 6 | 2833:1465 | cta | content | nav | 0.55 | nav |
+| 6 | 2833:1470 | social | content | nav | 0.60 | nav |
+| 6 | 2833:1475 | social | footer | footer | 0.97 | footer |
+| 7 | 2833:1870 | content | preheader | preheader | 0.90 | preheader |
+| 7 | 2833:1892 | content | hero | divider | 0.82 | content |
+| 7 | 2833:2041 | content | social | header | 0.55 | content |
+| 8 | 2833:2258 | hero | header | hero | 0.80 | hero |
+| 8 | 2833:2272 | content | hero | hero | 0.85 | content |
+| 8 | 2833:2300 | content | hero | hero | 0.60 | content |
+| 8 | 2833:2317 | content | hero | content | 0.60 | content |
+| 8 | 2833:2334 | content | nav | nav | 0.95 | nav |
+| 8 | 2833:2348 | social | footer | footer | 0.95 | footer |
+| 9 | 2833:2132 | content | hero | content | 0.60 | content |
+| 9 | 2833:2149 | social | footer | footer | 0.95 | footer |
+| reframe | 2833:1497 | content | hero | cta | 0.72 | hero |
+| reframe | 2833:1553 | content | cta | cta | 0.90 | cta |
+| reframe | 2833:1561 | content | hero | hero | 0.72 | content |
+| reframe | 2833:1577 | content | hero | content | 0.65 | content |
+| reframe | 2833:1589 | content | cta | cta | 0.90 | cta |
+| reframe | 2833:1597 | content | hero | content | 0.88 | content |
+| reframe | 2833:1607 | social | footer | footer | 0.90 | footer |
+
+| rows | heuristic | Jev | VLM |
+|---|---|---|---|
+| heuristic wrong | 0/24 | 20/24 | 21/24 |
+| heuristic right | 13/13 | 0/13 | 6/13 |
+| all | 13/37 | 20/37 | 27/37 |
+
+| t | fixes | breaks | n at >= t | VLM correct at >= t | Wilson 95% lower |
+|---|---|---|---|---|---|
+| 0.5 | 21 | 7 | 37 | 27 | 0.570 |
+| 0.6 | 19 | 6 | 34 | 25 | 0.569 |
+| 0.7 | 13 | 5 | 24 | 16 | 0.467 |
+| 0.8 | 10 | 4 | 18 | 13 | 0.491 |
+| 0.9 | 8 | 0 | 8 | 8 | 0.676 |
+
+Leave-one-design-out (threshold picked on the other designs):
+
+| held out | t | fixes | breaks |
+|---|---|---|---|
+| 10 | 0.9 | 0 | 0 |
+| 5 | 0.9 | 0 | 0 |
+| 6 | 0.9 | 1 | 0 |
+| 7 | 0.9 | 1 | 0 |
+| 8 | 0.9 | 2 | 0 |
+| 9 | 0.9 | 1 | 0 |
+| reframe | 0.9 | 3 | 0 |
+
+Rule result: don't wire it in (no threshold meets breaks=0, fixes>=1, n>=16, Wilson>=0.80).
+Versus Jev: better
+
+Answered at commit: f452b66ea837f19a414aa7ae2010221ef9a44c2f
+
+| | total | mean per section |
+|---|---|---|
+| input tokens | 22411 | 606 |
+| output tokens | 9750 | 264 |
+| USD | 0.2846 | 0.0077 |
+
+Latency per section: mean 13.4s, median 3.7s, max 124.3s
