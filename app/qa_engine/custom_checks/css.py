@@ -84,7 +84,7 @@ def css_syntax_errors(
 
     all_errors: list[str] = []
     for block in blocks:
-        sheet = cssutils.parseString(block, validate=True)  # pyright: ignore[reportUnknownMemberType]  # type: ignore[no-untyped-call]
+        sheet = cssutils.parseString(block, validate=True)  # pyright: ignore[reportUnknownMemberType]
         for rule in sheet:
             if rule.type == rule.UNKNOWN_RULE:
                 all_errors.append(f"Unknown CSS rule: {rule.cssText[:60]}")
