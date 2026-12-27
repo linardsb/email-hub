@@ -186,6 +186,16 @@ class TestVLMSectionClassifier:
 
         assert result == {}
 
+    async def test_classify_sections_model_lookup_error(self) -> None:
+        """A failed model lookup returns empty dict gracefully."""
+        with (
+            _mock_settings(enabled=True),
+            patch("app.ai.routing.resolve_model_by_capabilities", side_effect=TypeError("cost")),
+        ):
+            result = await VLMSectionClassifier().classify_sections(_SHOTS, _META)
+
+        assert result == {}
+
     @pytest.mark.asyncio
     async def test_classify_sections_disabled(self) -> None:
         """Flag off returns empty dict without API call."""

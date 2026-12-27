@@ -266,9 +266,14 @@ class VLMSectionClassifier:
         if not frame_screenshots:
             return {}
 
+        try:
+            model = _section_model()
+        except Exception:
+            logger.warning("design_sync.vlm_classification.error", exc_info=True)
+            return {}
+
         # Cache check — incrementally hash the model and each frame's label and screenshot
         # to avoid large temp alloc. A request that differs in any of them must miss.
-        model = _section_model()
         hasher = hashlib.sha256(model.encode())
         for m in frame_metadata:
             nid = m["node_id"]
