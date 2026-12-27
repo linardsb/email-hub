@@ -47,9 +47,9 @@ the label hints and the case's `structure.json`):
 - 4 of the 12 breaks are footers: 2833:1475, 2833:2040, 2833:2348 and reframe 2833:1602. The definition Jev was given
   says a footer is one section (derived, counted from §7 and the label hints).
 - The three breaks at 0.8 or more, all in LEGO, are the only three parts whose groups are described with different
-  backgrounds. Jev answered `more` on all three, although the definition says cards in a group are one section
-  (observed, states rebuilt from the committed code). This suggests, but does not prove, that it follows the
-  background field.
+  backgrounds. Jev answered `more` on all three (observed, states rebuilt from the committed code), although the
+  definition says a card group (2833:1897, 2833:1941) and a footer (2833:2040) are each one section. This suggests, but
+  does not prove, that it follows the background field.
 - One break, mammut 2833:1240 (a list of links), falls under labelling rule 6, which Jev was not given. Without it there
   are still 11 breaks, so it does not change the verdict (derived).
 
@@ -65,10 +65,14 @@ Jev answered `different` on 55 of 56 joins (observed), which is almost the const
 
 **A known limit of the input decides how far this verdict reaches.** The field `lower_background` compares the fills of
 the two frames, not the surfaces that meet at the join. The two differ in 8 of 56 pairs, 6 in reframe and 2 in LEGO
-(counted in the branch review of PR #617, not re-run here). The reframe row above is one of the 6: the text sits in its own box and the button is
-outside it, which the state does not say. The slate row is a separate case: a white fill sits behind a picture that
-covers it. This was found after the labels were committed and before the run. The input was left alone, because
-changing it then would have tuned the question to the labels.
+(counted in the branch review of PR #617, not re-run here). The reframe row above is one of the 6: the text sits in
+its own box and the button is outside it, which the state does not say. The slate row is a separate case: a white fill
+sits behind a picture that covers it. This was found after the labels were committed and before the run. The input was
+left alone, because changing it then would have tuned the question to the labels.
+
+**The one pair break also falls under a rule Jev was not given.** Labelling rule 8 makes a button outside the box above
+it a section of its own. The definition Jev received has only the opposite case, a button on the same background, which
+belongs to the text above. The pre-registration disclosed that rules 6 to 8 are for the labellers only.
 
 If Jev had answered those two joins correctly, it would have had 1 fix, 0 breaks and 55 of 56 right (Wilson lower
 bound 0.906), which passes the rule and beats the constant by one row (derived). So the pair result fails this
@@ -89,7 +93,10 @@ seven designs could give only weak evidence either way.
 
 Implied and target counts observed (§7); rendered counts observed in `data/debug/ladder_snapshot.json`.
 
-- **maap and Starbucks:** the targets count each side-by-side card as a section, and the band rule counts the row as one.
+- **maap and Starbucks:** the converter renders each column of a side-by-side row as its own band, and the band rule
+  counts the row as one section. That is 4 bands more in each design (derived). In maap's product row the third band is
+  the empty spacer column between the two cards (observed, `ladder_snapshot.json`). The committed targets equal these
+  rendered counts.
 - **reframe:** the target counts "Register now" apart from its intro text. The band rule keeps a button with the text
   directly above it.
 - **mammut:** the target was restated from 18 to 12 from these labels (operator's decision on #448). The other targets stay.
