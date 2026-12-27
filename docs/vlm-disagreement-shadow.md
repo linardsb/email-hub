@@ -42,7 +42,8 @@ The last two rows are not a fair comparison with Jev: where the heuristic is rig
 ## 2. Pre-registration
 
 Fixed on 2026-12-25 in commit `f452b66e` of PR #616, before any VLM answer existed. The answers were committed two days later,
-in commit `4344f35c`. The squash merge drops both commits from `main`; the PR keeps them. The text below is unchanged since then.
+in commit `f58de259` (recreated once, before the merge, with the same answers). The squash merge drops both commits from
+`main`; the PR keeps them. The text below is unchanged since then.
 
 **What was already known.** The labels and Jev's answers were public before this page (PR #413). Only the rule, rows, prompt,
 crops and model are fixed ahead of the VLM's answers.

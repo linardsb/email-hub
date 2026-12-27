@@ -278,6 +278,36 @@ class TestWithRealRegistry:
         assert repeat == first
         assert provider.complete.await_count == 2  # the repeat came from the cache
 
+    @pytest.mark.parametrize(
+        ("meta", "model"),
+        [
+            ({}, "vision-y"),
+            ({"name": "footer"}, "vision-x"),
+            ({"index": 2}, "vision-x"),
+            ({"total": 2}, "vision-x"),
+        ],
+        ids=["model", "name", "index", "total"],
+    )
+    async def test_classify_sections_cache_keeps_requests_apart(
+        self, register: Callable[[AsyncMock], None], meta: dict[str, Any], model: str
+    ) -> None:
+        """The same image and node id with another model, name or position is another request."""
+        provider = AsyncMock()
+        provider.complete.side_effect = [
+            _make_provider(json.dumps([{**_ITEM, "section_type": t}])).complete.return_value
+            for t in ("hero", "footer")
+        ]
+        register(provider)
+
+        with _mock_settings(model="vision-x", provider="fake-provider"):
+            first = await VLMSectionClassifier().classify_sections(_SHOTS, _META)
+        with _mock_settings(model=model, provider="fake-provider"):
+            other = await VLMSectionClassifier().classify_sections(_SHOTS, [{**_META[0], **meta}])
+
+        assert first["n1"].section_type == "hero"
+        assert other["n1"].section_type == "footer"
+        assert provider.complete.await_args.kwargs["model_override"] == model
+
     async def test_request_sections_raises_provider_error(
         self, register: Callable[[AsyncMock], None]
     ) -> None:

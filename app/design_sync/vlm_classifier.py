@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
-# Cache: screenshot hash -> (component_type, confidence)
+# Cache: hash of candidate types and screenshot -> (component_type, confidence)
 # Bounded to prevent unbounded memory growth.
 _CACHE_MAX_SIZE = 512
 _vlm_cache: dict[str, tuple[str, float]] = {}
@@ -75,9 +75,11 @@ class VLMClassificationResult:
     source: str = "vlm_fallback"
 
 
-def _screenshot_hash(screenshot: bytes) -> str:
-    """Hash screenshot bytes for cache keying."""
-    return hashlib.sha256(screenshot).hexdigest()[:16]
+def _classify_key(types_list: str, screenshot: bytes) -> str:
+    """Cache key: the allowed types and the image, so a cached type is always an allowed one."""
+    hasher = hashlib.sha256(types_list.encode())
+    hasher.update(screenshot)
+    return hasher.hexdigest()[:16]
 
 
 def clear_vlm_cache() -> None:
@@ -103,7 +105,8 @@ async def vlm_classify_section(
         return None
 
     # Cache check
-    h = _screenshot_hash(screenshot)
+    types_list = ", ".join(candidate_types)
+    h = _classify_key(types_list, screenshot)
     if h in _vlm_cache:
         slug, conf = _vlm_cache[h]
         logger.debug("vlm_classify.cache_hit", hash=h, component_type=slug)
@@ -119,7 +122,6 @@ async def vlm_classify_section(
         tier="standard",
     ) or resolve_model("standard")
 
-    types_list = ", ".join(candidate_types)
     prompt_text = (
         "You are an email design classifier. Given a screenshot of one section "
         "from an email design, classify it into one of these component types:\n\n"
@@ -197,7 +199,7 @@ class VLMSectionResponse:
     usage: dict[str, int] | None
 
 
-# Cache: combined node id + screenshot hash → dict of classifications
+# Cache: hash of model, frame labels and screenshots → dict of classifications
 _SECTION_CACHE_MAX_SIZE = 64
 _section_cache: dict[str, dict[str, VLMSectionClassification]] = {}
 
@@ -212,6 +214,29 @@ def _get_section_types() -> list[str]:
     from app.design_sync.figma.layout_analyzer import EmailSectionType
 
     return [t.value for t in EmailSectionType]
+
+
+def _section_model() -> str:
+    """The configured section model, or a vision-capable one when none is set."""
+    from app.ai.capability_registry import ModelCapability
+    from app.ai.routing import resolve_model, resolve_model_by_capabilities
+
+    return (
+        get_settings().design_sync.vlm_classification_model
+        or resolve_model_by_capabilities(
+            requirements={ModelCapability.VISION},
+            tier="standard",
+        )
+        or resolve_model("standard")
+    )
+
+
+def _frame_label(meta: dict[str, Any]) -> str:
+    """The text sent with a frame's screenshot. Also part of the cache key."""
+    return (
+        f"Frame {meta.get('index', '?')}/{meta.get('total', '?')}: "
+        f"node_id={meta['node_id']}, name={meta.get('name', 'unnamed')}"
+    )
 
 
 class VLMSectionClassifier:
@@ -241,13 +266,14 @@ class VLMSectionClassifier:
         if not frame_screenshots:
             return {}
 
-        # Cache check — incrementally hash ids and screenshots to avoid large temp alloc.
-        # Results are keyed by node id, so identical images in another design must miss.
-        hasher = hashlib.sha256()
+        # Cache check — incrementally hash the model and each frame's label and screenshot
+        # to avoid large temp alloc. A request that differs in any of them must miss.
+        model = _section_model()
+        hasher = hashlib.sha256(model.encode())
         for m in frame_metadata:
             nid = m["node_id"]
             if nid in frame_screenshots:
-                hasher.update(nid.encode())
+                hasher.update(_frame_label(m).encode())
                 hasher.update(frame_screenshots[nid])
         cache_key = hasher.hexdigest()[:16]
         if cache_key in _section_cache:
@@ -256,7 +282,7 @@ class VLMSectionClassifier:
 
         try:
             response = await asyncio.wait_for(
-                self.request_sections(frame_screenshots, frame_metadata),
+                self.request_sections(frame_screenshots, frame_metadata, model=model),
                 timeout=settings.design_sync.vlm_classification_timeout,
             )
         except TimeoutError:
@@ -289,17 +315,7 @@ class VLMSectionClassifier:
             frame_metadata: As for ``classify_sections``.
             model: Model id to use instead of the configured one.
         """
-        from app.ai.capability_registry import ModelCapability
         from app.ai.multimodal import ImageBlock, TextBlock
-        from app.ai.routing import resolve_model, resolve_model_by_capabilities
-
-        # Resolve model — prefer the caller's, then config override, then vision-capable
-        model_id = model or get_settings().design_sync.vlm_classification_model
-        if not model_id:
-            model_id = resolve_model_by_capabilities(
-                requirements={ModelCapability.VISION},
-                tier="standard",
-            ) or resolve_model("standard")
 
         # Build multimodal message: system prompt + images + metadata
         section_types = _get_section_types()
@@ -342,16 +358,9 @@ class VLMSectionClassifier:
                     source="base64",
                 )
             )
-            content_blocks.append(
-                TextBlock(
-                    text=(
-                        f"Frame {meta.get('index', '?')}/{meta.get('total', '?')}: "
-                        f"node_id={nid}, name={meta.get('name', 'unnamed')}"
-                    )
-                )
-            )
+            content_blocks.append(TextBlock(text=_frame_label(meta)))
 
-        response = await _complete_vision(content_blocks, model_id)
+        response = await _complete_vision(content_blocks, model or _section_model())
         return VLMSectionResponse(
             classifications=self._parse_response(response.content, frame_screenshots),
             content=response.content,

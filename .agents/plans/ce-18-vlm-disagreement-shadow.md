@@ -32,7 +32,7 @@ The ticket also asks for an async `match_all` path, a live per-node Figma export
 ## Tasks
 | # | File | Change |
 |---|---|---|
-| 1 | `app/design_sync/vlm_classifier.py` | One provider call, `_complete_vision`, for both classifiers. It takes the provider from `settings.ai.provider` and passes `model_override`; before, the model id was used as the provider name, so every call raised. JSON is read through a code fence or prose. A malformed item is dropped instead of raising. `request_sections` returns the classifications, raw text, model and usage. The section cache key includes the node ids (check round 1). Prompt wording unchanged |
+| 1 | `app/design_sync/vlm_classifier.py` | One provider call, `_complete_vision`, for both classifiers. It takes the provider from `settings.ai.provider` and passes `model_override`; before, the model id was used as the provider name, so every call raised. JSON is read through a code fence or prose. A malformed item is dropped instead of raising. `request_sections` returns the classifications, raw text, model and usage. The section cache key covers the model and each frame's label (position, node id, name) and image; the per-section cache key covers the allowed types and the image (check round 1, land gate). Prompt wording unchanged |
 | 2 | `app/design_sync/tests/test_vlm_section_classifier.py`, `test_vlm_classifier.py` | `ai.provider` in the settings mocks; T1 to T4b |
 | 3 | `scripts/jev_shadow_report.py` | The #413 rule moves out of `_summary` into `report_rule(rows, name)`. `--summary` output stays identical |
 | 4 | `scripts/vlm_shadow_report.py` (new) | `--dry-run` writes crops, `--run` asks the model, `--summary` prints the tables and both verdicts |
@@ -51,6 +51,8 @@ Reused: crops from `app/design_sync/fidelity_gate.py` (`root_frame`, `design_box
 | T3 | `classify_sections` | answer in a code fence | type parsed |
 | T4 | `request_sections` | provider raises; unusable answers | raises; empty `classifications` with raw `content` |
 | T4b | `classify_sections` | same images under other node ids (check round 1) | each call gets its own ids; a repeat comes from the cache |
+| T4c | `classify_sections` | same image and node id, other model, name, index or total (land gate) | a second request, not the cached answer |
+| T4d | `vlm_classify_section` | same image, other allowed types (land gate) | a second request; the answer is on the new list |
 | T5 | `--run` | a call fails part-way, then a rerun | exit 1 with earlier lines kept; only missing rows asked; 37 rows at the end |
 | T6 | `--run` | wrong provider, changed labels, tracked changes | exit 1, no provider call |
 | T6b | `--run` | a bad smoke answer or another model; the crop and position sent; which tracked changes block a run | exit 1 after one call; pixels equal the fidelity baseline's box; only the results file is exempt |

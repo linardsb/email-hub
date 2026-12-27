@@ -178,6 +178,33 @@ class TestVLMClassifySection:
         assert provider.complete.call_count == 1
 
     @pytest.mark.asyncio
+    async def test_vlm_cache_keeps_candidate_types_apart(self) -> None:
+        """Same screenshot, other allowed types -> a new request, not a type off the list."""
+        provider = AsyncMock()
+        provider.complete.side_effect = [
+            _make_provider(
+                f'{{"component_type": "{slug}", "confidence": 0.9}}'
+            ).complete.return_value
+            for slug in ("hero-block", "text-block")
+        ]
+        with (
+            _mock_settings(enabled=True),
+            patch("app.ai.registry.get_registry") as mock_reg,
+            patch(
+                "app.ai.routing.resolve_model_by_capabilities",
+                return_value="test-model",
+            ),
+        ):
+            mock_reg.return_value.get_llm.return_value = provider
+            first = await vlm_classify_section(_FAKE_SCREENSHOT, ["hero-block", "text-block"])
+            other = await vlm_classify_section(_FAKE_SCREENSHOT, ["text-block"])
+
+        assert first is not None
+        assert other is not None
+        assert first.component_type == "hero-block"
+        assert other.component_type == "text-block"
+
+    @pytest.mark.asyncio
     async def test_vlm_cache_eviction(self) -> None:
         """Cache exceeds _CACHE_MAX_SIZE -> cleared, re-calls provider."""
         provider = _make_provider('{"component_type": "hero-block", "confidence": 0.9}')
