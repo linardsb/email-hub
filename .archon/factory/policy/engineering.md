@@ -26,7 +26,7 @@ The factory owns these steps, so skip them in every skill and say you did:
 
 ## What a stage finds
 
-No other issue may be spawned from an issue ordered into the factory. One issue in, one pull request out. No follow-up, discovery, split-piece, repair or any other new issue, by any route: `gh issue create`, `gh api`, GraphQL `createIssue`, `archon forge workitem.create` or the forge plugin. An item that is more than one change, or a red `main` after a landing, stops and asks Linards: the factory orders no pieces and opens no repair.
+No other issue may be spawned from an issue ordered into the factory. One issue in, one pull request out. No follow-up, discovery, split-piece, repair or any other new issue, by any route: `gh issue create`, `gh api`, GraphQL `createIssue`, `archon forge workitem.create` or the forge plugin. An item that is more than one change stops and asks Linards: no piece is ordered until Linards approves the cut (`split.md`). The factory opens no repair: `land.md` names no check on `main` after a landing, and the operator's agent reads `main`'s CI and tells Linards when it is red (`attend.md`).
 
 1. **Fix it in the same pull request** when the pull request caused the bug, or when the bug is small (a few lines, nothing for Linards to decide) and sits in a file the pull request already changes. Add a test that fails before the fix. For the factory this replaces "Stay in the ticket" in `CLAUDE.md`, and such a fix does not count as growth beyond the item.
    - The plan includes such a bug and does not list it under `not_doing`.
