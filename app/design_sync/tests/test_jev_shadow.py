@@ -572,6 +572,58 @@ def test_boundary_summary_refuses_a_break(
     assert f"Rule result: {expected}" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    ("groups", "expected"),
+    [
+        # Wilson >= 0.80: a fix and no break, but 19 of 20 right gives a bound of 0.764.
+        (
+            [("5", 1, 2, "more", 0.95), ("5", 1, 2, "one", 0.95), ("5", 18, 1, "one", 0.95)],
+            "don't wire it in (no threshold meets",
+        ),
+        # fixes >= 1: all right, but Jev only repeats the heuristic.
+        ([("5", 20, 1, "one", 0.95)], "don't wire it in (no threshold meets"),
+        # fixes >= 1 in the held-out pick: design 6 has no fix, so it picks no threshold.
+        # A pick of 0.5 there would meet the break on design 5.
+        (
+            [
+                ("5", 1, 2, "more", 0.9),
+                ("5", 1, 1, "more", 0.6),
+                ("5", 18, 1, "one", 0.9),
+                ("6", 20, 1, "one", 0.9),
+            ],
+            "no evidence to wire in (passes at t=0.7,",
+        ),
+    ],
+    ids=["wilson", "no-fix", "held-out-pick"],
+)
+def test_boundary_summary_needs_each_rule_condition(
+    groups: list[tuple[str, int, int, str, float]],
+    expected: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Groups are (design, rows, labelled sections, Jev, confidence); the heuristic says "one"."""
+    script = _report_script()
+    labels: dict[str, Any] = {}
+    lines: list[str] = []
+    for case, count, sections, jev, confidence in groups:
+        for _ in range(count):
+            i = f"1:{len(lines)}"
+            labels.setdefault(case, {})[i] = {BOUNDARY_SPLIT: {i: {"sections": sections}}}
+            lines.append(
+                _boundary_line(BOUNDARY_SPLIT, i, i, "one", jev, case=case, confidence=confidence)
+            )
+    trace = tmp_path / "jev_shadow.jsonl"
+    trace.write_text("\n".join(lines) + "\n")
+    monkeypatch.setattr(shadow_mod, "SHADOW_PATH", trace)
+    path = tmp_path / "labels.yaml"
+    path.write_text(json.dumps(labels))
+    assert script._summary(path) == 0
+    [result] = re.findall(r"^Rule result: .*$", capsys.readouterr().out, re.MULTILINE)
+    assert result.startswith(f"Rule result: {expected}")
+
+
 def test_run_fails_when_trace_write_is_lost(
     cases: dict[str, CapturedCase], shadow_on: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
