@@ -74,6 +74,11 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    ignore:
+      # Held at 0.55.1 (#626): y-monaco 0.1.6 imports a file path that newer
+      # monaco-editor versions no longer expose, which breaks live co-editing
+      # and the E2E check. Remove this when y-monaco supports newer Monaco.
+      - dependency-name: "monaco-editor"
     groups:
       # React core must move in lockstep — bumping react alone (or react-dom
       # alone) breaks tests with "Incompatible React versions" because pnpm
