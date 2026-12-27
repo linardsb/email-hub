@@ -144,7 +144,7 @@ misses: the icon-and-label tiles in case 6 (2833:1455, 1460, 1465, 1470), which 
 - Prices: $4 per million input tokens and $20 per million output tokens, read on 2026-12-25 from
   https://platform.claude.com/docs/en/about-claude/pricing.
 - Not included: the unscored smoke call, and anything billed for a request the SDK gave up on and sent again.
-- Jev cost about $0.00012 per section (derived: 251,644 input tokens at $0.042 per million over 92 sections, from
+- Jev cost about $0.000115 per section (derived: 251,644 input tokens at $0.042 per million over 92 sections, from
   `docs/jev-shadow-report.md` section 4). The VLM costs about 67 times as much per section (derived from unrounded totals), and
   Jev's figure also covers its template, icon and slot questions.
 
