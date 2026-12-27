@@ -298,6 +298,30 @@ def test_text_that_refused_a_pale_primary_keeps_its_own_color(registry: Template
     assert not failures, "\n".join(failures)
 
 
+def test_pale_primary_without_cta_text_keeps_button_labels_readable(
+    registry: TemplateRegistry,
+) -> None:
+    """White labels stay white unless the brand sets ``cta_text``, and white on pale is unreadable."""
+    ds = DesignSystem(
+        palette=BrandPalette(
+            primary="#ffd6e0", secondary="#ffef9f", accent="#c1fba4", text="#333333"
+        )
+    )
+    stages: set[str] = set()
+    failures: list[str] = []
+    for name, stage, pairs in _rebranded(registry, ds):
+        for before, after in pairs:
+            if before.color == "#ffffff" and before.background != "#ffffff":
+                stages.add(stage)
+                if after.contrast < 3.0:
+                    failures.append(
+                        f"{name} ({stage}) {before.tag.get_text(strip=True)[:30]!r}: "
+                        f"{after.color} on {after.background}, {after.contrast:.2f}:1"
+                    )
+    assert stages == {"assembled", "repaired"}
+    assert not failures, "\n".join(failures)
+
+
 def test_dark_text_sits_on_a_background_that_turns_dark(registry: TemplateRegistry) -> None:
     """A painted cell without ``dark-bg`` stays pale while its ``dark-text`` turns light."""
     failures: list[str] = []

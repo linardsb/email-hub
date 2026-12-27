@@ -26,14 +26,14 @@ The factory owns these steps, so skip them in every skill and say you did:
 
 ## What a stage finds
 
-An order closes its issue and opens no new one.
+No other issue may be spawned from an issue ordered into the factory. One issue in, one pull request out. No follow-up, discovery, split-piece, repair or any other new issue, by any route: `gh issue create`, `gh api`, GraphQL `createIssue`, `archon forge workitem.create` or the forge plugin. An item that is more than one change, or a red `main` after a landing, stops and asks Linards: the factory orders no pieces and opens no repair.
 
 1. **Fix it in the same pull request** when the pull request caused the bug, or when the bug is small (a few lines, nothing for Linards to decide) and sits in a file the pull request already changes. Add a test that fails before the fix. For the factory this replaces "Stay in the ticket" in `CLAUDE.md`, and such a fix does not count as growth beyond the item.
    - The plan includes such a bug and does not list it under `not_doing`.
    - The checks say of each older bug which file it is in, whether the pull request changes that file, and whether the fix is small.
    - In the first check round the verdict returns such a bug as a finding, not as `noticed`, even when it was there before. Later rounds keep the pack's rules on what returns a change. The round limits stay the same.
 2. **Report everything else, do not file it.** Put it in the stage's result; the build stage also puts it in the pull request's description, which the checks read. It ends as one line in the pull request's factory report: where, what, how sure.
-3. **Open a new issue only when Linards asks for one in an answer**, and then only that one.
+3. **Open a new issue only when Linards asks for one in so many words**, and then only that one.
 
 The discoveries stage follows the same rule. It files nothing (`filed` stays empty) unless an answer it was given asks for an issue. A real finding that no open issue covers goes under `held`, until Linards asks for an issue. When an open issue covers the same area and the finding adds something, it comments there. It then updates the factory report on the landed pull request:
 

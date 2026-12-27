@@ -77,6 +77,17 @@ class TestBrandRepairColors:
         result = BrandRepair(ds).repair(html.format(bg="#999999"))
         assert result.html == html.format(bg="#ffffff")
 
+    def test_text_moves_off_a_background_the_repair_turns_pale(self) -> None:
+        """White reads on the button as written (3.9:1), not on the pale palette colour."""
+        ds = _make_ds(
+            palette=BrandPalette(
+                primary="#ffd6e0", secondary="#ffef9f", accent="#c1fba4", text="#333333"
+            )
+        )
+        html = '<table><tr><td style="background-color: {bg}; color: {text};">Buy</td></tr></table>'
+        result = BrandRepair(ds).repair(html.format(bg="#d0587a", text="#ffffff"))
+        assert result.html == html.format(bg="#ffef9f", text="#000000")
+
 
 class TestBrandRepairFooter:
     def test_injects_footer_when_missing(self) -> None:

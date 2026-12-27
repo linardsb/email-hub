@@ -31,6 +31,8 @@ from app.qa_engine.schemas import (
     PropertyTestResponse,
     QAOverrideRequest,
     QAOverrideResponse,
+    QARepairRequest,
+    QARepairResponse,
     QAResultResponse,
     QARunRequest,
 )
@@ -222,6 +224,28 @@ async def run_qa_checks(
     """Run all 10 QA checks against compiled email HTML."""
     _ = request
     return await service.run_checks(data)
+
+
+@router.post(
+    "/repair",
+    response_model=QARepairResponse,
+    status_code=200,
+    summary="Repair existing email HTML without regenerating it",
+)
+@limiter.limit("30/minute")
+async def repair_html(
+    request: Request,
+    data: QARepairRequest,
+    service: QAEngineService = Depends(get_service),
+    _current_user: User = Depends(get_current_user),
+) -> QARepairResponse:
+    """Insert deterministic fixes into the caller's HTML and return it with a diff and QA audits.
+
+    Only inserts: everything in the input is still in the output, in the same order.
+    The HTML is not sanitised, and nothing is stored.
+    """
+    _ = request
+    return await service.repair_html(data)
 
 
 # IMPORTANT: /results/latest must precede /results/{result_id} to avoid

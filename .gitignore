@@ -144,13 +144,20 @@ data/debug/*/*
 !data/debug/*/structure.json
 !data/debug/*/tokens.json
 !data/debug/*/rendered_w600.png
-# Case 5 (maap): the 6 node-keyed assets its expected.html emits — committed so
+# Case 5 (maap): the 12 node-keyed assets its expected.html emits — committed so
 # the advisory pixel metric's rendered fixture is regenerable (Phase 53 A3).
+# The six 1666..1686 arrows (#598) are 2x crops of maap/visual_design.png.
 !data/debug/5/assets/
 data/debug/5/assets/*
 !data/debug/5/assets/2833_1628.png
 !data/debug/5/assets/2833_1645.png
 !data/debug/5/assets/2833_1652.png
+!data/debug/5/assets/2833_1666.png
+!data/debug/5/assets/2833_1670.png
+!data/debug/5/assets/2833_1674.png
+!data/debug/5/assets/2833_1678.png
+!data/debug/5/assets/2833_1682.png
+!data/debug/5/assets/2833_1686.png
 !data/debug/5/assets/2833_1731.png
 !data/debug/5/assets/2833_1734.png
 !data/debug/5/assets/2833_1737.png

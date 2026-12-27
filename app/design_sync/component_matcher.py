@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import html
+import itertools
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, TypeGuard
 
 from app.core.logging import get_logger
 from app.design_sync.figma.layout_analyzer import (
+    ROW_OVERLAP_PX,
     ButtonElement,
     ColumnDivider,
     ColumnGroup,
     ColumnLayout,
     ContentGroup,
+    ContentRow,
     EmailSection,
     EmailSectionType,
     ImagePlaceholder,
@@ -146,6 +149,19 @@ def match_section(
             section=section,
             component_slug="td",
             slot_fills=_fills_image_caption_column(section, image_urls),
+            token_overrides=_build_token_overrides(section, gradients=gradients),
+            spacing_after=section.spacing_after,
+        )
+
+    # #598: links stacked one per row with small icons are matched as a
+    # navigation bar (one centred row, hidden on phones); the design's rows
+    # say they are a list, so they render as one row per link instead.
+    if slug == "navigation-bar" and _is_stacked_link_list(section):
+        return ComponentMatch(
+            section_idx=idx,
+            section=section,
+            component_slug="td",
+            slot_fills=_fills_stacked_link_list(section, image_urls),
             token_overrides=_build_token_overrides(section, gradients=gradients),
             spacing_after=section.spacing_after,
         )
@@ -784,8 +800,19 @@ def _column_text_row(text: TextBlock, *, is_heading: bool, padding: str = "0 0 8
     """Build a column-text ``<tr><td>…</td></tr>`` row from design properties.
 
     Shared by ``_build_column_fill_html`` (real fixtures) and the round-robin
-    fallback in ``_build_column_fills`` so the two cannot drift. Mirrors the
-    validation in ``_typography_overrides`` byte-for-byte (font-weight ``str``,
+    fallback in ``_build_column_fills`` so the two cannot drift. The style and
+    inner HTML come from :func:`_column_text_style`.
+    """
+    style, inner = _column_text_style(text, is_heading=is_heading, padding=padding)
+    return f'<tr><td style="{style}">{inner}</td></tr>'
+
+
+def _column_text_style(text: TextBlock, *, is_heading: bool, padding: str) -> tuple[str, str]:
+    """Inline style and inner HTML of a column-text cell, from design properties.
+
+    The one owner of column-text typography (``_column_text_row`` and the
+    stacked link list, #598). Mirrors the validation in
+    ``_typography_overrides`` byte-for-byte (font-weight ``str``,
     line-height ``round(px)``, letter-spacing ``{:.2f}px`` skipping ``0.0``,
     transform/decoration/align ``.lower()`` + allowlist, color ``_safe_color``).
     ``font-family`` goes through ``font_stack`` (the design family plus its
@@ -849,7 +876,7 @@ def _column_text_row(text: TextBlock, *, is_heading: bool, padding: str = "0 0 8
         )
     else:
         inner = _multiline_to_br(text.content)
-    return f'<tr><td style="{style}">{inner}</td></tr>'
+    return style, inner
 
 
 def _cta_label_typography(btn: ButtonElement) -> str:
@@ -1245,6 +1272,7 @@ def _is_spec_label(
 
 def _group_spec_pairs(
     elements: list[ImagePlaceholder | TextBlock | ButtonElement | ColumnDivider],
+    row_of: Mapping[str, int] | None = None,
 ) -> list[ImagePlaceholder | TextBlock | ButtonElement | ColumnDivider | list[_SpecPair]]:
     """Fold adjacent ``(icon, label)`` runs into spec-mini-table groups (51.4).
 
@@ -1252,7 +1280,10 @@ def _group_spec_pairs(
     ``(icon <= _SPEC_ICON_MAX_WIDTH, text < _SPEC_LABEL_MAX_CHARS)`` pairs becomes
     one ``list[_SpecPair]`` in place (a horizontal mini-table); everything else —
     the product name, the CTA, a lone icon+text, a divider LINE — passes through
-    unchanged, so a non-spec column is untouched.
+    unchanged, so a non-spec column is untouched. ``row_of`` (node id -> visual
+    row, :func:`_row_index`) keeps a pair only when icon and label share a row
+    (#598), so one row's icon never pairs with the next row's label; ids it does
+    not cover pair by adjacency alone, as before.
     """
     result: list[
         ImagePlaceholder | TextBlock | ButtonElement | ColumnDivider | list[_SpecPair]
@@ -1265,7 +1296,11 @@ def _group_spec_pairs(
         while j + 1 < n:
             icon = elements[j]
             label = elements[j + 1]
-            if not (_is_spec_icon(icon) and _is_spec_label(label)):
+            if not (
+                _is_spec_icon(icon)
+                and _is_spec_label(label)
+                and _same_row(icon.node_id, label.node_id, row_of)
+            ):
                 break
             pairs.append((icon, label))  # TypeGuards narrow icon/label above
             j += 2
@@ -1276,6 +1311,13 @@ def _group_spec_pairs(
             result.append(elements[i])
             i += 1
     return result
+
+
+def _same_row(a: str, b: str, row_of: Mapping[str, int] | None) -> bool:
+    """True unless ``row_of`` places both ids, in different visual rows (#598)."""
+    if not row_of or a not in row_of or b not in row_of:
+        return True
+    return row_of[a] == row_of[b]
 
 
 def _spec_icon_img(img: ImagePlaceholder, image_urls: dict[str, str] | None) -> str:
@@ -1342,6 +1384,7 @@ def _build_column_fill_html(
     group: ColumnGroup,
     *,
     image_urls: dict[str, str] | None = None,
+    row_of: Mapping[str, int] | None = None,
 ) -> str:
     """Build structured semantic HTML for a column group (G-REF-5).
 
@@ -1350,10 +1393,11 @@ def _build_column_fill_html(
     table instead of collapsing orphan rows in email clients. Rows follow the
     design's vertical order via ``content_order`` (F10), not category buckets.
     An adjacent ``(icon, label)`` run collapses to one centered mini-table row
-    (G7 · 51.4) instead of stacking each icon and label full-width.
+    (G7 · 51.4) instead of stacking each icon and label full-width, when both
+    share a visual row (``row_of``, #598).
     """
     rows: list[str] = []
-    for element in _group_spec_pairs(_ordered_column_elements(group)):
+    for element in _group_spec_pairs(_ordered_column_elements(group), row_of):
         if isinstance(element, list):
             rows.append(_spec_minitable_row(element, image_urls))
         elif isinstance(element, ImagePlaceholder):
@@ -1458,6 +1502,88 @@ def _icon_label_gap(section: EmailSection, labels: list[TextBlock]) -> int:
         return 0
     used = img.height + sum(t.line_height for t in labels if t.line_height is not None)
     return max(0, round(section.height - used))
+
+
+def _row_index(rows: tuple[ContentRow, ...]) -> dict[str, int]:
+    """Node id -> position of its visual row in ``EmailSection.content_rows`` (#598)."""
+    return {node_id: i for i, row in enumerate(rows) for node_id in row.node_ids}
+
+
+def _is_stacked_link_list(section: EmailSection) -> bool:
+    """Lines stacked one per row, each with at most small icons beside it (#598).
+
+    Reads the analyser's ``content_rows`` (Figma geometry): two or more rows,
+    one top-to-bottom after another, covering every text and image of the
+    section; each row holds exactly one real text; at least one row holds an
+    icon; no buttons; every image an icon (``_all_images_are_icons``). A side-by-
+    side link row is one row, and a section without rows (older documents)
+    keeps its match.
+    """
+    rows = section.content_rows
+    if len(rows) < 2 or section.buttons or not _all_images_are_icons(section):
+        return False
+    texts = {t.node_id: t for t in section.texts}
+    images = {i.node_id for i in section.images}
+    row_ids = [node_id for row in rows for node_id in row.node_ids]
+    if sorted(row_ids) != sorted([*texts, *images]):
+        return False
+    for row in rows:
+        row_texts = [texts[i] for i in row.node_ids if i in texts]
+        if len(row_texts) != 1 or _is_placeholder(row_texts[0].content):
+            return False
+    if not any(i in images for i in row_ids):
+        return False
+    return all(
+        below.y >= above.y + above.height - ROW_OVERLAP_PX
+        for above, below in itertools.pairwise(rows)
+    )
+
+
+def _fills_stacked_link_list(
+    section: EmailSection, image_urls: dict[str, str] | None
+) -> list[SlotFill]:
+    """Fill the ``td`` seed's ``content`` slot with one table row per link (#598).
+
+    Each row keeps its design order, the gap above it (from the rows' design
+    boxes), and its items left to right: the text with its design typography
+    (``_column_text_style``) and each icon at its design width beside it.
+    Each label stays a link, as on the navigation bar this replaces: to its own
+    URL, else the neutral ``#``; a label whose style runs carry links keeps those.
+    ``slot_type="attr"`` (CE-9): the tree bridge keeps it as an ``HtmlSlot``.
+    The icon sits flush and top-aligned; the rows carry no per-item offsets.
+    """
+    texts = {t.node_id: t for t in section.texts}
+    images = {i.node_id: i for i in section.images}
+    rows: list[str] = []
+    prev: ContentRow | None = None
+    for row in section.content_rows:
+        gap = 0 if prev is None else max(0, round(row.y - prev.y - prev.height))
+        prev = row
+        text = next(texts[i] for i in row.node_ids if i in texts)
+        align = (text.text_align or "").lower()
+        if align not in _ALLOWED_TEXT_ALIGN or align == "justify":
+            align = "left"
+        cells: list[str] = []
+        for node_id in row.node_ids:
+            if node_id in texts:
+                t = texts[node_id]
+                style, inner = _column_text_style(t, is_heading=t.is_heading, padding="0")
+                if not any(r.link_url for r in t.style_runs):
+                    href = html.escape(_safe_url(t.hyperlink), quote=True)
+                    inner = (
+                        f'<a href="{href}" style="font-family:{font_stack(t.font_family or "Arial")};'
+                        f'color:{_safe_color(t.text_color)};text-decoration:none;">{inner}</a>'
+                    )
+                cells.append(f'<td style="{style}">{inner}</td>')
+            else:
+                img = _spec_icon_img(images[node_id], image_urls)
+                cells.append(f'<td valign="top" style="font-size:0;line-height:0;">{img}</td>')
+        rows.append(
+            f'<tr><td align="{align}" style="padding:{gap}px 0 0;">'
+            '<table role="presentation" cellpadding="0" cellspacing="0" border="0" '
+            f'align="{align}"><tr>{"".join(cells)}</tr></table></td></tr>'
+        )
+    return [SlotFill("content", _wrap_column_table(rows), slot_type="attr")]
 
 
 # Seeds that paint their image as a CSS/VML background (checked set,
@@ -3027,11 +3153,13 @@ def _build_column_fills(
     image_urls: dict[str, str] | None = None,
 ) -> list[SlotFill]:
     """Build slot fills for column layout components (col_1, col_2, etc.)."""
+    row_of = _row_index(section.content_rows)
     # Use column_groups when available (structure-aware)
     if section.column_groups:
         return _build_column_fills_from_groups(
             section.column_groups,
             image_urls=image_urls,
+            row_of=row_of,
         )
 
     # Use child_content_groups when column_groups are absent (one group per column)
@@ -3039,6 +3167,7 @@ def _build_column_fills(
         return _build_column_fills_from_content_groups(
             section.child_content_groups,
             image_urls=image_urls,
+            row_of=row_of,
         )
 
     # Fallback: distribute content round-robin across columns
@@ -3068,11 +3197,12 @@ def _build_column_fills_from_groups(
     groups: list[ColumnGroup],
     *,
     image_urls: dict[str, str] | None = None,
+    row_of: Mapping[str, int] | None = None,
 ) -> list[SlotFill]:
     """Build column fills from actual column groups (preserves design structure)."""
     fills: list[SlotFill] = []
     for group in groups:
-        content = _build_column_fill_html(group, image_urls=image_urls)
+        content = _build_column_fill_html(group, image_urls=image_urls, row_of=row_of)
         if content:
             fills.append(SlotFill(f"col_{group.column_idx}", content))
     return fills
@@ -3082,6 +3212,7 @@ def _build_column_fills_from_content_groups(
     groups: list[ContentGroup],
     *,
     image_urls: dict[str, str] | None = None,
+    row_of: Mapping[str, int] | None = None,
 ) -> list[SlotFill]:
     """Build column fills from child content groups (one group per column)."""
     fills: list[SlotFill] = []
@@ -3094,7 +3225,7 @@ def _build_column_fills_from_content_groups(
             images=group.images,
             buttons=group.buttons,
         )
-        content = _build_column_fill_html(col_group, image_urls=image_urls)
+        content = _build_column_fill_html(col_group, image_urls=image_urls, row_of=row_of)
         if content:
             fills.append(SlotFill(f"col_{col_idx}", content))
     return fills
