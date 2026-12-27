@@ -36,7 +36,7 @@ by `chore(deps)` 98, `chore(deps-dev)` 42, `fix(design-sync)` 25, `feat(design-s
 
 **Mechanical:**
 - Base `main`. The agent opens a **draft** PR only; CI's `ready` job flips it to ready when every check is
-  green on that head (live since #405; first flip on a non-Dependabot PR: #408). **Only Linards decides a merge.** The factory's
+  green on that head (live since #405; first flip on a non-Dependabot PR: #408). **Factory changes that `.archon/factory/policy/land.md` allows merge without asking; every other merge is Linards's decision.** The factory's
   land stage may merge after Linards's recorded land answer for that change. Merges are squashed, so
   the PR title becomes the subject on `main` and gets ` (#N)` appended. The agent never runs `gh pr merge`
   or `gh pr ready`.

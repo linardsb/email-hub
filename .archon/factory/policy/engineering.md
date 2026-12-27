@@ -13,7 +13,7 @@ Work every issue through the repo's PIV skills. Read the skill at `.claude/skill
 By stage:
 
 - **Build:** before ending as built, run `piv-validate` and quote its verdict in the change's proof. When the change comes back from a check, follow `piv-fix-review-findings`.
-- **Review:** follow `piv-review-changes`. **Tests:** follow `piv-validate`.
+- **Plan, review and tests:** also `plan.md`, `review.md` and `tests.md` beside this file.
 - **Land and discoveries:** no PIV skill.
 
 The factory owns these steps, so skip them in every skill and say you did:
@@ -26,7 +26,7 @@ The factory owns these steps, so skip them in every skill and say you did:
 
 ## What a stage finds
 
-No other issue may be spawned from an issue ordered into the factory. One issue in, one pull request out. No follow-up, discovery, split-piece, repair or any other new issue, by any route: `gh issue create`, `gh api`, GraphQL `createIssue`, `archon forge workitem.create` or the forge plugin. An item that is more than one change, or a red `main` after a landing, stops and asks Linards: the factory orders no pieces and opens no repair.
+No other issue may be spawned from an issue ordered into the factory. One issue in, one pull request out. No follow-up, discovery, split-piece, repair or any other new issue, by any route: `gh issue create`, `gh api`, GraphQL `createIssue`, `archon forge workitem.create` or the forge plugin. An item that is more than one change stops and asks Linards: no piece is ordered until Linards approves the cut (`split.md`). The factory opens no repair: `land.md` names no check on `main` after a landing, and the operator's agent reads `main`'s CI and tells Linards when it is red (`attend.md`).
 
 1. **Fix it in the same pull request** when the pull request caused the bug, or when the bug is small (a few lines, nothing for Linards to decide) and sits in a file the pull request already changes. Add a test that fails before the fix. For the factory this replaces "Stay in the ticket" in `CLAUDE.md`, and such a fix does not count as growth beyond the item.
    - The plan includes such a bug and does not list it under `not_doing`.
@@ -43,12 +43,9 @@ The discoveries stage follows the same rule. It files nothing (`filed` stays emp
 
 ## Merging
 
-- Only Linards decides a merge. The factory's land stage may merge after Linards's recorded land answer for that change.
-- Agents never merge by hand, with any command.
-- No change lands without that answer, whatever its size. Merge as one squashed commit.
-- The check before landing is the host's: every required check green at the change's head. There is no separate combined-tree command.
-- If a change is still a draft when it reaches the land stage, end `stop` and say so. Do not end `merge`: the merge step would take it out of draft.
-- After landing, wait for nothing and start no work. Linards orders any fix.
+- A change that `land.md` beside this file allows lands without asking Linards. Every other merge needs Linards's recorded land answer for that change.
+- Only the land stage merges. Agents never merge by hand, with any command.
+- How a change lands and what follows a landing: `land.md`.
 
 ## Pull requests
 

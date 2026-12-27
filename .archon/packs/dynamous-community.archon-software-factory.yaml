@@ -1,16 +1,21 @@
-# Which document each factory stage follows. land_gate is left unset on purpose: every merge
-# waits for Linards's answer.
+# Which document each factory stage follows. land_gate: policy lets the land gate merge what
+# land.md allows without asking; every other merge waits for Linards's answer. Remove the line
+# to make the gate ask before every merge again.
 settings:
   triage_policy: .archon/factory/policy/direction.md
   product_policy: .archon/factory/policy/direction.md
-  plan_policy: .archon/factory/policy/engineering.md
+  plan_policy: .archon/factory/policy/plan.md
+  split_policy: .archon/factory/policy/split.md
   build_policy: .archon/factory/policy/engineering.md
-  review_policy: .archon/factory/policy/engineering.md
-  test_policy: .archon/factory/policy/engineering.md
-  land_policy: .archon/factory/policy/engineering.md
+  review_policy: .archon/factory/policy/review.md
+  test_policy: .archon/factory/policy/tests.md
+  land_policy: .archon/factory/policy/land.md
+  land_gate: policy
   discoveries_policy: .archon/factory/policy/engineering.md
   host_policy: .archon/factory/policy/host.md
+  drain_policy: .archon/factory/policy/drain.md
+  attend_policy: .archon/factory/policy/attend.md
   # Quoted: a bare `off` is read as false.
   shadows: "off"
-  drain: "off"
+  drain: "ask"
   member_issues: "off"
