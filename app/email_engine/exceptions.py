@@ -1,6 +1,6 @@
 """Feature-specific exceptions for email engine."""
 
-from app.core.exceptions import AppError, ServiceUnavailableError
+from app.core.exceptions import AppError, DomainValidationError, ServiceUnavailableError
 
 
 class BuildFailedError(AppError):
@@ -13,6 +13,10 @@ class BuildServiceUnavailableError(ServiceUnavailableError):
 
 class CSSCompilationError(AppError):
     """Raised when CSS compilation fails."""
+
+
+class UnknownTargetClientError(DomainValidationError):
+    """Raised when a CSS compiler target is not a client id in the ontology."""
 
 
 class SchemaInjectionError(AppError):

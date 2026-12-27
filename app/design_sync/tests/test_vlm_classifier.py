@@ -8,6 +8,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.ai.protocols import CompletionResponse
+from app.ai.registry import get_registry
+from app.core.resilience import CircuitBreaker
 from app.design_sync.vlm_classifier import (
     _CACHE_MAX_SIZE,
     _vlm_cache,
@@ -32,7 +34,7 @@ def _clear_cache() -> None:
     clear_vlm_cache()
 
 
-def _mock_settings(*, enabled: bool = True) -> Any:
+def _mock_settings(*, enabled: bool = True, provider: str = "test") -> Any:
     """Patch get_settings with vlm_fallback_enabled."""
     mock_ds = type(
         "DS",
@@ -42,7 +44,8 @@ def _mock_settings(*, enabled: bool = True) -> Any:
             "low_match_confidence_threshold": 0.6,
         },
     )()
-    mock_s = type("S", (), {"design_sync": mock_ds})()
+    mock_ai = type("AI", (), {"provider": provider})()
+    mock_s = type("S", (), {"design_sync": mock_ds, "ai": mock_ai})()
     return patch("app.design_sync.vlm_classifier.get_settings", return_value=mock_s)
 
 
@@ -175,6 +178,33 @@ class TestVLMClassifySection:
         assert provider.complete.call_count == 1
 
     @pytest.mark.asyncio
+    async def test_vlm_cache_keeps_candidate_types_apart(self) -> None:
+        """Same screenshot, other allowed types -> a new request, not a type off the list."""
+        provider = AsyncMock()
+        provider.complete.side_effect = [
+            _make_provider(
+                f'{{"component_type": "{slug}", "confidence": 0.9}}'
+            ).complete.return_value
+            for slug in ("hero-block", "text-block")
+        ]
+        with (
+            _mock_settings(enabled=True),
+            patch("app.ai.registry.get_registry") as mock_reg,
+            patch(
+                "app.ai.routing.resolve_model_by_capabilities",
+                return_value="test-model",
+            ),
+        ):
+            mock_reg.return_value.get_llm.return_value = provider
+            first = await vlm_classify_section(_FAKE_SCREENSHOT, ["hero-block", "text-block"])
+            other = await vlm_classify_section(_FAKE_SCREENSHOT, ["text-block"])
+
+        assert first is not None
+        assert other is not None
+        assert first.component_type == "hero-block"
+        assert other.component_type == "text-block"
+
+    @pytest.mark.asyncio
     async def test_vlm_cache_eviction(self) -> None:
         """Cache exceeds _CACHE_MAX_SIZE -> cleared, re-calls provider."""
         provider = _make_provider('{"component_type": "hero-block", "confidence": 0.9}')
@@ -199,6 +229,28 @@ class TestVLMClassifySection:
         assert result.component_type == "hero-block"
         # Cache was cleared and re-populated with just the new entry
         assert len(_vlm_cache) == 1
+
+
+class TestWithRealRegistry:
+    async def test_resolves_configured_provider(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The registry is keyed by provider name; the model travels as an override."""
+        provider = _make_provider('{"component_type": "hero-block", "confidence": 0.9}')
+        providers: dict[str, Any] = get_registry()._llm_providers
+        monkeypatch.setitem(providers, "fake-provider", lambda: provider)
+        monkeypatch.setattr("app.ai.registry._llm_breaker", CircuitBreaker(name="test"))
+
+        with (
+            _mock_settings(provider="fake-provider"),
+            patch("app.ai.routing.resolve_model_by_capabilities", return_value="vision-x"),
+        ):
+            result = await vlm_classify_section(_FAKE_SCREENSHOT, _CANDIDATE_TYPES)
+
+        assert result is not None
+        assert result.component_type == "hero-block"
+        assert provider.complete.await_args.kwargs == {
+            "model_override": "vision-x",
+            "max_tokens": 4096,
+        }
 
 
 class TestMatchSectionWithVLMFallback:
@@ -230,7 +282,8 @@ class TestMatchSectionWithVLMFallback:
                 "low_match_confidence_threshold": 0.6,
             },
         )()
-        mock_s = type("S", (), {"design_sync": mock_ds})()
+        mock_ai = type("AI", (), {"provider": "test"})()
+        mock_s = type("S", (), {"design_sync": mock_ds, "ai": mock_ai})()
 
         with (
             patch(

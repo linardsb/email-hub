@@ -23,7 +23,9 @@ _TEXT_COLOR_RE = re.compile(
 _BACKGROUND_RE = re.compile(
     r"(?<![\w-])background(?:-color)?\s{0,10}:[^;#\"]{0,200}(#[0-9a-f]{3,6})\b", re.IGNORECASE
 )
-_BGCOLOR_RE = re.compile(r"\sbgcolor=[\"']?(#[0-9a-f]{3,6})\b", re.IGNORECASE)
+_BGCOLOR_RE = re.compile(r"\s(?:bg|fill)color=[\"']?(#[0-9a-f]{3,6})\b", re.IGNORECASE)
+# An Outlook-only block, but not the ``<!--[if !mso]><!-->`` opener, whose content is not a comment.
+_CONDITIONAL_RE = re.compile(r"(<!--\[if [^\]]*\]>)(?!<!-->)(.*?)(<!\[endif\]-->)", re.DOTALL)
 
 
 def relative_luminance(hex_color: str) -> float:
@@ -52,25 +54,31 @@ def contrast_ratio(lum1: float, lum2: float) -> float:
     return (lighter + 0.05) / (darker + 0.05)
 
 
-def text_backgrounds(html: str, recolor: Callable[[str], str]) -> dict[int, list[str]]:
+def text_backgrounds(html: str, recolor: Callable[[str], str]) -> dict[int, list[tuple[str, str]]]:
     """The backgrounds behind the text of each inline text colour, by the offset of that colour.
 
     An element without its own colour or background shows its parent's, so one colour can
-    stand on several. Backgrounds are given as ``recolor`` will leave them; the unpainted page
-    is white. Only hex backgrounds count. Colours in ``<style>`` and in comments (MSO, VML) belong
-    to no element and are left out.
+    stand on several. Each background is a pair: as written, and as ``recolor`` will leave it.
+    The unpainted page is white. Only hex backgrounds count; VML's ``fillcolor`` paints like
+    ``bgcolor``. Elements in Outlook-only conditional comments count, as Outlook shows them.
+    Colours in ``<style>`` and in other comments belong to no element and are left out.
     """
     line_starts = [0, *(m.end() for m in re.finditer("\n", html))]
-    shown: dict[int, tuple[int | None, str]] = {}
-    behind: dict[int, list[str]] = {}
-    for tag in BeautifulSoup(html, "html.parser").find_all(True):
+    # Blank the markers, not the content, so that offsets still point into ``html``.
+    parsed = _CONDITIONAL_RE.sub(
+        lambda m: " " * len(m.group(1)) + m.group(2) + " " * len(m.group(3)), html
+    )
+    shown: dict[int, tuple[int | None, tuple[str, str]]] = {}
+    behind: dict[int, list[tuple[str, str]]] = {}
+    for tag in BeautifulSoup(parsed, "html.parser").find_all(True):
         start = line_starts[(tag.sourceline or 1) - 1] + (tag.sourcepos or 0)
         source = m.group() if (m := _START_TAG_RE.match(html, start)) else ""
-        color, background = shown.get(id(tag.parent), (None, "#ffffff"))
+        color, background = shown.get(id(tag.parent), (None, ("#ffffff", "#ffffff")))
         for own_color in _TEXT_COLOR_RE.finditer(source):
             color = start + own_color.start(1)
         if painted := _BACKGROUND_RE.search(source) or _BGCOLOR_RE.search(source):
-            background = recolor(painted.group(1).lower())
+            written = painted.group(1).lower()
+            background = written, recolor(written)
         shown[id(tag)] = color, background
         has_text = any(type(node) is NavigableString and node.strip() for node in tag.children)
         if color is not None and has_text:
@@ -89,8 +97,19 @@ def is_readable(color: str, backgrounds: Iterable[str]) -> bool:
     return _lowest_contrast(color, backgrounds) >= _MIN_READABLE_CONTRAST
 
 
-def readable_text_color(own: str, brand: str, backgrounds: Sequence[str]) -> str:
-    """The brand's text colour, or the text's own where the brand's is unreadable."""
-    if is_readable(brand, backgrounds):
+def readable_text_color(own: str, brand: str, backgrounds: Sequence[tuple[str, str]]) -> str:
+    """The colour text can take on its backgrounds, given as (written, shown) pairs.
+
+    The brand's colour where it can be read; otherwise the better of the brand's and the text's
+    own. Where a repaint left even that reading worse than the text did as written, below
+    3:1 or its own contrast as written when that is lower, black or white, whichever reads
+    better. Text the template wrote below 3:1 on a background nobody repainted keeps its colour.
+    """
+    written = [background for background, _ in backgrounds]
+    shown = [background for _, background in backgrounds]
+    if is_readable(brand, shown):
         return brand
-    return max(brand, own, key=lambda color: _lowest_contrast(color, backgrounds))
+    best = max(brand, own, key=lambda color: _lowest_contrast(color, shown))
+    if _lowest_contrast(best, shown) >= min(_MIN_READABLE_CONTRAST, _lowest_contrast(own, written)):
+        return best
+    return max("#000000", "#ffffff", key=lambda color: _lowest_contrast(color, shown))

@@ -63,11 +63,11 @@ class TestCSSAuditCheck:
         from app.qa_engine.check_config import QACheckConfig
 
         html = '<html><head><style>td { color: red; }</style></head><body><table role="presentation"><tr><td>Test</td></tr></table></body></html>'
-        config = QACheckConfig(params={"target_clients": ["gmail-web"]})
+        config = QACheckConfig(params={"target_clients": ["gmail_web"]})
         result = await check.run(html, config)
         details = json.loads(result.details or "{}")
-        assert list(details["compatibility_matrix"].keys()) == ["gmail-web"]
-        assert list(details["client_coverage_score"].keys()) == ["gmail-web"]
+        assert list(details["compatibility_matrix"].keys()) == ["gmail_web"]
+        assert list(details["client_coverage_score"].keys()) == ["gmail_web"]
 
     async def test_pre_computed_compilation_result(self, check: CSSAuditCheck) -> None:
         """Passing a pre-computed OptimizedCSS should skip re-compilation."""

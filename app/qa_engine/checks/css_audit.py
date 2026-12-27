@@ -23,11 +23,11 @@ from app.qa_engine.schemas import QACheckResult
 logger = get_logger(__name__)
 
 _DEFAULT_TARGET_CLIENTS = [
-    "gmail-web",
-    "outlook-web",
-    "apple-mail",
-    "yahoo-mail-web",
-    "samsung-mail",
+    "gmail_web",
+    "outlook_web",
+    "apple_mail_macos",
+    "yahoo_web",
+    "samsung_mail",
 ]
 
 
@@ -66,9 +66,9 @@ class CSSAuditCheck:
             else _DEFAULT_TARGET_CLIENTS
         )
         tier1_clients: list[str] = (
-            config.params.get("tier1_clients", ["gmail-web", "outlook-web"])
+            config.params.get("tier1_clients", ["gmail_web", "outlook_web"])
             if config
-            else ["gmail-web", "outlook-web"]
+            else ["gmail_web", "outlook_web"]
         )
 
         # Use pre-computed result or run optimizer

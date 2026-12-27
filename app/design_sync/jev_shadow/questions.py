@@ -1,9 +1,12 @@
-"""Jev question builders for the three shadow decision points.
+"""Jev question builders for the shadow decision points.
 
 O1 section type + template (Choice), O2 button icon vs content image (one Noul
 per candidate node), O3 which node fills each slot (Choice over short ids).
-All questions for a section go in one fan-out request, so they cannot see each
-other: slot uniqueness is enforced here in code (:func:`resolve_slots`).
+All O1-O3 questions for a section go in one fan-out request, so they cannot see
+each other: slot uniqueness is enforced here in code (:func:`resolve_slots`).
+
+O5 section boundaries (one Noul per request): does one candidate hold more than
+one section, and do two neighbouring candidates belong to one section.
 """
 
 from __future__ import annotations
@@ -100,6 +103,23 @@ _O2_CONDITION = (
     "to the button it sits inside, not a content image."
 )
 
+# What counts as one section. ``data/debug/jev_shadow_o5_labeling_rules.md`` opens
+# with this text, so the labellers and Jev work from the same definition.
+SECTION_DEFINITION = (
+    "A section is one full-width horizontal block of the email with one job. "
+    "A shared background colour alone does not join two blocks. "
+    "A picture that fills the content width is its own section; a logo strip directly above it "
+    "belongs to it. "
+    "A text block is one section: label, heading, paragraphs and the buttons directly under them "
+    "on the same background or in the same box; several buttons under one text do not split it. "
+    "A card group is one section: cards, product tiles, icon tiles or figures, in one or several "
+    "rows, side by side or stacked; a heading directly above the group, with at most one short "
+    "line and no button of its own, belongs to the group. "
+    "Side-by-side columns are never separate sections. "
+    "The footer is one section: account card, social icons, legal text, address and links at the "
+    "bottom."
+)
+
 
 def o1_questions() -> dict[str, dict[str, object]]:
     """Section type and template, over the full option lists."""
@@ -157,6 +177,43 @@ def o3_questions(
             "criteria": dict(criteria),
         }
         for slot_id, slot_type in slots
+    }
+
+
+def o5_split_question() -> dict[str, dict[str, object]]:
+    """One Noul: does this candidate hold more than one section?"""
+    return {
+        "o5_boundary_split": {
+            "type": "noul",
+            "instructions": (
+                f"{SECTION_DEFINITION} The state describes one part of an email: its `groups` in "
+                "reading order, each with its position and background relative to the group before "
+                "it. Does this part hold more than one section?"
+            ),
+            "criteria": {
+                "true": "It holds more than one section.",
+                "false": "All of its groups belong to one section.",
+            },
+        }
+    }
+
+
+def o5_pair_question() -> dict[str, dict[str, object]]:
+    """One Noul: do the bottom of ``upper`` and the top of ``lower`` share a section?"""
+    return {
+        "o5_boundary_pair": {
+            "type": "noul",
+            "instructions": (
+                f"{SECTION_DEFINITION} The state describes two neighbouring parts of an email: "
+                "`lower` starts directly below `upper`. Does one section continue across the join, "
+                "so that the last group of `upper` and the first group of `lower` belong to the "
+                "same section?"
+            ),
+            "criteria": {
+                "true": "One section continues across the join.",
+                "false": "One section ends at the join and another one starts.",
+            },
+        }
     }
 
 

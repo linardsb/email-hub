@@ -103,7 +103,9 @@ class TestTemplateQACompliance:
             # css_support: 0.7 (vendor prefixes, color-scheme limited support)
             # deliverability: 0.6 (ISP-aware scoring applies per-ISP penalties
             # that lower scores on promotional templates with high image ratios)
-            if check.name == "deliverability":
+            # css_audit: 0.6 = 3 of its 5 default clients support color-scheme
+            # (gmail_web and yahoo_web read NONE in the ontology)
+            if check.name in ("deliverability", "css_audit"):
                 threshold = 0.6
             elif check.name == "css_support":
                 threshold = 0.7
