@@ -4,6 +4,8 @@ import path from "node:path";
 export const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:8891";
 export const TEST_USER_EMAIL = "admin@email-hub.dev";
 export const TEST_USER_PASSWORD = "admin";
+export const TEST_VIEWER_EMAIL = "e2e-viewer@email-hub.dev";
+export const TEST_VIEWER_PASSWORD = "E2eViewer2026"; // pragma: allowlist secret
 
 // Playwright runs from the package root (cms/apps/web); resolving from cwd
 // avoids __dirname/import.meta.url which swing between CJS and ESM loader modes.
