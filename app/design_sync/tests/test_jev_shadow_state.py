@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from app.design_sync.jev_shadow import state as state_mod
-from app.design_sync.jev_shadow.shadow import index_nodes
+from app.design_sync.jev_shadow.shadow import index_nodes, plan_boundaries
 from app.design_sync.jev_shadow.state import SectionState, build_section_state
 from app.design_sync.protocol import DesignNode
 from app.design_sync.tests.jev_shadow_capture import CapturedCase, capture_case
@@ -149,3 +149,57 @@ def test_truncation_keeps_shallowest_nodes(
         if n.id not in st.ids.values()
     )
     assert max(n["depth"] for n in kept) <= dropped_min_depth
+
+
+# ── Section candidates (O5) ──────────────────────────────────────
+
+
+@pytest.mark.parametrize("case_id", ["5", "6", "9"])
+def test_boundary_states_carry_text_and_no_ids_names_or_values(
+    cases: dict[str, CapturedCase], case_id: str
+) -> None:
+    case = cases[case_id]
+    ids = set(index_nodes(case.structure))
+    for plan in plan_boundaries(case.structure, case.bands):
+        dumped = json.dumps(plan.state, ensure_ascii=False)
+        assert not [i for i in ids if i in dumped]
+        assert "mj-" not in dumped
+        assert _HEX_RE.search(dumped) is None
+        assert _PX_RE.search(dumped) is None
+        for node in plan.nodes:
+            for n, _depth, _inside in state_mod._walk(node):
+                if n.text_content:
+                    excerpt = json.dumps(n.text_content[:20], ensure_ascii=False).strip('"')
+                    assert excerpt in dumped
+
+
+def _groups(case: CapturedCase, candidate_id: str) -> list[dict[str, Any]]:
+    node = index_nodes(case.structure)[candidate_id]
+    part: dict[str, list[dict[str, Any]]] = state_mod.build_split_state(node, 0, 1)["part"]  # type: ignore[assignment]
+    return part["groups"]
+
+
+@pytest.mark.parametrize(
+    ("case_id", "candidate_id", "arrangement"),
+    [
+        ("6", "2833:1453", "beside previous"),  # four icon columns in one row
+        ("6", "2833:1440", "beside previous"),  # two cards whose tops are 6 apart
+        ("10", "2833:1141", "below previous"),
+        ("7", "2833:1941", "below previous"),  # stacked cards that overlap by float rounding
+    ],
+)
+def test_boundary_state_arrangement(
+    cases: dict[str, CapturedCase], case_id: str, candidate_id: str, arrangement: str
+) -> None:
+    first, *rest = _groups(cases[case_id], candidate_id)
+    assert "arrangement" not in first
+    assert rest and {g["arrangement"] for g in rest} == {arrangement}
+
+
+def test_boundary_state_background_uses_the_surface_a_group_sits_on(
+    cases: dict[str, CapturedCase],
+) -> None:
+    # Heading, card, gap, card, … on lime: white cards differ from the unfilled gaps between them.
+    cards = _groups(cases["7"], "2833:1941")
+    assert {g["background"] for g in cards[1:]} == {"different"}
+    assert {g["background"] for g in _groups(cases["10"], "2833:1141")[1:]} == {"same"}
