@@ -7,15 +7,12 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 from app.ai.templates.models import GoldenTemplate
-from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.email_engine.css_compiler.compiler import EmailCSSCompiler
 
 logger = get_logger(__name__)
 
 CSS_PREOPTIMIZED_MARKER = "<!-- css-preoptimized -->"
-
-_DEFAULT_TARGETS = ("gmail", "outlook", "apple_mail", "yahoo_mail")
 
 
 @dataclass(frozen=True)
@@ -38,9 +35,7 @@ class TemplatePrecompiler:
     """
 
     def __init__(self, target_clients: tuple[str, ...] | None = None) -> None:
-        settings = get_settings()
-        configured = settings.email_engine.css_compiler_target_clients
-        self._target_clients = target_clients or tuple(configured) or _DEFAULT_TARGETS
+        self._target_clients = target_clients
 
     def precompile(self, template: GoldenTemplate) -> GoldenTemplate:
         """Pre-compile CSS for a single template.
@@ -48,10 +43,12 @@ class TemplatePrecompiler:
         Returns a new GoldenTemplate with optimized_html populated.
         Preserves slot placeholders, ESP tokens, builder annotations.
         """
-        compiler = EmailCSSCompiler(target_clients=list(self._target_clients))
         start = time.monotonic()
 
         try:
+            compiler = EmailCSSCompiler(
+                target_clients=list(self._target_clients) if self._target_clients else None
+            )
             optimized = compiler.optimize_css(template.html)
         except Exception:
             logger.warning(
@@ -79,7 +76,7 @@ class TemplatePrecompiler:
             template,
             optimized_html=optimized_html,
             optimized_at=datetime.now(UTC),
-            optimized_for_clients=self._target_clients,
+            optimized_for_clients=tuple(compiler.target_clients),
             optimization_metadata=metadata,
         )
 

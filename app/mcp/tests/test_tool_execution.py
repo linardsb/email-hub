@@ -405,6 +405,20 @@ class TestEmailToolExecution:
             assert "<html>compiled</html>" in result
 
     @pytest.mark.anyio
+    async def test_css_optimize_names_unknown_target_client(self) -> None:
+        """An unknown client id reaches the caller by name, not as an internal error."""
+        mcp = FastMCP("test")
+        _register_email(mcp)
+        tool_fn = mcp._tool_manager._tools["css_optimize"].fn
+        result = await tool_fn(
+            html="<html><body>Hello</body></html>",
+            ctx=MagicMock(),
+            target_clients=["outlook_2019", "gmail_web"],
+        )
+        assert "outlook_2019" in result
+        assert "internal error" not in result
+
+    @pytest.mark.anyio
     async def test_schema_markup_injection(self) -> None:
         """Schema markup tool injects JSON-LD."""
         mock_intent = MagicMock()

@@ -244,7 +244,7 @@ Already done, not re-sliced: T1 (#409/#410), AI-layer import (#404), Jev shadow 
   2. Add `o5_boundary` to `app/design_sync/jev_shadow/questions.py`, `shadow.py`, `scripts/jev_shadow_report.py`: for each section candidate with two or more child groups, "one section or more than one?"; for each adjacent candidate pair, "same section?". Candidates described as text (child types, text excerpts, geometry), not bare node ids.
   3. Labels from the hand builds' section boundaries; compare Jev with the heuristic's split.
 - **Done check:** report `docs/jev-shadow-report-o5.md` with pass/fail against the pre-registered rule; output byte-identical (shadow only).
-- **Wrong if (derived):** Jev does not split the known under-count cases (mammut renders 12 sections against a target of 18, ledger `phase-53-d3-mammut-below-candidate-undercount`), or it breaks on held-out designs (CE-5).
+- **Wrong if (derived):** Jev does not correct the candidates and pairs where the rendered bands differ from the labels, does no better than a constant answer, or breaks on held-out designs (CE-5). Restated by #448: a section is a visual band or block, so mammut's target is 12 and it no longer under-counts.
 - **Files:** `jev_shadow/*`, `scripts/jev_shadow_report.py`, labels, report. ~500–900 lines. Same files as CE-15: run in parallel, rebase in merge order.
 - **Depends on:** none.
 
@@ -333,7 +333,7 @@ Revised 2026-10-01 (A2: spike before role hooks; A1: CE-25 added). CE-21 to CE-2
 | `phase-53g-t1-social-non-icon-images-as-icons` | CE-9 | avoid unless the icon-column route fixes it too |
 | `phase-53g-t1-tree-path-social-label-default` | CE-9 | avoid; tree path is non-production (flag off) |
 | `phase-53g-g4-tree-html-slot-row-shape` | CE-19 | carry forward; relevant only if the spike reuses the tree path |
-| `phase-53-d3-mammut-below-candidate-undercount` | CE-25 | evidence for the o5 question; close only if a later ticket wires a boundary fix |
+| `phase-53-d3-mammut-below-candidate-undercount` | CE-25 | closed by #448: the target was restated to the 12 visual bands |
 
 ## T-draft absorption
 

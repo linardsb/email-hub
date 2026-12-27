@@ -121,6 +121,8 @@ Each stamp appends `{date, commit, reason, cases}` to `stamps`. `commit` is the 
 
 CE-16's gains on case 10 (`2833:1176` +0.0161, `2833:1197` +0.0075) are still not stamped.
 
+**#598 stamp (2026-12-24, branch commit `45553391`).** Case 5 only, from the check run on that commit (`FROM=`), which passed on the old baseline. Stacked links with icons render as one table row per link instead of one hidden centred row. Observed: 5 `2833:1660` 0.8871 to 0.9886; every other case 5 section +0.0000. Case 10's CE-16 gains above are still not stamped.
+
 ## Adding a case (CE-3, CE-5)
 
 1. Commit `data/debug/<case>/structure.json`, `tokens.json` and `manifest.yaml`. `structure.json` needs exactly one page holding one root frame, with a position and a width; anything else raises `GateError`. In the manifest, `figma_file` is the Figma file key that `scripts/export-case-assets.py` fetches assets from (without it the script uses the Email Love file). A held-out case sets `held_out: true`, and the export then refuses to run without `figma_file`.

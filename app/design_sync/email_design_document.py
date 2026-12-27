@@ -23,6 +23,7 @@ from app.design_sync.figma.layout_analyzer import (
     ColumnGroup,
     ColumnLayout,
     ContentGroup,
+    ContentRow,
     DesignLayoutDescription,
     EmailSection,
     EmailSectionType,
@@ -1058,6 +1059,29 @@ class DocumentContentGroup:
 
 
 @dataclass(frozen=True)
+class DocumentContentRow:
+    """One visual row of a section's content (mirrors ``ContentRow``, #598)."""
+
+    ids: tuple[str, ...]
+    y: float
+    height: float
+
+    def to_json(self) -> dict[str, Any]:
+        return {"ids": list(self.ids), "y": self.y, "height": self.height}
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> DocumentContentRow:
+        return cls(ids=tuple(data["ids"]), y=data["y"], height=data["height"])
+
+    @classmethod
+    def from_content_row(cls, r: ContentRow) -> DocumentContentRow:
+        return cls(ids=r.node_ids, y=r.y, height=r.height)
+
+    def to_content_row(self) -> ContentRow:
+        return ContentRow(node_ids=self.ids, y=self.y, height=self.height)
+
+
+@dataclass(frozen=True)
 class DocumentPadding:
     """Section padding values."""
 
@@ -1125,6 +1149,8 @@ class DocumentSection:
     stroke_weight: float | None = None
     # D3 follow-up — same-row peel id (see EmailSection.peel_row_id).
     peel_row_id: str | None = None
+    # #598 — visual rows of the content (see EmailSection.content_rows).
+    content_rows: list[DocumentContentRow] = field(default_factory=list[DocumentContentRow])
     # 53.3b — gradient source node id (see EmailSection.gradient_ref).
     gradient_ref: str | None = None
     # 53.3a — dropped-effects summary (see EmailSection.effects_summary).
@@ -1172,6 +1198,8 @@ class DocumentSection:
             d["element_gaps"] = list(self.element_gaps)
         if self.child_content_groups:
             d["child_content_groups"] = [g.to_json() for g in self.child_content_groups]
+        if self.content_rows:
+            d["content_rows"] = [r.to_json() for r in self.content_rows]
         if self.boundary_above is not None:
             d["boundary_above"] = self.boundary_above
         if self.boundary_below is not None:
@@ -1236,6 +1264,7 @@ class DocumentSection:
             child_content_groups=[
                 DocumentContentGroup.from_json(g) for g in data.get("child_content_groups", [])
             ],
+            content_rows=[DocumentContentRow.from_json(r) for r in data.get("content_rows", [])],
             boundary_above=data.get("boundary_above"),
             boundary_below=data.get("boundary_below"),
             sampled_top_color=data.get("sampled_top_color"),
@@ -1289,6 +1318,7 @@ class DocumentSection:
             vlm_confidence=self.vlm_confidence,
             content_roles=tuple(self.content_roles),
             child_content_groups=[g.to_content_group() for g in self.child_content_groups],
+            content_rows=tuple(r.to_content_row() for r in self.content_rows),
             boundary_above=self.boundary_above,
             boundary_below=self.boundary_below,
             sampled_top_color=self.sampled_top_color,
@@ -1351,6 +1381,7 @@ class DocumentSection:
             child_content_groups=[
                 DocumentContentGroup.from_content_group(g) for g in section.child_content_groups
             ],
+            content_rows=[DocumentContentRow.from_content_row(r) for r in section.content_rows],
             boundary_above=section.boundary_above,
             boundary_below=section.boundary_below,
             sampled_top_color=section.sampled_top_color,

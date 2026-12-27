@@ -65,12 +65,11 @@ class EmailEngineConfig(BaseModel):
     """Email engine settings."""
 
     css_compiler_enabled: bool = False  # EMAIL_ENGINE__CSS_COMPILER_ENABLED
-    css_compiler_target_clients: list[str] = [
-        "gmail_web",
-        "outlook_2019",
-        "apple_mail",
-        "yahoo_mail",
-    ]  # EMAIL_ENGINE__CSS_COMPILER_TARGET_CLIENTS
+    # Client ids from app/knowledge/ontology/data/clients.yaml; an unknown id is refused.
+    css_compiler_target_clients: list[str] = Field(  # EMAIL_ENGINE__CSS_COMPILER_TARGET_CLIENTS
+        default=["gmail_web", "outlook_2019_win", "apple_mail_macos", "yahoo_web"],
+        min_length=1,
+    )
     schema_injection_enabled: bool = False  # EMAIL_ENGINE__SCHEMA_INJECTION_ENABLED
     schema_injection_types: list[str] = [  # EMAIL_ENGINE__SCHEMA_INJECTION_TYPES
         "promotional",

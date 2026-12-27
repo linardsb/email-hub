@@ -72,7 +72,8 @@ def _load_rgb(image_bytes: bytes) -> np.ndarray:
 
 def _to_grayscale(rgb: np.ndarray) -> np.ndarray:
     """Collapse an RGB float64 array to ITU-R 601 luminance (for the diff overlay)."""
-    return rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float64)
+    gray: np.ndarray = rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float64)
+    return gray
 
 
 def _pad_to_match(img_a: np.ndarray, img_b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

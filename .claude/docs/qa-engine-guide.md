@@ -101,7 +101,7 @@ Output sanitized via `sanitize_html_xss()`.
 6. **Inline** — Move rules to `style` attributes; `@media`, `:hover` and declarations that would override them stay in `<style>`
 7. **Sanitize** — XSS sanitization
 
-Config: `css_compiler_enabled`, `css_compiler_target_clients` on `EmailEngineConfig`
+Config: `css_compiler_enabled`, `css_compiler_target_clients` on `EmailEngineConfig`. Targets are client ids from `app/knowledge/ontology/data/clients.yaml` (`outlook_2019_win`, not `outlook_2019`). `resolve_target_clients()` in `css_compiler/compiler.py` refuses an unknown id with a 422, because the ontology reads a client it has no entry for as supporting everything.
 
 ## Rendering Resilience Check (Phase 18.3)
 

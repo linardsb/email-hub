@@ -24,6 +24,7 @@ from app.auth.models import User
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.core.resilience import CircuitBreaker, CircuitOpenError
+from app.email_engine.css_compiler.compiler import resolve_target_clients
 from app.email_engine.exceptions import BuildFailedError, BuildServiceUnavailableError
 from app.email_engine.models import EmailBuild
 from app.email_engine.schemas import (
@@ -37,6 +38,7 @@ from app.email_engine.schemas import (
     PreviewResponse,
     SchemaInjectResponse,
 )
+from app.knowledge.ontology.registry import load_ontology
 
 logger = get_logger(__name__)
 settings = get_settings()
@@ -75,6 +77,7 @@ class EmailEngineService:
         logger.info(
             "email_engine.build_started", template=data.template_name, project_id=data.project_id
         )
+        target_clients = resolve_target_clients(None, load_ontology())
 
         build = EmailBuild(
             project_id=data.project_id,
@@ -95,12 +98,10 @@ class EmailEngineService:
                 data.source_html,
                 data.config_overrides,
                 data.is_production,
-                target_clients=settings.email_engine.css_compiler_target_clients,
+                target_clients=target_clients,
             )
             if passthrough:
-                compiled = self._passthrough_validation(
-                    compiled, settings.email_engine.css_compiler_target_clients
-                )
+                compiled = self._passthrough_validation(compiled, target_clients)
             compiled = sanitize_html_xss(compiled)
             if optimization:
                 logger.info(
@@ -153,17 +154,16 @@ class EmailEngineService:
     async def preview(self, data: PreviewRequest) -> PreviewResponse:
         """Execute a preview build without persisting."""
         logger.info("email_engine.preview_started")
+        target_clients = resolve_target_clients(None, load_ontology())
         start = time.monotonic()
         compiled, _optimization, passthrough = await self._call_builder(
             data.source_html,
             data.config_overrides,
             is_production=False,
-            target_clients=settings.email_engine.css_compiler_target_clients,
+            target_clients=target_clients,
         )
         if passthrough:
-            compiled = self._passthrough_validation(
-                compiled, settings.email_engine.css_compiler_target_clients
-            )
+            compiled = self._passthrough_validation(compiled, target_clients)
         compiled = sanitize_html_xss(compiled)
         elapsed = (time.monotonic() - start) * 1000
         logger.info(

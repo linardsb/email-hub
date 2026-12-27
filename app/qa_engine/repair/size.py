@@ -6,10 +6,14 @@ import re
 
 from app.qa_engine.repair.pipeline import RepairResult
 
-# HTML comments EXCEPT MSO conditionals (<!--[if and <![endif]-->)
-_NON_MSO_COMMENT_RE = re.compile(
-    r"<!--(?!\[if\s)(?!\[endif)(?!<!\[endif).*?-->",
-    re.DOTALL,
+# A conditional opener is one token (group 1) and is kept, with the comment that directly follows it
+# when that comment is what shows the content to other clients: `<!--[if !mso]><!-->`,
+# `<!--[if !mso]><!-- note -->`. Both forms of the closer are kept. Any other comment is stripped.
+_COMMENT_RE = re.compile(
+    r"(<!--\[if\b[^\]<>!]*![^\]<>]*\]\s*>(?:\s*<!--(?:-?>|.*?-->))?"
+    r"|<!--\[if\b[^\]<>]*\]\s*>(?:\s*<!--(?:-?>|\s*-->))?)"
+    r"|<!--(?!\[if\b)(?!\[endif)(?!\s*<!\[endif)(?:-?>|.*?-->)",
+    re.DOTALL | re.IGNORECASE,
 )
 
 # Empty style attributes
@@ -29,7 +33,7 @@ class SizeRepair:
         result = html
 
         # 1. Strip HTML comments except MSO conditionals
-        stripped = _NON_MSO_COMMENT_RE.sub("", result)
+        stripped = _COMMENT_RE.sub(lambda m: m.group(1) or "", result)
         if stripped != result:
             repairs.append("stripped_comments")
             result = stripped

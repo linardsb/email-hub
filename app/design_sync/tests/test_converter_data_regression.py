@@ -40,8 +40,6 @@ from app.design_sync.protocol import DesignNode, DesignNodeType
 from app.design_sync.services._serialization import serialize_node
 from app.design_sync.tests.known_failures import apply_known_failures, known_failure_marks
 from app.design_sync.tests.ladder_harness import (
-    SEMANTIC_UNDERCOUNT_CASES,
-    SEMANTIC_UNDERCOUNT_REASON,
     LadderRow,
     compute_all_ladders,
     discover_ladder_case_ids,
@@ -279,15 +277,14 @@ class TestSectionLadder:
     own output, measured nothing. The gate is split in two:
 
     - ``test_ladder_no_drift`` (hard, green): the converter's current count ladder
-      (candidates → analyzed → rendered → bands + the per-wrapper band descriptor,
-      the harness's "real signal") must match the committed
+      (candidates → analyzed → rendered → bands + the per-wrapper band descriptor
+      and the per-section element counts) must match the committed
       ``data/debug/ladder_snapshot.json``. Catches ANY segmentation/render drift.
       Regen after an *intended* change (then re-verify expected.html):
       ``python -m app.design_sync.tests.ladder_harness --write``.
-    - ``test_rendered_matches_target`` (module-level, per-case strictness): the
-      rendered top-level section count must equal the design ``target_sections``.
-      STRICT for the cases band grouping lands exactly (7/8/9 — Phase 53 D1);
-      xfail for the proven-semantic under-counters (5/6/10) until Track D3.
+    - ``test_rendered_matches_target`` (module-level): the rendered top-level
+      section count must equal the design ``target_sections``. Strict for every
+      case, except where the case's manifest lists a ``known_failures`` row.
 
     See .agents/plans/53-converter-engine-fix.md §Track A (A2) and
     .agents/plans/53-d-fork-a-execution.md §D1.
@@ -315,16 +312,11 @@ class TestSectionLadder:
 
 
 def _target_gate_params() -> list[ParameterSet]:
-    """Per-case strictness for the A2 target gate (Phase 53 D1.4)."""
+    """The A2 target gate's cases; a manifest ``known_failures`` row marks a known gap."""
     return [
         pytest.param(
             cid,
-            marks=(
-                [pytest.mark.xfail(strict=False, reason=SEMANTIC_UNDERCOUNT_REASON)]
-                if cid in SEMANTIC_UNDERCOUNT_CASES
-                else []
-            )
-            + known_failure_marks(cid, "test_rendered_matches_target"),
+            marks=known_failure_marks(cid, "test_rendered_matches_target"),
         )
         for cid in discover_ladder_case_ids()
     ]
