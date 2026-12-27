@@ -255,6 +255,29 @@ class TestWithRealRegistry:
 
         assert result["n1"].section_type == "hero"
 
+    async def test_classify_sections_cache_keeps_node_ids_apart(
+        self, register: Callable[[AsyncMock], None]
+    ) -> None:
+        """Identical images under other node ids are another request, not a cache hit."""
+        provider = AsyncMock()
+        provider.complete.side_effect = [
+            _make_provider(json.dumps([{**_ITEM, "node_id": nid}])).complete.return_value
+            for nid in ("n1", "n2")
+        ]
+        register(provider)
+        other_shots = {"n2": _FAKE_SCREENSHOT}
+        other_meta = [{**_META[0], "node_id": "n2"}]
+
+        with _mock_settings(model="vision-x", provider="fake-provider"):
+            first = await VLMSectionClassifier().classify_sections(_SHOTS, _META)
+            other = await VLMSectionClassifier().classify_sections(other_shots, other_meta)
+            repeat = await VLMSectionClassifier().classify_sections(_SHOTS, _META)
+
+        assert set(first) == {"n1"}
+        assert set(other) == {"n2"}
+        assert repeat == first
+        assert provider.complete.await_count == 2  # the repeat came from the cache
+
     async def test_request_sections_raises_provider_error(
         self, register: Callable[[AsyncMock], None]
     ) -> None:

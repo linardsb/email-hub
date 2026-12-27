@@ -197,7 +197,7 @@ class VLMSectionResponse:
     usage: dict[str, int] | None
 
 
-# Cache: combined screenshot hash → dict of classifications
+# Cache: combined node id + screenshot hash → dict of classifications
 _SECTION_CACHE_MAX_SIZE = 64
 _section_cache: dict[str, dict[str, VLMSectionClassification]] = {}
 
@@ -241,11 +241,13 @@ class VLMSectionClassifier:
         if not frame_screenshots:
             return {}
 
-        # Cache check — incrementally hash screenshots to avoid large temp alloc
+        # Cache check — incrementally hash ids and screenshots to avoid large temp alloc.
+        # Results are keyed by node id, so identical images in another design must miss.
         hasher = hashlib.sha256()
         for m in frame_metadata:
             nid = m["node_id"]
             if nid in frame_screenshots:
+                hasher.update(nid.encode())
                 hasher.update(frame_screenshots[nid])
         cache_key = hasher.hexdigest()[:16]
         if cache_key in _section_cache:
