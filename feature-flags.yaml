@@ -606,6 +606,14 @@ flags:
     status: ga
     permanent_reason: "Core subsystem default-on; flag kept for emergency rollback"
 
+  - name: MEMORY__INTENT_MERGING_ENABLED
+    description: Memory compaction merges duplicate memories confirmed by a model
+    owner: ai-team
+    created: "2026-12-27"
+    removal_date: null
+    status: alpha
+    permanent_reason: "Opt-in; one model call per candidate pair, permanently deletes the older memory"
+
   - name: WS__ENABLED
     description: WebSocket streaming for real-time agent output
     owner: platform-team

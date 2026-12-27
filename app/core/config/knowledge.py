@@ -50,6 +50,9 @@ class MemoryConfig(BaseModel):
     compaction_interval_hours: int = 24
     compaction_similarity_threshold: float = 0.92
     intent_similarity_threshold: float = 0.85
+    # Merge duplicates during compaction: one model call per candidate pair, and
+    # the older memory of each pair judged equivalent is permanently deleted.
+    intent_merging_enabled: bool = False
     max_memories_per_project: int = 5000
     context_injection_limit: int = 10
     dcg_promotion_min_frequency: int = 3
