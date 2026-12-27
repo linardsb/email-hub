@@ -61,6 +61,21 @@ class _CorruptThenRaiseStage:
         raise RuntimeError(msg)
 
 
+class _RemovingStage:
+    """Test helper: stage that deletes client text, and warns about something else."""
+
+    @property
+    def name(self) -> str:
+        return "removing"
+
+    def repair(self, html: str) -> RepairResult:
+        return RepairResult(
+            html=html.replace("client text", "a longer replacement"),
+            repairs_applied=["removed_text"],
+            warnings=["removing.note: look at this"],
+        )
+
+
 class TestRepairPipeline:
     def test_runs_default_stages(self) -> None:
         pipeline = RepairPipeline()
@@ -146,6 +161,27 @@ class TestRepairPipeline:
         assert "<!DOCTYPE html>" in result.html
         # Links should have fixed empty href
         assert 'href="#"' in result.html
+
+
+class TestInsertOnly:
+    def test_rolls_back_a_stage_that_removes_input(self) -> None:
+        received: list[str] = []
+        html = "<td>client text</td>"
+        pipeline = RepairPipeline(
+            stages=[_RemovingStage(), _RecordingStage("after", received)], insert_only=True
+        )
+        with patch("app.qa_engine.repair.pipeline.logger") as mock_logger:
+            result = pipeline.run(html)
+
+        assert received == [html]
+        assert result.html == html
+        assert result.repairs_applied == ["after_noop"]
+        assert sorted(result.warnings) == [
+            "removing.note: look at this",
+            "removing: rolled back (would remove input markup)",
+        ]
+        mock_logger.warning.assert_called_once()
+        assert mock_logger.warning.call_args.args == ("repair.stage_rolled_back",)
 
 
 class TestRepairNode:
