@@ -311,6 +311,13 @@ flags:
     status: ga
     permanent_reason: "Default-on capability; flag kept for emergency rollback"
 
+  - name: DESIGN_SYNC__DSL_COMPILER_ENABLED
+    description: Typed DSL node tree compiled to MJML for output_format="mjml" (CE-19 spike, #437)
+    owner: design-team
+    created: "2026-12-28"
+    removal_date: "2027-03-28"
+    status: alpha
+
   - name: DESIGN_SYNC__CONVERSION_MEMORY_ENABLED
     description: Converter learning loop — persists section→component conversion memory (Phase 48)
     owner: design-team

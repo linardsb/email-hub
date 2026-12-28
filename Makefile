@@ -1,4 +1,4 @@
-.PHONY: fidelity-gate fidelity-restamp convert-case bootstrap check-env check-env-drift ci ci-be ci-fe dev dev-be dev-fe dev-mock-esp dev-observe docker docker-down test test-integration test-fe lint types check check-fe db e2e install-hooks security-check sdk seed-knowledge ontology-sync ontology-sync-dry sync-ontology eval-verify eval-run eval-judge eval-labels eval-labeling-tool eval-analysis eval-blueprint eval-regression eval-check eval-calibrate eval-qa-calibrate eval-qa-coverage eval-dry-run eval-full eval-baseline eval-skill-test eval-golden eval-suggest cli-setup cli-list cli-search cli docker-logs test-properties e2e-ui sdk-local db-migrate db-revision db-squash eval-refresh seed-demo demo bench e2e-firefox e2e-webkit e2e-all-browsers e2e-smoke skill-versions skill-pin skill-unpin skill-rollback grafana lint-polling mutate help
+.PHONY: fidelity-gate fidelity-restamp dsl-spike-compile dsl-spike-score convert-case bootstrap check-env check-env-drift ci ci-be ci-fe dev dev-be dev-fe dev-mock-esp dev-observe docker docker-down test test-integration test-fe lint types check check-fe db e2e install-hooks security-check sdk seed-knowledge ontology-sync ontology-sync-dry sync-ontology eval-verify eval-run eval-judge eval-labels eval-labeling-tool eval-analysis eval-blueprint eval-regression eval-check eval-calibrate eval-qa-calibrate eval-qa-coverage eval-dry-run eval-full eval-baseline eval-skill-test eval-golden eval-suggest cli-setup cli-list cli-search cli docker-logs test-properties e2e-ui sdk-local db-migrate db-revision db-squash eval-refresh seed-demo demo bench e2e-firefox e2e-webkit e2e-all-browsers e2e-smoke skill-versions skill-pin skill-unpin skill-rollback grafana lint-polling mutate help
 
 # === Local Development ===
 
@@ -183,6 +183,12 @@ fidelity-gate: ## Per-section fidelity gate in the pinned Playwright image
 fidelity-restamp: ## Re-stamp the fidelity baseline (REASON="..." required; CASES="5 6", FROM=path optional)
 	@test -n "$(REASON)" || (echo 'REASON="..." is required'; exit 1)
 	$(FIDELITY_RUN) "$(FIDELITY_SETUP) && uv run python scripts/fidelity-gate.py restamp --reason \"$(REASON)\" $(if $(CASES),--cases $(CASES)) $(if $(FROM),--from $(FROM))"
+
+dsl-spike-compile: ## Compile cases through the DSL path (CE-19; needs the maizzle-builder sidecar; CASES="5 6" optional)
+	uv run python scripts/dsl-spike.py compile $(CASES)
+
+dsl-spike-score: ## Score the DSL path's compiled case 5 against the baseline in the pinned image (CE-19)
+	$(FIDELITY_RUN) "$(FIDELITY_SETUP) && uv run python scripts/dsl-spike.py score 5"
 
 convert-case: ## Convert, render and score one case in the pinned image (CASE=9 required, SECTION=4 optional)
 	@test -n "$(CASE)" || (echo 'CASE=<id> is required'; exit 1)

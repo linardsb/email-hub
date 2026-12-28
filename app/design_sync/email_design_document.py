@@ -10,6 +10,7 @@ layout tree, :mod:`app.design_sync.dsl.nodes`).
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -17,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from jsonschema import Draft202012Validator
 
+from app.core.logging import get_logger
 from app.design_sync.figma.layout_analyzer import (
     ButtonElement,
     ColumnDivider,
@@ -46,6 +48,8 @@ if TYPE_CHECKING:
     from app.design_sync.dsl.nodes import BodyNode
     from app.design_sync.protocol import DesignFileStructure, DesignNode
     from app.design_sync.vlm_classifier import VLMSectionClassification
+
+logger = get_logger(__name__)
 
 _SCHEMA_DIR = Path(__file__).resolve().parents[2] / "data" / "schemas"
 _SCHEMA_FILES: dict[str, str] = {
@@ -1620,12 +1624,17 @@ class EmailDesignDocument:
         source_provider: str = "figma",
         _pre_normalized: bool = False,
         vlm_classifications: dict[str, VLMSectionClassification] | None = None,
+        with_body: bool = False,
     ) -> EmailDesignDocument:
         """Build an EmailDesignDocument from legacy converter inputs.
 
         Runs the full pre-processing pipeline (tree normalization, frame
         collection, layout analysis, width derivation) so the resulting
         document is ready for ``convert_document()``.
+
+        ``with_body`` (CE-19) also builds the DSL layout tree and returns a
+        version "2.0" document. Stored snapshots stay "1.0": only callers that
+        compile the tree pass it.
         """
         from app.design_sync.figma.layout_analyzer import analyze_layout
         from app.design_sync.figma.tree_normalizer import normalize_tree
@@ -1700,8 +1709,24 @@ class EmailDesignDocument:
         naming_convention = (
             connection_config.get("naming_convention") if connection_config else None
         )
+        body: tuple[BodyNode, ...] = ()
+        if with_body:
+            from app.design_sync.dsl.builder import build_body
+
+            body, dsl_warnings = build_body(
+                structure,
+                layout.sections,
+                container_width=container_width,
+                button_name_hints=layout_kwargs.get("button_name_hints"),
+            )
+            logger.info(
+                "design_sync.dsl_body_built",
+                sections=len(layout.sections),
+                warnings=dict(Counter(w.code for w in dsl_warnings)),
+            )
         return cls(
-            version="1.0",
+            version="2.0" if with_body else "1.0",
+            body=body,
             tokens=DocumentTokens.from_extracted_tokens(tokens),
             sections=[DocumentSection.from_email_section(s) for s in layout.sections],
             layout=DocumentLayout(

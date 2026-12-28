@@ -219,6 +219,13 @@ class DesignImportService:
                         )
                         _conn_id = str(design_import.connection_id)
 
+                        # Stored documents carry no DSL tree, so the DSL compiler
+                        # needs the re-fetch path below (CE-19).
+                        use_dsl = (
+                            output_format == "mjml"
+                            and get_settings().design_sync.dsl_compiler_enabled
+                        )
+
                         # Prefer document path when snapshot has document_json —
                         # but only for whole-file imports: the snapshot document
                         # covers the entire file and has no node filtering, so a
@@ -231,6 +238,7 @@ class DesignImportService:
                             snapshot
                             and snapshot.document_json
                             and not design_import.selected_node_ids
+                            and not use_dsl
                         ):
                             from app.design_sync.email_design_document import (
                                 EmailDesignDocument,
@@ -249,6 +257,7 @@ class DesignImportService:
                                         document,
                                         target_clients=target_clients,
                                         connection_id=_conn_id,
+                                        image_urls=_image_url_map,
                                     )
                                 else:
                                     conversion = converter.convert_document(
@@ -306,6 +315,7 @@ class DesignImportService:
                                 selected_nodes=None,
                                 connection_config=conn.config_json,
                                 _pre_normalized=True,
+                                with_body=use_dsl,
                             )
                             if output_format == "mjml":
                                 conversion = await converter.convert_document_mjml(
@@ -313,6 +323,7 @@ class DesignImportService:
                                     target_clients=target_clients,
                                     connection_id=_conn_id,
                                     global_design_image=structure_norm.design_image,
+                                    image_urls=_image_url_map,
                                 )
                             else:
                                 conversion = converter.convert_document(

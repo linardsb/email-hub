@@ -1,0 +1,1197 @@
+[
+  {
+    "type": "wrapper",
+    "id": "2833:1624",
+    "name": "mj-wrapper",
+    "style": {
+      "background_color": "#ffffff",
+      "sizing": "FIXED"
+    },
+    "children": [
+      {
+        "type": "section",
+        "id": "2833:1625",
+        "name": "mj-section",
+        "style": {
+          "sizing": "FILL"
+        },
+        "children": [
+          {
+            "type": "column",
+            "id": "2833:1626",
+            "name": "mj-column",
+            "width": 600,
+            "style": {
+              "vertical_align": "middle",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "image",
+                "id": "2833:1628",
+                "name": "mj-image",
+                "image": {
+                  "node_id": "2833:1628",
+                  "node_name": "mj-image",
+                  "width": 600.0,
+                  "height": 800.25,
+                  "export_node_id": "2833:1627"
+                },
+                "alt": "Content image",
+                "sizing": "FILL"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "wrapper",
+    "id": "2833:1629",
+    "name": "mj-wrapper",
+    "style": {
+      "background_color": "#ffffff",
+      "padding": [
+        16,
+        24,
+        16,
+        24
+      ],
+      "sizing": "FIXED"
+    },
+    "children": [
+      {
+        "type": "section",
+        "id": "2833:1630",
+        "name": "mj-section",
+        "style": {
+          "sizing": "FILL"
+        },
+        "children": [
+          {
+            "type": "column",
+            "id": "2833:1631",
+            "name": "mj-column",
+            "width": 552,
+            "style": {
+              "vertical_align": "middle",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "text",
+                "id": "2833:1633",
+                "name": "mj-text",
+                "text": {
+                  "node_id": "2833:1633",
+                  "content": "New Season Collaboration",
+                  "font_size": 12.0,
+                  "font_family": "Courier New",
+                  "font_weight": 400,
+                  "line_height": 13.59375,
+                  "letter_spacing": 0.0,
+                  "color": "#222222",
+                  "text_align": "left",
+                  "role_hint": "body"
+                },
+                "role": "body",
+                "font_stack": [
+                  "Courier New",
+                  "Courier",
+                  "monospace"
+                ]
+              },
+              {
+                "type": "text",
+                "id": "2833:1635",
+                "name": "mj-text",
+                "text": {
+                  "node_id": "2833:1635",
+                  "content": "MAAP x KASK",
+                  "font_size": 40.0,
+                  "font_family": "Helvetica",
+                  "font_weight": 400,
+                  "line_height": 46.0,
+                  "letter_spacing": 0.0,
+                  "color": "#222222",
+                  "text_align": "left",
+                  "role_hint": "heading"
+                },
+                "role": "heading",
+                "font_stack": [
+                  "Helvetica",
+                  "Arial",
+                  "sans-serif"
+                ],
+                "padding": [
+                  24,
+                  0,
+                  0,
+                  0
+                ]
+              },
+              {
+                "type": "text",
+                "id": "2833:1637",
+                "name": "mj-text",
+                "text": {
+                  "node_id": "2833:1637",
+                  "content": "Now Live: The KASK Protone Icon by MAAP. In exclusive shades of Opal and Loam, every detail is fine-tuned by KASK to extract every ounce of performance with advanced protection, ventilation, and aerodynamics to form new aesthetic expressions of the helmet favoured by riders around the world.",
+                  "font_size": 16.0,
+                  "font_family": "Helvetica",
+                  "font_weight": 400,
+                  "line_height": 24.0,
+                  "letter_spacing": 0.0,
+                  "color": "#222222",
+                  "text_align": "left",
+                  "role_hint": "body"
+                },
+                "role": "body",
+                "font_stack": [
+                  "Helvetica",
+                  "Arial",
+                  "sans-serif"
+                ],
+                "padding": [
+                  24,
+                  0,
+                  0,
+                  0
+                ]
+              },
+              {
+                "type": "button",
+                "id": "2833:1639",
+                "name": "mj-button",
+                "button": {
+                  "node_id": "2833:1639",
+                  "text": "Discover →",
+                  "width": 97.0,
+                  "height": 40.0,
+                  "border_radius": 25.0,
+                  "text_color": "#000000",
+                  "stroke_color": "#000000",
+                  "stroke_weight": 1.0,
+                  "font_size": 14.0,
+                  "font_weight": 400,
+                  "font_family": "Helvetica",
+                  "corner_radius_spec": {
+                    "scalar": 25.0
+                  },
+                  "padding_top": 12.0,
+                  "padding_right": 12.0,
+                  "padding_bottom": 12.0,
+                  "padding_left": 12.0,
+                  "align": "left"
+                },
+                "align": "left",
+                "sizing": "HUG",
+                "padding": [
+                  26,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "wrapper",
+    "id": "2833:1641",
+    "name": "mj-wrapper",
+    "style": {
+      "background_color": "#ffffff",
+      "padding": [
+        16,
+        24,
+        16,
+        24
+      ],
+      "sizing": "FIXED"
+    },
+    "children": [
+      {
+        "type": "section",
+        "id": "2833:1642",
+        "name": "mj-section",
+        "style": {
+          "sizing": "FILL"
+        },
+        "children": [
+          {
+            "type": "column",
+            "id": "2833:1643",
+            "name": "mj-column",
+            "width": 272,
+            "style": {
+              "vertical_align": "top",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "image",
+                "id": "2833:1645",
+                "name": "mj-image",
+                "image": {
+                  "node_id": "2833:1645",
+                  "node_name": "mj-image",
+                  "width": 272.0,
+                  "height": 362.6100158691406,
+                  "export_node_id": "2833:1644"
+                },
+                "alt": "Content image",
+                "sizing": "FILL"
+              },
+              {
+                "type": "text",
+                "id": "2833:1647",
+                "name": "Sub-Headline",
+                "text": {
+                  "node_id": "2833:1647",
+                  "content": "MAAP x KASK Protone Icon Loam",
+                  "font_size": 12.0,
+                  "font_family": "Courier New",
+                  "font_weight": 400,
+                  "line_height": 13.59375,
+                  "letter_spacing": 0.0,
+                  "color": "#000000",
+                  "text_align": "left",
+                  "role_hint": "body"
+                },
+                "role": "body",
+                "font_stack": [
+                  "Courier New",
+                  "Courier",
+                  "monospace"
+                ],
+                "padding": [
+                  12,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "id": "2833:1648",
+            "name": "mj-column",
+            "width": 8,
+            "style": {
+              "vertical_align": "top",
+              "sizing": "FIXED"
+            },
+            "children": [
+              {
+                "type": "spacer",
+                "id": "2833:1649",
+                "name": "mj-spacer",
+                "height": 32
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "id": "2833:1650",
+            "name": "mj-column",
+            "width": 272,
+            "style": {
+              "vertical_align": "top",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "image",
+                "id": "2833:1652",
+                "name": "mj-image",
+                "image": {
+                  "node_id": "2833:1652",
+                  "node_name": "mj-image",
+                  "width": 272.0,
+                  "height": 362.6100158691406,
+                  "export_node_id": "2833:1651"
+                },
+                "alt": "Content image",
+                "sizing": "FILL"
+              },
+              {
+                "type": "text",
+                "id": "2833:1654",
+                "name": "Sub-Headline",
+                "text": {
+                  "node_id": "2833:1654",
+                  "content": "MAAP x KASK Protone Icon Opal",
+                  "font_size": 12.0,
+                  "font_family": "Courier New",
+                  "font_weight": 400,
+                  "line_height": 13.59375,
+                  "letter_spacing": 0.0,
+                  "color": "#000000",
+                  "text_align": "left",
+                  "role_hint": "body"
+                },
+                "role": "body",
+                "font_stack": [
+                  "Courier New",
+                  "Courier",
+                  "monospace"
+                ],
+                "padding": [
+                  12,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "wrapper",
+    "id": "2833:1655",
+    "name": "mj-wrapper",
+    "style": {
+      "background_color": "#ffffff",
+      "padding": [
+        34,
+        24,
+        34,
+        24
+      ],
+      "sizing": "FIXED"
+    },
+    "children": [
+      {
+        "type": "section",
+        "id": "2833:1656",
+        "name": "mj-section",
+        "style": {
+          "sizing": "FILL"
+        },
+        "children": [
+          {
+            "type": "column",
+            "id": "2833:1657",
+            "name": "mj-column",
+            "width": 552,
+            "style": {
+              "vertical_align": "middle",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "divider",
+                "id": "2833:1659",
+                "name": "mj-divider",
+                "thickness": 1,
+                "color": "#222222",
+                "style": "solid",
+                "padding": [
+                  2,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "wrapper",
+    "id": "2833:1660",
+    "name": "mj-wrapper",
+    "style": {
+      "background_color": "#ffffff",
+      "padding": [
+        0,
+        24,
+        0,
+        24
+      ],
+      "sizing": "FIXED"
+    },
+    "children": [
+      {
+        "type": "section",
+        "id": "2833:1661",
+        "name": "mj-section",
+        "style": {
+          "sizing": "FILL"
+        },
+        "children": [
+          {
+            "type": "column",
+            "id": "2833:1662",
+            "name": "mj-column",
+            "width": 552,
+            "style": {
+              "vertical_align": "middle",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "raw",
+                "id": "2833:1664",
+                "name": "Frame 1",
+                "html": "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:collapse;\"><tr><td valign=\"top\" style=\"vertical-align:top;white-space:nowrap;font-family:Helvetica, Arial, sans-serif;font-size:40px;font-weight:700;color:#222222;line-height:46px;text-align:left;mso-line-height-rule:exactly;\">Man</td><td valign=\"top\" width=\"20\" style=\"vertical-align:top;width:20px;font-size:0;line-height:0;\"><img src=\"\" data-node-id=\"2833:1666\" alt=\"Content image\" width=\"20\" style=\"display:block;border:0;height:auto;width:20px;max-width:100%;\" /></td></tr></table>",
+                "reason": "dsl.row_in_column_raw"
+              },
+              {
+                "type": "raw",
+                "id": "2833:1668",
+                "name": "Frame 1",
+                "html": "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:collapse;\"><tr><td valign=\"top\" style=\"vertical-align:top;white-space:nowrap;font-family:Helvetica, Arial, sans-serif;font-size:40px;font-weight:700;color:#222222;line-height:46px;text-align:left;mso-line-height-rule:exactly;\">Woman</td><td valign=\"top\" width=\"20\" style=\"vertical-align:top;width:20px;font-size:0;line-height:0;\"><img src=\"\" data-node-id=\"2833:1670\" alt=\"Content image\" width=\"20\" style=\"display:block;border:0;height:auto;width:20px;max-width:100%;\" /></td></tr></table>",
+                "reason": "dsl.row_in_column_raw",
+                "padding": [
+                  14,
+                  0,
+                  0,
+                  0
+                ]
+              },
+              {
+                "type": "raw",
+                "id": "2833:1672",
+                "name": "Frame 1",
+                "html": "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:collapse;\"><tr><td valign=\"top\" style=\"vertical-align:top;white-space:nowrap;font-family:Helvetica, Arial, sans-serif;font-size:40px;font-weight:700;color:#222222;line-height:46px;text-align:left;mso-line-height-rule:exactly;\">Accessories</td><td valign=\"top\" width=\"20\" style=\"vertical-align:top;width:20px;font-size:0;line-height:0;\"><img src=\"\" data-node-id=\"2833:1674\" alt=\"Content image\" width=\"20\" style=\"display:block;border:0;height:auto;width:20px;max-width:100%;\" /></td></tr></table>",
+                "reason": "dsl.row_in_column_raw",
+                "padding": [
+                  14,
+                  0,
+                  0,
+                  0
+                ]
+              },
+              {
+                "type": "raw",
+                "id": "2833:1676",
+                "name": "Frame 1",
+                "html": "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:collapse;\"><tr><td valign=\"top\" style=\"vertical-align:top;white-space:nowrap;font-family:Helvetica, Arial, sans-serif;font-size:40px;font-weight:700;color:#222222;line-height:46px;text-align:left;mso-line-height-rule:exactly;\">Collections</td><td valign=\"top\" width=\"20\" style=\"vertical-align:top;width:20px;font-size:0;line-height:0;\"><img src=\"\" data-node-id=\"2833:1678\" alt=\"Content image\" width=\"20\" style=\"display:block;border:0;height:auto;width:20px;max-width:100%;\" /></td></tr></table>",
+                "reason": "dsl.row_in_column_raw",
+                "padding": [
+                  14,
+                  0,
+                  0,
+                  0
+                ]
+              },
+              {
+                "type": "raw",
+                "id": "2833:1680",
+                "name": "Frame 1",
+                "html": "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:collapse;\"><tr><td valign=\"top\" style=\"vertical-align:top;white-space:nowrap;font-family:Helvetica, Arial, sans-serif;font-size:40px;font-weight:700;color:#222222;line-height:46px;text-align:left;mso-line-height-rule:exactly;\">Collaborations</td><td valign=\"top\" width=\"20\" style=\"vertical-align:top;width:20px;font-size:0;line-height:0;\"><img src=\"\" data-node-id=\"2833:1682\" alt=\"Content image\" width=\"20\" style=\"display:block;border:0;height:auto;width:20px;max-width:100%;\" /></td></tr></table>",
+                "reason": "dsl.row_in_column_raw",
+                "padding": [
+                  14,
+                  0,
+                  0,
+                  0
+                ]
+              },
+              {
+                "type": "raw",
+                "id": "2833:1684",
+                "name": "Frame 1",
+                "html": "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:collapse;\"><tr><td valign=\"top\" style=\"vertical-align:top;white-space:nowrap;font-family:Helvetica, Arial, sans-serif;font-size:40px;font-weight:700;color:#222222;line-height:46px;text-align:left;mso-line-height-rule:exactly;\">Stories</td><td valign=\"top\" width=\"20\" style=\"vertical-align:top;width:20px;font-size:0;line-height:0;\"><img src=\"\" data-node-id=\"2833:1686\" alt=\"Content image\" width=\"20\" style=\"display:block;border:0;height:auto;width:20px;max-width:100%;\" /></td></tr></table>",
+                "reason": "dsl.row_in_column_raw",
+                "padding": [
+                  14,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "wrapper",
+    "id": "2833:1687",
+    "name": "mj-wrapper",
+    "style": {
+      "background_color": "#ffffff",
+      "padding": [
+        34,
+        24,
+        24,
+        24
+      ],
+      "sizing": "FIXED"
+    },
+    "children": [
+      {
+        "type": "section",
+        "id": "2833:1688",
+        "name": "mj-section",
+        "style": {
+          "sizing": "FILL"
+        },
+        "children": [
+          {
+            "type": "column",
+            "id": "2833:1689",
+            "name": "mj-column",
+            "width": 552,
+            "style": {
+              "vertical_align": "middle",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "divider",
+                "id": "2833:1691",
+                "name": "mj-divider",
+                "thickness": 1,
+                "color": "#222222",
+                "style": "solid",
+                "padding": [
+                  2,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "wrapper",
+    "id": "2833:1692",
+    "name": "mj-wrapper",
+    "style": {
+      "background_color": "#ffffff",
+      "padding": [
+        24,
+        24,
+        24,
+        24
+      ],
+      "sizing": "FIXED"
+    },
+    "children": [
+      {
+        "type": "section",
+        "id": "2833:1693",
+        "name": "mj-section",
+        "style": {
+          "sizing": "FILL"
+        },
+        "children": [
+          {
+            "type": "column",
+            "id": "2833:1694",
+            "name": "mj-column",
+            "width": 552,
+            "style": {
+              "vertical_align": "middle",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "text",
+                "id": "2833:1696",
+                "name": "mj-text",
+                "text": {
+                  "node_id": "2833:1696",
+                  "content": "Stores ( LaB )",
+                  "font_size": 12.0,
+                  "font_family": "Courier New",
+                  "font_weight": 400,
+                  "line_height": 13.59375,
+                  "letter_spacing": 0.0,
+                  "color": "#222222",
+                  "text_align": "left",
+                  "role_hint": "body"
+                },
+                "role": "body",
+                "font_stack": [
+                  "Courier New",
+                  "Courier",
+                  "monospace"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "2833:1697",
+        "name": "mj-section",
+        "style": {
+          "padding": [
+            24,
+            0,
+            0,
+            0
+          ],
+          "sizing": "FILL"
+        },
+        "children": [
+          {
+            "type": "column",
+            "id": "2833:1698",
+            "name": "mj-column",
+            "width": 140,
+            "style": {
+              "vertical_align": "middle",
+              "sizing": "FIXED"
+            },
+            "children": [
+              {
+                "type": "button",
+                "id": "2833:1700",
+                "name": "mj-button",
+                "button": {
+                  "node_id": "2833:1700",
+                  "text": "Melbourne",
+                  "width": 91.0,
+                  "height": 40.0,
+                  "border_radius": 25.0,
+                  "fill_color": "#222222",
+                  "text_color": "#ffffff",
+                  "font_size": 14.0,
+                  "font_weight": 400,
+                  "font_family": "Helvetica",
+                  "corner_radius_spec": {
+                    "scalar": 25.0
+                  },
+                  "padding_top": 12.0,
+                  "padding_right": 12.0,
+                  "padding_bottom": 12.0,
+                  "padding_left": 12.0,
+                  "align": "left"
+                },
+                "align": "left",
+                "sizing": "HUG",
+                "padding": [
+                  2,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "id": "2833:1702",
+            "name": "mj-column",
+            "width": 145,
+            "style": {
+              "vertical_align": "middle",
+              "sizing": "FIXED"
+            },
+            "children": [
+              {
+                "type": "button",
+                "id": "2833:1704",
+                "name": "mj-button",
+                "button": {
+                  "node_id": "2833:1704",
+                  "text": "Amsterdam",
+                  "width": 96.0,
+                  "height": 40.0,
+                  "border_radius": 25.0,
+                  "fill_color": "#222222",
+                  "text_color": "#ffffff",
+                  "font_size": 14.0,
+                  "font_weight": 400,
+                  "font_family": "Helvetica",
+                  "corner_radius_spec": {
+                    "scalar": 25.0
+                  },
+                  "padding_top": 12.0,
+                  "padding_right": 12.0,
+                  "padding_bottom": 12.0,
+                  "padding_left": 12.0,
+                  "align": "left"
+                },
+                "align": "left",
+                "sizing": "HUG",
+                "padding": [
+                  2,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "id": "2833:1706",
+            "name": "mj-column",
+            "width": 267,
+            "style": {
+              "vertical_align": "middle",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "button",
+                "id": "2833:1708",
+                "name": "mj-button",
+                "button": {
+                  "node_id": "2833:1708",
+                  "text": "Seoul",
+                  "width": 60.0,
+                  "height": 40.0,
+                  "border_radius": 25.0,
+                  "fill_color": "#222222",
+                  "text_color": "#ffffff",
+                  "font_size": 14.0,
+                  "font_weight": 400,
+                  "font_family": "Helvetica",
+                  "corner_radius_spec": {
+                    "scalar": 25.0
+                  },
+                  "padding_top": 12.0,
+                  "padding_right": 12.0,
+                  "padding_bottom": 12.0,
+                  "padding_left": 12.0,
+                  "align": "left"
+                },
+                "align": "left",
+                "sizing": "HUG",
+                "padding": [
+                  2,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "2833:1710",
+        "name": "mj-section",
+        "style": {
+          "sizing": "FILL"
+        },
+        "children": [
+          {
+            "type": "column",
+            "id": "2833:1711",
+            "name": "mj-column",
+            "width": 137,
+            "style": {
+              "vertical_align": "top",
+              "sizing": "FIXED"
+            },
+            "children": [
+              {
+                "type": "button",
+                "id": "2833:1713",
+                "name": "mj-button",
+                "button": {
+                  "node_id": "2833:1713",
+                  "text": "Singapore",
+                  "width": 88.0,
+                  "height": 40.0,
+                  "border_radius": 25.0,
+                  "fill_color": "#222222",
+                  "text_color": "#ffffff",
+                  "font_size": 14.0,
+                  "font_weight": 400,
+                  "font_family": "Helvetica",
+                  "corner_radius_spec": {
+                    "scalar": 25.0
+                  },
+                  "padding_top": 12.0,
+                  "padding_right": 12.0,
+                  "padding_bottom": 12.0,
+                  "padding_left": 12.0,
+                  "align": "left"
+                },
+                "align": "left",
+                "sizing": "HUG"
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "id": "2833:1715",
+            "name": "mj-column",
+            "width": 144,
+            "style": {
+              "vertical_align": "top",
+              "sizing": "FIXED"
+            },
+            "children": [
+              {
+                "type": "button",
+                "id": "2833:1717",
+                "name": "mj-button",
+                "button": {
+                  "node_id": "2833:1717",
+                  "text": "Hong Kong",
+                  "width": 95.0,
+                  "height": 40.0,
+                  "border_radius": 25.0,
+                  "fill_color": "#222222",
+                  "text_color": "#ffffff",
+                  "font_size": 14.0,
+                  "font_weight": 400,
+                  "font_family": "Helvetica",
+                  "corner_radius_spec": {
+                    "scalar": 25.0
+                  },
+                  "padding_top": 12.0,
+                  "padding_right": 12.0,
+                  "padding_bottom": 12.0,
+                  "padding_left": 12.0,
+                  "align": "left"
+                },
+                "align": "left",
+                "sizing": "HUG"
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "id": "2833:1719",
+            "name": "mj-column",
+            "width": 109,
+            "style": {
+              "vertical_align": "top",
+              "sizing": "FIXED"
+            },
+            "children": [
+              {
+                "type": "button",
+                "id": "2833:1721",
+                "name": "mj-button",
+                "button": {
+                  "node_id": "2833:1721",
+                  "text": "Berlin",
+                  "width": 60.0,
+                  "height": 40.0,
+                  "border_radius": 25.0,
+                  "fill_color": "#222222",
+                  "text_color": "#ffffff",
+                  "font_size": 14.0,
+                  "font_weight": 400,
+                  "font_family": "Helvetica",
+                  "corner_radius_spec": {
+                    "scalar": 25.0
+                  },
+                  "padding_top": 12.0,
+                  "padding_right": 12.0,
+                  "padding_bottom": 12.0,
+                  "padding_left": 12.0,
+                  "align": "left"
+                },
+                "align": "left",
+                "sizing": "HUG"
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "id": "2833:1723",
+            "name": "mj-column",
+            "width": 162,
+            "style": {
+              "vertical_align": "top",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "button",
+                "id": "2833:1725",
+                "name": "mj-button",
+                "button": {
+                  "node_id": "2833:1725",
+                  "text": "Taipei",
+                  "width": 61.0,
+                  "height": 40.0,
+                  "border_radius": 25.0,
+                  "fill_color": "#222222",
+                  "text_color": "#ffffff",
+                  "font_size": 14.0,
+                  "font_weight": 400,
+                  "font_family": "Helvetica",
+                  "corner_radius_spec": {
+                    "scalar": 25.0
+                  },
+                  "padding_top": 12.0,
+                  "padding_right": 12.0,
+                  "padding_bottom": 12.0,
+                  "padding_left": 12.0,
+                  "align": "left"
+                },
+                "align": "left",
+                "sizing": "HUG"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "wrapper",
+    "id": "2833:1727",
+    "name": "mj-wrapper",
+    "style": {
+      "background_color": "#f7f7f7",
+      "padding": [
+        16,
+        0,
+        16,
+        0
+      ],
+      "sizing": "FIXED"
+    },
+    "children": [
+      {
+        "type": "section",
+        "id": "2833:1728",
+        "name": "mj-section",
+        "style": {
+          "sizing": "FILL"
+        },
+        "children": [
+          {
+            "type": "column",
+            "id": "2833:1729",
+            "name": "mj-column",
+            "width": 200,
+            "style": {
+              "vertical_align": "top",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "image",
+                "id": "2833:1731",
+                "name": "mj-image",
+                "image": {
+                  "node_id": "2833:1731",
+                  "node_name": "mj-image",
+                  "width": 200.0,
+                  "height": 141.0,
+                  "export_node_id": "2833:1730"
+                },
+                "alt": "Content image",
+                "sizing": "FILL"
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "id": "2833:1732",
+            "name": "mj-column",
+            "width": 200,
+            "style": {
+              "vertical_align": "top",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "image",
+                "id": "2833:1734",
+                "name": "mj-image",
+                "image": {
+                  "node_id": "2833:1734",
+                  "node_name": "mj-image",
+                  "width": 200.0,
+                  "height": 141.0,
+                  "export_node_id": "2833:1733"
+                },
+                "alt": "Content image",
+                "sizing": "FILL"
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "id": "2833:1735",
+            "name": "mj-column",
+            "width": 200,
+            "style": {
+              "vertical_align": "top",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "image",
+                "id": "2833:1737",
+                "name": "mj-image",
+                "image": {
+                  "node_id": "2833:1737",
+                  "node_name": "mj-image",
+                  "width": 200.0,
+                  "height": 141.0,
+                  "export_node_id": "2833:1736"
+                },
+                "alt": "Content image",
+                "sizing": "FILL"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "wrapper",
+    "id": "2833:1738",
+    "name": "mj-wrapper",
+    "style": {
+      "background_color": "#000000",
+      "padding": [
+        40,
+        44,
+        40,
+        44
+      ],
+      "sizing": "FIXED"
+    },
+    "children": [
+      {
+        "type": "section",
+        "id": "2833:1739",
+        "name": "mj-section",
+        "style": {
+          "sizing": "FILL"
+        },
+        "children": [
+          {
+            "type": "column",
+            "id": "2833:1740",
+            "name": "mj-column",
+            "width": 512,
+            "style": {
+              "vertical_align": "middle",
+              "sizing": "FILL"
+            },
+            "children": [
+              {
+                "type": "text",
+                "id": "2833:1742",
+                "name": "mj-text",
+                "text": {
+                  "node_id": "2833:1742",
+                  "content": "Contact Us        Instagram        Facebook        Strava",
+                  "font_size": 14.0,
+                  "font_family": "Helvetica",
+                  "font_weight": 400,
+                  "line_height": 16.0986328125,
+                  "letter_spacing": 0.0,
+                  "color": "#ffffff",
+                  "text_align": "left",
+                  "role_hint": "body",
+                  "style_runs": [
+                    {
+                      "start": 0,
+                      "end": 10,
+                      "underline": true
+                    },
+                    {
+                      "start": 18,
+                      "end": 27,
+                      "underline": true
+                    },
+                    {
+                      "start": 35,
+                      "end": 43,
+                      "underline": true,
+                      "link_url": "https://emaillove.com/email-inspiration-from-maap?action=email-cleaned#"
+                    },
+                    {
+                      "start": 43,
+                      "end": 44,
+                      "underline": true
+                    },
+                    {
+                      "start": 51,
+                      "end": 57,
+                      "underline": true,
+                      "link_url": "https://emaillove.com/email-inspiration-from-maap?action=email-cleaned#"
+                    }
+                  ]
+                },
+                "role": "body",
+                "font_stack": [
+                  "Helvetica",
+                  "Arial",
+                  "sans-serif"
+                ]
+              },
+              {
+                "type": "text",
+                "id": "2833:1744",
+                "name": "mj-text",
+                "text": {
+                  "node_id": "2833:1744",
+                  "content": "No longer want to receive these emails? You can unsubscribe here.",
+                  "font_size": 12.0,
+                  "font_family": "Helvetica",
+                  "font_weight": 400,
+                  "line_height": 16.0,
+                  "letter_spacing": 0.0,
+                  "color": "#ffffff",
+                  "text_align": "left",
+                  "role_hint": "body",
+                  "style_runs": [
+                    {
+                      "start": 0,
+                      "end": 48
+                    },
+                    {
+                      "start": 48,
+                      "end": 64,
+                      "color_hex": "#222222",
+                      "font_size": 12.0,
+                      "link_url": "https://emaillove.com/email-inspiration-from-maap?action=email-cleaned#"
+                    },
+                    {
+                      "start": 64,
+                      "end": 65,
+                      "color_hex": "#222222"
+                    }
+                  ]
+                },
+                "role": "body",
+                "font_stack": [
+                  "Helvetica",
+                  "Arial",
+                  "sans-serif"
+                ],
+                "padding": [
+                  64,
+                  0,
+                  0,
+                  0
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
