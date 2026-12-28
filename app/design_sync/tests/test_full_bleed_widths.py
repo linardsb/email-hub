@@ -123,7 +123,7 @@ def test_design_card_keeps_its_width_as_the_cap() -> None:
         node_name="mj-section",
         width=640,
         texts=[TextBlock("t", "Member 1234")],
-        images=[ImagePlaceholder("logo", "logo", width=600, height=100)],
+        images=[ImagePlaceholder(f"i{w}", "logo", width=w, height=100) for w in (600, 560)],
         is_physical_card_surface=True,
         inner_bg="#FFFFFF",
     )
@@ -133,6 +133,7 @@ def test_design_card_keeps_its_width_as_the_cap() -> None:
     card = _visible_tables(html)[1]
     assert 'width="600" align="center"' in card
     assert "width:100%;max-width:600px;" in card
+    assert "max-width:560px;margin:0 auto;" in html
 
 
 def test_design_width_on_a_seed_card_is_the_cap() -> None:
@@ -201,3 +202,18 @@ def test_narrow_image_under_a_full_width_one_is_centred_in_a_600_email() -> None
     html = ComponentRenderer(container_width=600).render_section(match).html
     centred = ["margin:0 auto" in img for img in re.findall(r"<img\b[^>]*>", html)]
     assert centred == [False, True]
+
+
+def test_image_stacked_under_a_logo_is_centred() -> None:
+    section = EmailSection(
+        section_type=EmailSectionType.HEADER,
+        node_id="stack",
+        node_name="mj-section",
+        width=640,
+        images=[ImagePlaceholder(f"i{n}", "mj-image", width=560, height=100) for n in range(2)],
+    )
+    match = match_section(section, 0, container_width=640)
+    assert match.component_slug == "logo-header"
+    html = ComponentRenderer(container_width=640).render_section(match).html
+    stacked = re.findall(r"<img\b[^>]*>", html)[1]
+    assert "margin:0 auto" in stacked

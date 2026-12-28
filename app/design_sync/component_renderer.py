@@ -298,8 +298,8 @@ _OUTLOOK_ONLY_BLOCK_RE = re.compile(r"<!--\[if (?!!)[^\]]*mso[^\]]*\]>.*?<!\[end
 _OUTLOOK_ONLY_BLOCK_OR_TABLE_RE = re.compile(
     rf"{_OUTLOOK_ONLY_BLOCK_RE.pattern}|<table\b[^>]*>", re.DOTALL
 )
-# Rule 11 sizes a card from the design and marks it ``align`` + ``wf``; no seed's
-# full-bleed table carries both.
+# Rule 11 sizes a card from the design and marks it ``align`` + ``wf``; no seed the
+# matcher picks has a full-bleed table with both.
 _DESIGN_CARD_RE = re.compile(
     r'(?=[^>]*\balign="center")(?=[^>]*\bclass="(?:[^"]*\s)?wf[\s"])'
     r'[^>]*(?:\bwidth="|[\s";]width:\s*)(600|640)(?!\d)'
@@ -825,8 +825,9 @@ class ComponentRenderer:
         result_html = self._fit_full_bleed_widths(result_html, self._container_width)
 
         # 3a. An image the design draws narrower than its box keeps its margins
-        # (a split-row cell is already as narrow as its image)
-        if match.component_slug == "full-width-image" and match.section.peel_row_id is None:
+        # (cells of a split row are laid out by ``render_peel_row``)
+        stacks_images = match.component_slug in ("full-width-image", "logo-header")
+        if stacks_images and match.section.peel_row_id is None:
             result_html = self._centre_narrow_images(result_html, match.section)
 
         # 3b. A8 (Phase 53 D2): per-column widths from measured design fractions
