@@ -1,11 +1,20 @@
-"""Section-level conversion cache for incremental design-to-email conversion."""
+"""Section-level conversion cache for incremental design-to-email conversion.
+
+On the HTML path a key covers one render unit: every field of its
+``ComponentMatch`` (or ``RepeatingGroup`` plus member matches, or peeled-row
+matches). On the MJML path one key covers the whole conversion: every field of
+every ``EmailSection``. ``_canonical`` walks both; only ``_UNHASHED_FIELDS``
+are left out. Both add the conversion scope: colour, dark colour, typography
+and spacing tokens, container width and target clients.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, fields, is_dataclass
+from enum import Enum
+from typing import cast
 
 from redis.exceptions import RedisError
 
@@ -59,60 +68,84 @@ def _round_float(v: float | None, decimals: int = 2) -> float | None:
     return round(v, decimals)
 
 
-def _section_to_canonical(section: EmailSection) -> dict[str, Any]:
-    """Build a canonical dict from an EmailSection for hashing."""
-    return {
-        "node_id": section.node_id,
-        "section_type": section.section_type.value,
-        "bg_color": section.bg_color,
-        "width": _round_float(section.width),
-        "height": _round_float(section.height),
-        "column_layout": section.column_layout.value,
-        "column_count": section.column_count,
-        "padding_top": _round_float(section.padding_top),
-        "padding_right": _round_float(section.padding_right),
-        "padding_bottom": _round_float(section.padding_bottom),
-        "padding_left": _round_float(section.padding_left),
-        "item_spacing": _round_float(section.item_spacing),
-        "texts": [
-            {
-                "node_id": t.node_id,
-                "content": t.content,
-                "font_size": _round_float(t.font_size),
-                "font_weight": t.font_weight,
-                "font_family": t.font_family,
-                "is_heading": t.is_heading,
-            }
-            for t in section.texts
-        ],
-        "images": [
-            {
-                "node_id": img.node_id,
-                "width": _round_float(img.width),
-                "height": _round_float(img.height),
-            }
-            for img in section.images
-        ],
-        "buttons": [
-            {"node_id": b.node_id, "text": b.text, "align": b.align} for b in section.buttons
-        ],
-    }
+# Fields of the render input that never reach the cached HTML. Positions shift
+# on every reflow above a section, so hashing them would miss on every reflow.
+# Neither is read by component_matcher, component_renderer, mjml_template_engine,
+# sibling_detector, tree_bridge or custom_component_generator (grep, #581).
+# After matching, x_position is read only by the peel-row sort in
+# converter_service, and that order is part of the row key (members are walked
+# sorted); y_position only by bgcolor_propagator, which runs on the assembled
+# parts after the cache. ContentRow.y is absolute too but stays in the key: the
+# matcher reads it, and an exclusion needs proof the HTML cannot move.
+_UNHASHED_FIELDS: frozenset[tuple[type, str]] = frozenset(
+    {(EmailSection, "y_position"), (EmailSection, "x_position")}
+)
 
 
-def _tokens_to_canonical(tokens: ExtractedTokens) -> dict[str, Any]:
-    """Build a canonical dict from tokens for hashing (only style-affecting fields)."""
-    return {
-        "colors": sorted([c.hex for c in tokens.colors]),
-        "dark_colors": sorted([c.hex for c in tokens.dark_colors]),
-        "typography": sorted(
-            [
-                {"family": t.family, "size": _round_float(t.size), "weight": t.weight}
-                for t in tokens.typography
-            ],
-            key=lambda x: (x["family"], str(x["size"]), x["weight"]),
-        ),
-        "spacing": sorted(round(s.value, 2) for s in tokens.spacing),
+def _canonical(value: object) -> object:
+    """Return a JSON-ready canonical form of a render input, walking every field.
+
+    Dataclasses are walked through ``dataclasses.fields``, so a field added to
+    the section model reaches the key without a hand list. A value of any type
+    not handled here raises ``TypeError`` rather than being skipped.
+    """
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, float):
+        return _round_float(value)
+    if value is None or isinstance(value, bool | int | str):
+        return value
+    if is_dataclass(value) and not isinstance(value, type):
+        canonical: dict[str, object] = {"__type__": type(value).__name__}
+        for f in fields(value):
+            if (type(value), f.name) not in _UNHASHED_FIELDS:
+                canonical[f.name] = _canonical(getattr(value, f.name))
+        return canonical
+    if isinstance(value, list | tuple):
+        return [_canonical(v) for v in cast("list[object] | tuple[object, ...]", value)]
+    if isinstance(value, dict):
+        return {str(k): _canonical(v) for k, v in cast("dict[object, object]", value).items()}
+    raise TypeError(f"unhashable cache input: {type(value).__name__}")
+
+
+def compute_cache_scope(
+    tokens: ExtractedTokens,
+    *,
+    container_width: int,
+    target_clients: list[str] | None = None,
+) -> str:
+    """Hash the conversion-wide inputs every render key shares.
+
+    Token lists keep their order: palette roles and text styles are picked by
+    name, then by position (``convert_colors_to_palette``, ``convert_typography``).
+    The other token fields are left out because no cached output reads them from
+    here; gradients reach the HTML through the ``ComponentMatch``.
+    """
+    canonical: dict[str, object] = {
+        "colors": _canonical(tokens.colors),
+        "dark_colors": _canonical(tokens.dark_colors),
+        "typography": _canonical(tokens.typography),
+        "spacing": _canonical(tokens.spacing),
+        "container_width": container_width,
+        "target_clients": sorted(target_clients) if target_clients else [],
     }
+    raw = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def compute_render_key(scope: str, *parts: object) -> str:
+    """Hash one render unit: the scope plus every field of what the renderer reads.
+
+    A solo section passes its ``ComponentMatch``, a repeating group passes the
+    ``RepeatingGroup`` and its member matches, a peeled row its x-sorted member
+    matches. Only ``_UNHASHED_FIELDS`` are left out.
+    """
+    raw = json.dumps(
+        {"scope": scope, "parts": [_canonical(p) for p in parts]},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 def compute_section_hash(
@@ -124,17 +157,13 @@ def compute_section_hash(
 ) -> str:
     """Compute a deterministic SHA-256 hash for a section + its conversion context.
 
-    The hash captures all inputs that affect the rendered output:
-    section content, design tokens, container width, and target clients.
+    Covers every field of the section (except ``_UNHASHED_FIELDS``), the design
+    tokens, container width and target clients. The MJML path keys on it.
     """
-    canonical: dict[str, Any] = {
-        "section": _section_to_canonical(section),
-        "tokens": _tokens_to_canonical(tokens),
-        "container_width": container_width,
-        "target_clients": sorted(target_clients) if target_clients else [],
-    }
-    raw = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(raw.encode()).hexdigest()
+    scope = compute_cache_scope(
+        tokens, container_width=container_width, target_clients=target_clients
+    )
+    return compute_render_key(scope, section)
 
 
 _REDIS_KEY_PREFIX = "section_cache"

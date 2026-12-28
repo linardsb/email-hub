@@ -183,7 +183,7 @@ class TestRenderPhase:
             warnings=[],
             container_width=600,
             connection_id=None,
-            section_hashes=None,
+            cache_scope=None,
         )
 
         assert isinstance(render, RenderPhase)
@@ -201,7 +201,7 @@ class TestRenderPhase:
             warnings=[],
             container_width=600,
             connection_id=None,
-            section_hashes=None,
+            cache_scope=None,
         )
 
         assert render.section_parts == []
@@ -238,7 +238,7 @@ class TestAssemblePhase:
             compat=compat,
             container_width=600,
             connection_id=None,
-            section_hashes=None,
+            cache_scope=None,
         )
 
         assert isinstance(result, ConversionResult)
@@ -272,7 +272,7 @@ class TestAssemblePhase:
             compat=ConverterCompatibility(target_clients=None),
             container_width=600,
             connection_id="conn-1",
-            section_hashes={"node_0": "hash"},
+            cache_scope="scope",
         )
 
         assert result.cache_hit_rate == pytest.approx(0.75)  # pyright: ignore[reportUnknownMemberType]
@@ -297,7 +297,7 @@ class TestAssemblePhase:
             compat=compat,
             container_width=600,
             connection_id=None,
-            section_hashes=None,
+            cache_scope=None,
         )
 
         # max-width was warned during assemble (compat has targets)

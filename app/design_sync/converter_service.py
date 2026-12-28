@@ -38,6 +38,8 @@ from app.design_sync.sanitizers import _has_visible_content, _sanitize_css_value
 from app.design_sync.section_cache import (
     SectionCache,
     SectionCacheEntry,
+    compute_cache_scope,
+    compute_render_key,
     compute_section_hash,
     get_section_cache,
 )
@@ -376,17 +378,13 @@ class DesignConverterService:
             logger.warning("design_sync.convert_document_no_sections")
             return ConversionResult(html="", sections_count=0, warnings=["No sections found"])
 
-        # Compute section hashes for caching (sync/memory-only path)
-        section_hashes: dict[str, str] | None = None
+        # Conversion-wide part of every render key (sync/memory-only path);
+        # None means caching is off for this conversion.
+        cache_scope: str | None = None
         if connection_id and get_settings().design_sync.section_cache_enabled:
-            from app.design_sync.section_cache import compute_section_hash
-
-            section_hashes = {
-                s.node_id: compute_section_hash(
-                    s, tokens, container_width=container_width, target_clients=target_clients
-                )
-                for s in layout.sections
-            }
+            cache_scope = compute_cache_scope(
+                tokens, container_width=container_width, target_clients=target_clients
+            )
 
         if use_components:
             return self._convert_with_components(
@@ -398,7 +396,7 @@ class DesignConverterService:
                 container_width=container_width,
                 image_urls=image_urls,
                 connection_id=connection_id,
-                section_hashes=section_hashes,
+                cache_scope=cache_scope,
                 global_design_image=global_design_image,
                 output_format=output_format,
                 design_system=design_system,
@@ -631,7 +629,7 @@ class DesignConverterService:
         container_width: int,
         image_urls: dict[str, str] | None = None,
         connection_id: str | None = None,
-        section_hashes: dict[str, str] | None = None,
+        cache_scope: str | None = None,
         global_design_image: bytes | None = None,
         output_format: Literal["html", "tree"] = "html",
         design_system: DesignSystem | None = None,
@@ -662,7 +660,7 @@ class DesignConverterService:
             warnings=warnings,
             container_width=container_width,
             connection_id=connection_id,
-            section_hashes=section_hashes,
+            cache_scope=cache_scope,
         )
         return self._assemble_phase(
             match=match,
@@ -672,7 +670,7 @@ class DesignConverterService:
             compat=compat,
             container_width=container_width,
             connection_id=connection_id,
-            section_hashes=section_hashes,
+            cache_scope=cache_scope,
         )
 
     # ── Phase 1: match ────────────────────────────────────────────────
@@ -803,19 +801,28 @@ class DesignConverterService:
     # ── Phase 2: render ───────────────────────────────────────────────
 
     @staticmethod
+    def _lookup_section_cache(
+        cache: SectionCache | None,
+        connection_id: str | None,
+        cache_scope: str | None,
+        *parts: object,
+    ) -> tuple[str | None, SectionCacheEntry | None]:
+        """Key one render unit on what it renders and look it up; (None, None) when off."""
+        if cache is None or connection_id is None or cache_scope is None:
+            return None, None
+        key = compute_render_key(cache_scope, *parts)
+        return key, cache.get_sync(connection_id, key)
+
+    @staticmethod
     def _store_section_cache(
         cache: SectionCache | None,
         connection_id: str | None,
-        section_hashes: dict[str, str] | None,
-        node_id: str,
+        section_hash: str | None,
         html: str,
         images: list[dict[str, str]],
     ) -> None:
-        """Persist a rendered section into the section cache when caching is active."""
-        if cache is None or connection_id is None or not section_hashes:
-            return
-        section_hash = section_hashes.get(node_id)
-        if section_hash is None:
+        """Persist a rendered unit into the section cache when caching is active."""
+        if cache is None or connection_id is None or section_hash is None:
             return
         entry = SectionCacheEntry(
             html=html,
@@ -832,21 +839,14 @@ class DesignConverterService:
         warnings: list[str],
         container_width: int,
         connection_id: str | None,
-        section_hashes: dict[str, str] | None,
+        cache_scope: str | None,
     ) -> RenderPhase:
         """Render each match (cache-aware), then run bgcolor propagation (Phase 41.2)."""
         from app.design_sync.component_renderer import ComponentRenderer
 
         ds_settings = get_settings().design_sync
 
-        cache: SectionCache | None = None
-        cached_entries: dict[str, SectionCacheEntry] = {}
-        if connection_id and section_hashes:
-            cache = get_section_cache()
-            for node_id, section_hash in section_hashes.items():
-                entry = cache.get_sync(connection_id, section_hash)
-                if entry is not None:
-                    cached_entries[node_id] = entry
+        cache: SectionCache | None = get_section_cache() if connection_id and cache_scope else None
 
         hit_count = 0
         miss_count = 0
@@ -874,8 +874,9 @@ class DesignConverterService:
                     for inner_idx, inner in enumerate(match.matches)
                     if match.group_map.get(inner_idx) is group
                 ]
-                first_nid = group_matches[0].section.node_id
-                group_cached = cached_entries.get(first_nid)
+                group_key, group_cached = self._lookup_section_cache(
+                    cache, connection_id, cache_scope, group, group_matches
+                )
                 if group_cached is not None:
                     section_parts.append(group_cached.html)
                     all_images.extend(group_cached.images)
@@ -887,12 +888,7 @@ class DesignConverterService:
                 all_images.extend(rendered_group.images)
                 miss_count += len(group_matches)
                 self._store_section_cache(
-                    cache,
-                    connection_id,
-                    section_hashes,
-                    first_nid,
-                    rendered_group.html,
-                    rendered_group.images,
+                    cache, connection_id, group_key, rendered_group.html, rendered_group.images
                 )
                 continue
 
@@ -913,10 +909,11 @@ class DesignConverterService:
                             mm.section.x_position if mm.section.x_position is not None else 0.0
                         )
                     )
-                    # Cache read-back mirrors the group path: the composed row
-                    # is stored under the first member's node id below. The
+                    # The composed row is keyed on all members in x order. The
                     # spacer is not part of the stored html, so re-append it.
-                    row_cached = cached_entries.get(row_matches[0].section.node_id)
+                    row_key, row_cached = self._lookup_section_cache(
+                        cache, connection_id, cache_scope, row_matches
+                    )
                     if row_cached is not None:
                         section_parts.append(row_cached.html)
                         all_images.extend(row_cached.images)
@@ -932,14 +929,7 @@ class DesignConverterService:
                     section_parts.append(row.html)
                     all_images.extend(row.images)
                     miss_count += len(row_matches)
-                    self._store_section_cache(
-                        cache,
-                        connection_id,
-                        section_hashes,
-                        row_matches[0].section.node_id,
-                        row.html,
-                        row.images,
-                    )
+                    self._store_section_cache(cache, connection_id, row_key, row.html, row.images)
                     last_spacing = row_matches[-1].spacing_after
                     if last_spacing and last_spacing > 0:
                         section_parts.append(_render_spacer(container_width, int(last_spacing)))
@@ -947,8 +937,9 @@ class DesignConverterService:
                 # Singleton row id (defensive — stamping requires >1 member):
                 # fall through to the solo render below.
 
-            node_id = m.section.node_id
-            cached_entry = cached_entries.get(node_id)
+            solo_key, cached_entry = self._lookup_section_cache(
+                cache, connection_id, cache_scope, m
+            )
             if cached_entry is not None:
                 section_parts.append(cached_entry.html)
                 all_images.extend(cached_entry.images)
@@ -974,7 +965,7 @@ class DesignConverterService:
                 all_images.extend(rendered.images)
                 miss_count += 1
                 self._store_section_cache(
-                    cache, connection_id, section_hashes, node_id, rendered.html, rendered.images
+                    cache, connection_id, solo_key, rendered.html, rendered.images
                 )
 
             if m.spacing_after and m.spacing_after > 0:
@@ -1015,7 +1006,7 @@ class DesignConverterService:
         compat: ConverterCompatibility,
         container_width: int,
         connection_id: str | None,
-        section_hashes: dict[str, str] | None,
+        cache_scope: str | None,
     ) -> ConversionResult:
         """Build the final HTML shell, run quality contracts, emit cache stats."""
         sections_html = "\n".join(render.section_parts)
@@ -1049,7 +1040,7 @@ class DesignConverterService:
 
         total = render.hit_count + render.miss_count
         cache_hit_rate: float | None = None
-        if total > 0 and connection_id and section_hashes:
+        if total > 0 and connection_id and cache_scope:
             cache_hit_rate = render.hit_count / total
             logger.info(
                 "design_sync.conversion_cache_stats",

@@ -493,7 +493,7 @@ DesignFileStructure
 ```python
 def _detect_column_layout_with_groups(node, convention) -> tuple[ColumnLayout, int, list[ColumnGroup]]:
     # Returns: (layout_type, column_count, column_groups)
-    
+
 # ColumnGroup contains:
 #   column_idx: int
 #   texts: list[TextBlock]
@@ -788,7 +788,7 @@ ComponentMatch
 
 ```python
 async def _convert_with_components(
-    layout, tokens, image_urls, connection_id, section_hashes
+    layout, tokens, image_urls, connection_id, cache_scope
 ) -> ConversionResult
 ```
 
@@ -797,8 +797,8 @@ list[RenderedSection]
   │
   ├── 1. Match all sections → list[ComponentMatch]
   │
-  ├── 2. Check section cache (memory + Redis)
-  │     Key: (connection_id, section_hash)
+  ├── 2. Check section cache (memory only)
+  │     Key: (connection_id, render key of the solo match, repeating group or peeled row)
   │     Hit → use cached HTML
   │     Miss → render via ComponentRenderer
   │
@@ -1540,7 +1540,7 @@ DIVIDER | SPACER | NAV | UNKNOWN
 |---------|---------|-------------|
 | `figma_variables_enabled` | `True` | Fetch Figma Variables API |
 | `opacity_composite_bg` | `"#FFFFFF"` | Background for opacity compositing |
-| `section_cache_enabled` | `True` | Enable memory + Redis section cache |
+| `section_cache_enabled` | `True` | Enable the section cache (memory; Redis too for MJML) |
 | `bgcolor_propagation_enabled` | `True` | Propagate section background colors |
 | `webhook_debounce_seconds` | — | Debounce window for Figma webhooks |
 
@@ -1585,12 +1585,14 @@ DIVIDER | SPACER | NAV | UNKNOWN
 
 ### Section-Level Cache
 
-| Layer | Key | TTL | Max Size |
-|-------|-----|-----|----------|
-| Memory | `(connection_id, section_hash)` | Session | Unbounded |
-| Redis | `(connection_id, section_hash)` | Configurable | Configurable |
+| Layer | Holds | Key | TTL | Max Size |
+|-------|-------|-----|-----|----------|
+| Memory | HTML path: one entry per solo section, group or peeled row. MJML path: one entry per whole conversion | `(connection_id, render key)`, or the MJML key below | None: an entry goes on eviction, process restart or the admin clear | `section_cache_memory_max` entries (default 500), least recently used evicted first |
+| Redis | Whole MJML conversions only | `(connection_id, MJML key)`: SHA256 of all the section hashes in order | `section_cache_redis_ttl` (default 3600 s) | No limit set by the app |
 
-**Section hash:** SHA256 of (section content + tokens + target_clients)
+**Render key:** SHA256 of the conversion scope plus every field of the renderer's input, walked by `section_cache._canonical`: the `ComponentMatch` for a solo section, the `RepeatingGroup` and its member matches for a group, the x-sorted member matches for a peeled row. Only `EmailSection.y_position` and `x_position` are left out (`_UNHASHED_FIELDS`). The section hashes behind the MJML key come from `compute_section_hash`: the same scope and the same walk, over each `EmailSection`.
+
+**Conversion scope:** SHA256 of container width, target clients and four token lists (`colors`, `dark_colors`, `typography`, `spacing`), with every field of each token and in list order, because palette roles and text styles are chosen by name and then by position (`compute_cache_scope`).
 
 ### VLM Result Cache
 
