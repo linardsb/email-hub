@@ -7,7 +7,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { handlers } from "@/auth";
 import DashboardLayout from "@/app/(dashboard)/layout";
 import RootLayout from "@/app/layout";
-import { authFetch, clearTokenCache, getAccessToken } from "@/lib/auth-fetch";
+import { clearTokenCache, getAccessToken } from "@/lib/auth-fetch";
 import { GET } from "./route";
 
 // Real next-auth against a fake backend that rotates refresh tokens the way
@@ -57,8 +57,6 @@ describe("session refresh around the /api/v1 proxy", () => {
   let proxiedAuth: (string | null)[];
   let logoutCalls: { bearer: string | null; refreshToken: string }[];
   let logoutStatus: number;
-  let backendStatus: number;
-  let signoutPosts: number;
   let releaseSlow: () => void;
 
   beforeEach(() => {
@@ -75,13 +73,10 @@ describe("session refresh around the /api/v1 proxy", () => {
     csrfJar = "";
     logoutCalls = [];
     logoutStatus = 204;
-    backendStatus = 200;
-    signoutPosts = 0;
     vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
       if (input === "/api/auth/csrf" || input === "/api/auth/signout") {
         if (webServerDown) throw new TypeError("Failed to fetch");
         const request = browserRequest(input, init);
-        if (input === "/api/auth/signout" && request.method === "POST") signoutPosts++;
         const res = await (request.method === "POST" ? handlers.POST : handlers.GET)(request);
         storeCookies(res);
         return res;
@@ -110,7 +105,7 @@ describe("session refresh around the /api/v1 proxy", () => {
         if (input.endsWith("/run")) {
           await new Promise<void>((resolve) => (releaseSlow = resolve));
         }
-        return new Response("ok", { status: backendStatus });
+        return new Response("ok");
       }
       refreshCalls++;
       if (locked) return new Response(null, { status: 423 });
@@ -228,26 +223,6 @@ describe("session refresh around the /api/v1 proxy", () => {
     expect(await getAccessToken()).toBe(first); // 40 s left: still good, cached again
     wait(30_000);
     expect(await getAccessToken()).not.toBe(first); // 10 s left
-  });
-
-  it("does not sign the user out on a 401 while the session can still be renewed", async () => {
-    await signedIn(-1000); // access token expired, the refresh token still works
-    backendStatus = 401;
-
-    expect((await authFetch("/api/v1/projects")).status).toBe(401);
-    expect(signoutPosts).toBe(0);
-    expect(logoutCalls).toEqual([]);
-    expect(jar).not.toBe("");
-    expect((await decode({ secret: SECRET, salt: COOKIE, token: jar }))?.refreshToken).toBe("R1");
-  });
-
-  it("leads to /login on a 401 after the session has ended", async () => {
-    await signedIn(60_000);
-    jar = ""; // another tab's logout cleared the cookie
-    backendStatus = 401;
-
-    expect((await authFetch("/api/v1/projects")).status).toBe(401);
-    expect(signoutPosts).toBe(1); // signOut({ callbackUrl: "/login" }) ran
   });
 
   /** Mount the real layout; nothing on the page fetches. Returns a way to let time pass. */

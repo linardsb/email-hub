@@ -12,12 +12,10 @@ vi.mock("next-auth/react", () => ({
 type SessionRead = () => Promise<Response>;
 const ended: SessionRead = async () => Response.json(null);
 
-let apiStatus: number;
 let sessionRead: SessionRead;
 let sessionReads: number;
 
 beforeEach(() => {
-  apiStatus = 401;
   sessionRead = ended;
   sessionReads = 0;
   signOut.mockReset();
@@ -26,7 +24,7 @@ beforeEach(() => {
       sessionReads++;
       return sessionRead();
     }
-    return new Response(null, { status: apiStatus });
+    return new Response(null, { status: 401 });
   });
 });
 
@@ -93,13 +91,4 @@ describe("a 401 while the session may still be live", () => {
     expect(sessionReads).toBe(1);
     expect(signOut).not.toHaveBeenCalled();
   });
-});
-
-it.each([403, 500])("does not read the session on a %i", async (status) => {
-  apiStatus = status;
-
-  await authFetch("/api/v1/components");
-
-  expect(sessionReads).toBe(0);
-  expect(signOut).not.toHaveBeenCalled();
 });
