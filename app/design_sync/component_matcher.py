@@ -1810,7 +1810,7 @@ def _card_image_row(img: ImagePlaceholder, image_urls: dict[str, str] | None, pa
     elif width < _STACK_NATURAL_WIDTH_MAX:
         size_css = f"width:{width}px;max-width:{width}px;"
     else:
-        size_css = f"width:100%;max-width:{width}px;margin:0 auto;"
+        size_css = f"width:100%;max-width:{width}px;"
     width_attr = f' width="{width}"' if width is not None else ""
     tag = (
         f'<img src="{html.escape(url)}" '

@@ -190,6 +190,23 @@ _TEXT_SLOT_HB_STYLE_RE = re.compile(
 _PADDING_SHORTHAND_VALUE_RE = re.compile(r"padding\s*:\s*([^;\"]+)")
 
 
+def _images_fill_section(section: EmailSection, container_width: int) -> bool:
+    """Whether every image spans the section's content box, so its place is known.
+
+    The converter records no x for an image, so one with room beside it could sit
+    anywhere. A stack with an image below the stacked-image pin (an icon) counts as
+    not filling. A split-row cell is already as narrow as its image.
+    """
+    widths = [img.width for img in section.images if img.width]
+    if len(widths) > 1 and min(widths) < _STACK_NATURAL_WIDTH_MAX:
+        return False
+    if section.peel_row_id is not None:
+        return True
+    left = 0 if section.padding_left is None else section.padding_left
+    right = 0 if section.padding_right is None else section.padding_right
+    return all(width > container_width - left - right - 1 for width in widths)
+
+
 def _section_has_explicit_h_padding(section: EmailSection) -> bool:
     """True when the design supplied left/right padding for the section (G2, M9).
 
@@ -821,14 +838,15 @@ class ComponentRenderer:
         # 2a. CE-11: a design-driven VML twin for every surviving template CTA.
         result_html = self._apply_vml_buttons(result_html, match)
 
-        # 3. Fit full-bleed table widths to the container and the box they sit in
-        result_html = self._fit_full_bleed_widths(result_html, self._container_width)
-
-        # 3a. An image the design draws narrower than its box keeps its margins
-        # (cells of a split row are laid out by ``render_peel_row``)
+        # 3. Fit full-bleed table widths to the container and the box they sit in.
+        # Images that leave room beside them keep the seed's centred 600 box.
         stacks_images = match.component_slug in ("full-width-image", "logo-header")
-        if stacks_images and match.section.peel_row_id is None:
-            result_html = self._centre_narrow_images(result_html, match.section)
+        images_fill = _images_fill_section(match.section, self._container_width)
+        result_html = self._fit_full_bleed_widths(
+            result_html, self._container_width, keep_cap=stacks_images and not images_fill
+        )
+        if stacks_images and images_fill and len(match.section.images) > 1:
+            result_html = self._pad_stacked_image_cells(result_html, match.section)
 
         # 3b. A8 (Phase 53 D2): per-column widths from measured design fractions
         result_html = self._apply_column_width_fractions(result_html, match)
@@ -2328,7 +2346,7 @@ class ComponentRenderer:
         result = self._PLACEHOLDER_IMG_RE.sub("", result)
         return self._PLACEHOLDER_HREF_RE.sub(r'\1=""', result)
 
-    def _fit_full_bleed_widths(self, html_str: str, width: int) -> str:
+    def _fit_full_bleed_widths(self, html_str: str, width: int, *, keep_cap: bool = False) -> str:
         """Fit a seed's full-bleed (600/640) table widths to where it renders.
 
         Seeds hardcode a full-bleed width of 600/640 as a ``width="…"``
@@ -2342,7 +2360,7 @@ class ComponentRenderer:
           width becomes ``100%``, so the table takes the width of the padded cell
           that holds it unless fixed columns inside hold it open (the document
           shell caps it at the container width), and ``max-width`` becomes the
-          container ``width``. ``<img>`` widths belong to ``_fill_image_slot``.
+          container ``width`` unless ``keep_cap``. ``<img>`` widths belong to ``_fill_image_slot``.
         - A card the design sized (Rule 11) keeps that width as its cap.
         """
 
@@ -2356,6 +2374,8 @@ class ComponentRenderer:
                     return tag.replace('style="', f'style="width:100%;max-width:{cap}px;', 1)
                 tag = re.sub(r'\bwidth="(?:600|640)"', 'width="100%"', block)
                 tag = re.sub(r"(?<![-\w])width:(\s*)(?:600|640)px", r"width:\g<1>100%", tag)
+                if keep_cap:
+                    return tag
                 return re.sub(r"max-width:(\s*)(?:600|640)px", rf"max-width:\g<1>{width}px", tag)
             # A VML button's width is the design's, already clamped (CE-11).
             if not block.startswith("<!--[if mso]>") or "<v:roundrect" in block:
@@ -2373,26 +2393,24 @@ class ComponentRenderer:
 
         return _OUTLOOK_ONLY_BLOCK_OR_TABLE_RE.sub(_fit, html_str)
 
-    def _centre_narrow_images(self, html_str: str, section: EmailSection) -> str:
-        """Centre each image drawn narrower than the section's content box.
+    def _pad_stacked_image_cells(self, html_str: str, section: EmailSection) -> str:
+        """Give every image cell the section's side padding.
 
-        The images are ``display:block``, so the cell's ``text-align`` does not
-        move them. In a 600 email, icons below the stacked-image pin keep their
-        place at the left (case 8).
+        The ``_cell`` override reaches the first ``<td>`` only. In the two seeds
+        that stack images full width, every styled ``<td>`` holds an image.
         """
-        left = 0 if section.padding_left is None else section.padding_left
-        right = 0 if section.padding_right is None else section.padding_right
-        box = self._container_width - left - right
-        smallest = _STACK_NATURAL_WIDTH_MAX if self._container_width <= 600 else 1
-        for img in section.images:
-            if img.width and smallest <= int(img.width) < box:
-                node = re.escape(html.escape(img.node_id))
-                html_str = re.sub(
-                    rf'(<img\b(?=[^>]*\bdata-node-id="{node}")[^>]*\bstyle=")([^"]*)',
-                    lambda m: m.group(1) + self._upsert_style_decl(m.group(2), "margin", "0 auto"),
-                    html_str,
-                )
-        return html_str
+
+        def _pad(match: re.Match[str]) -> str:
+            style = match.group(2)
+            for prop in ("padding_right", "padding_left"):
+                value = getattr(section, prop)
+                if value:
+                    style = self._upsert_style_decl(
+                        style, prop.replace("_", "-"), f"{int(value)}px"
+                    )
+            return match.group(1) + style
+
+        return re.sub(r'(<td\b[^>]*\bstyle=")([^"]*)', _pad, html_str)
 
     def _apply_column_width_fractions(self, html_str: str, match: ComponentMatch) -> str:
         """Rewrite column seed widths from measured design fractions (A8, 53 D2).
