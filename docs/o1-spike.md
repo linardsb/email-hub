@@ -14,10 +14,10 @@ their baseline. Conditions 2, 3 and 4 hold.
 | 1 No section below baseline by more than 0.005 | **Fail**: `2833:1687` -0.0172, `2833:1693` -0.0056 (observed). Held-out half not evaluated |
 | 2 maap's worst section improves by more than 0.005 | Pass: `2833:1697` 0.8429 to 0.9893, +0.1464 (observed) |
 | 3 Kill tests | Pass on maap: tests 1 and 2 observed, tests 3 and 4 inferred from the markup |
-| 4 No design-specific branch | Pass (observed: `grep -nE "maap\|kask\|2833" app/design_sync/dsl/*.py` finds nothing) |
+| 4 No design-specific branch | Pass: none of the builder or compiler is design-specific (observed: `grep -nE "maap\|kask\|2833" app/design_sync/dsl/*.py` finds nothing, and a separate session read the three files) |
 
-Both failures come from how the gate measures, not from a visible difference (see "Why two sections fail"). That does not
-change the verdict: the rule was fixed before the scores were read.
+Both failures come from how the gate measures, not from a wrong layout (see "Why two sections fail"). That does not change
+the verdict: the rule was fixed before the scores were read.
 
 ## Verdict rule (written before any score of the new path was read)
 
@@ -41,11 +41,11 @@ Only maap (case 5) is scored. The held-out design does not exist yet (#423 is no
 
 ## What was already known when the rule was written
 
-One score was read at planning, from hand-written MJML and not from this compiler, and it changed a rule of the spec:
+One pair of scores was read at planning, from hand-written MJML and not from this compiler, and it changed a rule of the spec:
 
 - maap's `2833:1660` holds six rows of "text + arrow". The spec said to stack such a row vertically (FR5). Hand-written MJML
   scored 0.9448 stacked and 0.9886 side by side, against a baseline of 0.9886 (observed at planning, 2026-12-28, pinned
-  image).
+  image; the plan's finding F4 is the only record, no log was kept).
 - FR5 was then changed to a side-by-side table row, which the spec already named as the fallback (N4). The rule keys on
   Figma structure, and the shape appears in all seven cases, 17 times (observed).
 - With the original FR5 this section would be 0.0438 below its baseline (derived: 0.9886 - 0.9448), so condition 1 would
@@ -57,7 +57,8 @@ The expected tree for maap was written to `app/design_sync/dsl/tests/golden/maap
 ## Scores
 
 maap against the committed template-path baseline, margin 0.005. All `observed`: `make dsl-spike-compile` on the host, then
-`make dsl-spike-score` in the pinned image (`playwright/python:v1.66.1-noble`).
+`make dsl-spike-score` in the pinned image (`playwright/python:v1.66.1-noble`). The baseline was stamped with Playwright
+1.63.0. The template path rendered in 1.66.1 gives the same 15 scores (observed).
 
 | Section | Baseline | DSL | Change | Result |
 |---|---|---|---|---|
@@ -78,12 +79,12 @@ maap against the committed template-path baseline, margin 0.005. All `observed`:
 | `2833:1738` | 0.9644 | 0.9799 | +0.0155 | improved |
 
 - The lowest section goes from 0.8429 to 0.9706 (observed: lowest value of each column).
-- Every section's rendered height equals its design height, all 15 (observed: the runner's height table). On the template
+- Every section's rendered height equals its design height to the pixel, all 15 (observed: the runner's height table). On the template
   path, 8 of the 15 differ, by 1 to 32px (observed: boxes from a render of the default path in the same image).
 - Part of the gain on `2833:1629` is a template fault: that path paints the outlined "Discover" button blue. The DSL path
   has no such default.
-- The page is 2,519px tall against the design's 2,518px (observed), because the hero image file is 800.5px tall at 600px
-  wide where Figma says 800.25px.
+- The page is 2,518.5px tall against the design's 2,517.86px (observed). The hero image file accounts for 0.25px (800.5px
+  tall at 600px wide, where Figma says 800.25px) and the product row for 0.39px.
 
 ### Scoring runs
 
@@ -91,24 +92,28 @@ maap against the committed template-path baseline, margin 0.005. All `observed`:
 |---|---|---|
 | 1 | first score of this path | fail, 3 sections: `2833:1655` -0.0125, `2833:1687` -0.0174, `2833:1693` -0.0056 |
 | 2 | a divider's line moved one pixel up | fail, 2 sections, as in the table |
+| 3 | fixes for faults the tests found | the same scores as run 2 |
 
 The change between the runs corrects a wrong reading of Figma. The builder put a line's stroke below its y position. On
 all seven lines of cases 5, 8, 9 and 10, the reference images show it above (observed: pixel rows read from each
 `reference_1x.png`). The rule keys on a line node, not on a design. It changed two entries of the golden tree, after run 1,
-and it does not change the verdict. Nothing else was tuned.
+and it does not change the verdict. Nothing was tuned to a score. Later fixes for shapes that no case has, found by tests
+and review, leave the HTML of all seven cases byte-identical (observed: `cmp`).
 
 ### Why two sections fail
 
 - **`2833:1687`, a one-pixel divider, is a rounding effect in the gate.**
   - The 800.5px hero puts every later section on a half pixel. The gate crops with Python's `round()`, which sends 1523.5
     up to 1524 and 1940.5 down to 1940.
-  - So the first divider's crop is aligned and the second, with identical markup, is one row out. Cropped from 1941, the
+  - So the first divider's crop is aligned and the second, drawn by the same markup, is one row out. Cropped from 1941, the
     second scores 0.9963 and passes (observed).
 - **`2833:1693`, one 14px line of text, has a baseline that rewards a wrong layout.**
-  - The template renders this section 38px tall. The gate squeezes that to the design's 14px, which almost erases the text.
+  - The template renders this section 38px tall. The gate squeezes that to the design's 14px, which removes about
+    62% of the text's ink (observed).
   - A blank white crop scores 0.9929, better than the template (0.9875) and the DSL (0.9819) (observed).
   - The DSL's line has the right text, size, colour and position. The image has no Courier New and substitutes Liberation
-    Mono, which is heavier than the design's font.
+    Mono, which is visibly heavier than the design's font. The template's own text, cropped without the squeeze, scores the
+    same 0.9819 (observed).
   - Rounding every crop up, which repairs `2833:1687`, leaves this section at 0.9819. So condition 1 still fails with the
     first effect removed. Cropped one row higher it scores 0.9826, just inside the margin (observed).
 
@@ -146,8 +151,9 @@ error otherwise). All figures observed: `make dsl-spike-compile`.
   a row.
 - **How much avoids MJML's own elements:** 14 of maap's 31 leaves go through `mj-raw`, the 6 raw rows and the 8 buttons
   (derived). `mj-button` has no Outlook VML.
-- **Surfaces (route used).** Bands use `mj-wrapper`. A card on a band uses `mj-section`, 7 times in case 7 and 5 in reframe.
-  A card in a multi-column row uses `mj-column`, twice, in reframe.
+- **Surfaces (route used).** Bands use `mj-wrapper` in every case, and cases 5, 6, 8, 9 and 10 have no other surface. A
+  card on a band uses `mj-section`, 7 times in case 7 and 5 in reframe. A card that is a section's only column uses
+  `mj-column`, twice, in reframe. No case has a card in a multi-column row, so that route is covered by a unit test only.
 - **Not carried:** strokes on columns (6, 7, 9) and on a section (9), and icons inside buttons (9, reframe). Each gives a
   warning.
 - **Three cases cannot be scored yet.** The DSL path marks every section. The baseline leaves out spacers and dividers that
@@ -167,7 +173,7 @@ closed, and neither supports a model making the call.
 
 | Code | Trigger | State |
 |---|---|---|
-| T-A | FR5 on a section that drops | **Fired at planning** (0.0438 below, stacked). The spec is amended. With the raw row, `2833:1660` is -0.0038, inside the margin |
+| T-A | FR5 on a section that drops | **Fired at planning** (0.0438 below, stacked; 6 rows, all in `2833:1660`). The spec is amended. With the raw row, `2833:1660` is -0.0038, inside the margin |
 | T-B | FR3 or FR6 on a spike design | not fired: 0 and 0 |
 | T-C | held-out fails while maap passes | not evaluated: no held-out design |
 | T-D | the builder needs data only on `EmailSection` | not fired: it reads `node_id` and `section_type` only |
@@ -179,14 +185,16 @@ closed, and neither supports a model making the call.
 
 At 600px wide, maap's DSL output was viewed beside the design and the hand build,
 `email-templates/training_HTML/for_converter_engine/maap/manual_component_build.html`. By eye, the DSL output matches the
-design apart from the substituted fonts. The hand build does not reproduce the design's spacing (its image files are not in
-the repo), so it says little about fidelity.
+design apart from the substituted fonts. The hand build does not follow the design's spacing: with its images loaded from
+`data/debug/5/assets/` it is 2,358px tall against 2,518px (observed), so it says little about fidelity.
 
 ## Default path
 
 The new flag is `DESIGN_SYNC__DSL_COMPILER_ENABLED`, off by default, with removal date 2027-03-28. With it off, the default
 HTML and the template MJML are byte-identical to `main` at `8b0b92ec` for all seven cases (observed: `diff -r` of both
-outputs), so the full-corpus A3 scores cannot move (derived).
+outputs), so the full-corpus A3 scores cannot move (derived). A3 after the change, on the default path: maap 0.927 full
+image, 0.773 lowest section, 0.888 median (observed: `scripts/score-fidelity-cases.py`). The other six have no local
+reference image, and no separate "before" run was made.
 
 ## Recommendation for #438
 
@@ -194,11 +202,17 @@ outputs), so the full-corpus A3 scores cannot move (derived).
    [`dsl-epic-slices.md`](../.agents/plans/dsl-epic-slices.md).
 2. **Do not read it as "the DSL renders worse" either.** It lifts five sections by more than the margin, the worst from
    0.8429 to 0.9893, and matches all 15 section heights.
-3. **Repair the gate first, as its own change:** round crop edges one way, and stop a section whose rendered height is far
-   from the design's from scoring better than a correct one. That needs a baseline re-stamp with a stated reason. Then
-   score this compiler again, unchanged, under the same rule.
-4. **If it then wins, size comes first**, before any other slice: case 7 is close to Gmail's limit.
+3. **Before that branch is carried out, consider repairing the gate, as its own change.** This departs from the slices
+   plan, which on a loss releases #426, #430, #431 and #435 at once, so it is the owner's decision. The repair has two
+   parts, and rounding alone is not enough:
+   - Round half pixels up. `2833:1687` then scores 0.9963, and `2833:1629` falls to 0.9607, still above its baseline.
+   - Stop a section with the wrong height, or a blank one, from beating a correct one. `2833:1693` stays at 0.9819 until
+     then.
+
+   Both need a baseline re-stamp with a stated reason. Then score this compiler again, unchanged, under the same rule.
+4. **If it then wins, size comes first**, before any other slice: case 7 is close to Gmail's limit. The shapes the DSL path
+   does not carry yet are in `.agents/deferred-items.json` under `ce-19-`.
 5. A win on maap alone would support starting with the corpus-wide slice (DSL-1). It would not support making the DSL the
    default, which needs the held-out design (#423) and Outlook renders (#422).
 6. If the gate is not going to be repaired, remove `app/design_sync/dsl/builder.py`, `cells.py`, `compiler.py` and the flag
-   by the removal date, and release the template tickets held for this verdict.
+   by the removal date, and release those four template tickets.

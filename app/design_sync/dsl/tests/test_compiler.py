@@ -37,14 +37,18 @@ from app.design_sync.dsl.nodes import (
 )
 from app.design_sync.dsl.tests.test_builder import (
     CASES,
+    button,
     case_document,
+    column_sections,
     columns,
     document,
+    frame,
     image,
     in_column,
     row,
     text,
     walk,
+    warnings_for,
 )
 from app.design_sync.email_design_document import (
     DocumentButton,
@@ -239,6 +243,58 @@ def test_markers_go_around_whichever_container_is_the_section(level: str) -> Non
     assert comments == ["section:section_0", "/section:section_0"]
 
 
+def _marked_columns(result: CompileResult) -> dict[str, etree._Element]:
+    """Each marked ``mj-column`` by the section id its pair stands for."""
+    found: dict[str, etree._Element] = {}
+    for column in xml(result.mjml).iter("mj-column"):
+        before, after = column.getprevious(), column.getnext()
+        if before is not None and after is not None:
+            index = str(before[0].text).strip().removeprefix("section:section_")
+            assert str(after[0].text).strip() == f"/section:section_{index}"
+            found[result.section_node_ids[int(index)]] = column
+    return found
+
+
+def test_column_section_that_is_itself_a_leaf_keeps_its_marker() -> None:
+    photo = (200.0, 0.0, 200.0, 200.0)
+    band = column_sections(
+        frame("copy", (0, 0, 200, 200), text("t", (0, 0, 200, 200)), name="mj-column"),
+        row("photo", photo, image("i", photo), name="mj-column"),
+        button("cta", (400, 0, 200, 60), layout_sizing_horizontal="FILL"),
+    )
+    doc = document(band)
+    assert [s.id for s in doc.sections] == ["copy", "photo", "cta", "last"]
+    marked = _marked_columns(compile_tree(doc, image_urls={"i": URL}))
+    assert list(marked) == ["copy", "photo", "cta"]
+    assert marked["photo"].find("mj-image") is not None
+    assert marked["cta"].find(".//a") is not None
+
+
+@pytest.mark.parametrize(
+    ("x", "positioning", "row_positioning", "reported"),
+    [
+        pytest.param(400, "ABSOLUTE", None, "b", id="absolute"),
+        pytest.param(100, None, None, "b", id="overlapping"),
+        pytest.param(400, None, "ABSOLUTE", "row", id="absolute row holding sections"),
+    ],
+)
+def test_section_out_of_the_flow_is_kept_marked_and_reported(
+    x: int, positioning: str | None, row_positioning: str | None, reported: str
+) -> None:
+    first, second = (0, 0, 200, 200), (x, 0, 200, 200)
+    band = column_sections(
+        frame("a", first, text("ta", first), name="mj-column"),
+        frame("b", second, text("tb", second), name="mj-column", layout_positioning=positioning),
+        layout_positioning=row_positioning,
+    )
+    doc = document(band)
+    assert [s.id for s in doc.sections] == ["a", "b", "last"]
+    marked = _marked_columns(compile_tree(doc))
+    assert list(marked) == ["a", "b"]
+    assert marked["b"].findtext("mj-text")
+    assert warnings_for(band)["dsl.overlap", reported] == 1
+
+
 # ── T9: Outlook button ──────────────────────────────────────────────
 
 
@@ -278,6 +334,40 @@ def test_button_width_follows_its_sizing(sizing: Sizing, present: str, absent: s
     assert anchor
     assert present in anchor[0]
     assert absent not in anchor[0]
+
+
+def _anchor_css(node: Any) -> dict[str, str]:
+    doc = document(in_column(node, text("t", (0, 60, 600, 50))))
+    style = only(compile_tree(doc).mjml, "a").get("style") or ""
+    return dict(part.split(":", 1) for part in style.split(";") if part)
+
+
+_NO_VERTICAL: dict[str, Any] = {"padding_top": None, "padding_bottom": None}
+
+
+@pytest.mark.parametrize("border", [0, 1])
+def test_button_with_only_side_paddings_keeps_them_and_its_height(border: int) -> None:
+    css = _anchor_css(
+        button(
+            "b",
+            (0, 0, 160, 48),
+            stroke_color="#000000" if border else None,
+            stroke_weight=float(border) or None,
+            **_NO_VERTICAL,
+        )
+    )
+    parts = [_px(p) for p in css["padding"].split()]
+    top, right, bottom, left = (parts * 4)[:4] if len(parts) < 3 else parts
+    # The stroke is inside the Figma box, so it comes off the 20px side padding.
+    assert (right + border, left + border) == (20, 20)
+    assert top + _px(css["line-height"]) + bottom + 2 * border == 48
+
+
+def test_button_without_paddings_has_a_line_height() -> None:
+    """Its cell sets ``line-height:0``, which the label would inherit."""
+    sides: dict[str, Any] = {"padding_left": None, "padding_right": None}
+    css = _anchor_css(button("b", (0, 0, 160, 48), **_NO_VERTICAL, **sides))
+    assert float(css["line-height"].rstrip("px%")) > 0
 
 
 # ── T10: widths repeated in the body ────────────────────────────────
@@ -442,6 +532,13 @@ def test_invalid_colour_is_not_emitted(section: SectionNode) -> None:
     assert "evil" not in compile_tree(tree(section)).mjml
 
 
+def test_unlisted_text_decoration_never_reaches_a_linked_text() -> None:
+    mjml = compiled(words(hyperlink=URL, text_decoration="blink;evil:1")).mjml
+    assert only(mjml, "a").get("href") == URL
+    assert "evil" not in mjml
+    assert "blink" not in mjml
+
+
 # ── Column, divider and spacer emission (S2, S3) ────────────────────
 
 
@@ -478,6 +575,26 @@ def test_divider_and_spacer_values() -> None:
     names = ("border-width", "border-style", "border-color", "padding")
     assert [divider.get(n) for n in names] == ["3px", "dashed", "#abcdef", "4px 0px 5px 0px"]
     assert only(mjml, "mj-spacer").get("height") == "32px"
+
+
+def test_spacer_cell_in_a_fixed_height_row_has_one_height() -> None:
+    cells = row(
+        "r",
+        (0, 0, 600, 40),
+        frame("gap", (0, 0, 20, 16), layout_sizing_horizontal="FIXED"),
+        text("t", (20, 0, 580, 40)),
+        layout_sizing_vertical="FIXED",
+    )
+    # A repeated attribute fails the strict parse.
+    tds = list(xml(compile_tree(document(in_column(cells))).mjml).iter("td"))
+    assert tds[-2].get("height") in ("16", "40")
+    assert tds[-1].get("height") == "40"
+
+
+def test_font_name_starting_with_a_digit_is_quoted() -> None:
+    doc = document(in_column(text("t", (0, 0, 600, 40), font_family="04b")))
+    element = next(xml(compile_tree(doc).mjml).iter("mj-text"))
+    assert (element.get("font-family") or "").startswith("'04b', ")
 
 
 def test_font_names_with_spaces_are_quoted() -> None:

@@ -45,6 +45,7 @@ from app.design_sync.dsl.nodes import (
 )
 from app.design_sync.email_design_document import DocumentButton, DocumentImage, DocumentText
 from app.design_sync.figma.layout_analyzer import (
+    _BACKDROP_COVERAGE,  # pyright: ignore[reportPrivateUsage]
     ButtonElement,
     ColumnDivider,
     EmailSection,
@@ -178,19 +179,27 @@ class _Builder:
 
     def _read_kids(self, node: DesignNode) -> list[DesignNode]:
         kids = [k for k in node.children if k.visible and k.id not in self._skipped]
+        lifted = {k.id: "absolutely positioned" for k in kids if k.layout_positioning == "ABSOLUTE"}
+        in_flow = [k for k in kids if k.id not in lifted]
+        while pair := _overlapping_children(dataclasses.replace(node, children=in_flow)):
+            lifted[pair[1]] = f"overlaps {pair[0]}"
+            in_flow = [k for k in in_flow if k.id != pair[1]]
         for kid in kids:
-            if kid.layout_positioning == "ABSOLUTE":
-                self._warn("dsl.overlap", kid, "absolutely positioned")
-        kids = [k for k in kids if k.layout_positioning != "ABSOLUTE"]
-        while pair := _overlapping_children(dataclasses.replace(node, children=kids)):
+            if kid.id in lifted:
+                self._warn("dsl.overlap", kid, lifted[kid.id])
+        # A section the analyser marked is never lost: it takes a place in the flow.
+        kids = [k for k in kids if k.id not in lifted or self._holds_root(k)]
+        if node.layout_mode is None and len(kids) > 1:
             for kid in kids:
-                if kid.id == pair[1]:
-                    self._warn("dsl.overlap", kid, f"overlaps {pair[0]}")
-            kids = [k for k in kids if k.id != pair[1]]
+                if _area(kid) >= _BACKDROP_COVERAGE * _area(node) > 0:
+                    self._warn("dsl.overlap", kid, "layers over it follow it instead")
         placed = [(p, k) for k in kids if (p := k.x if _is_row(node) else k.y) is not None]
         if len(placed) != len(kids):
             return kids
         return [kid for _, kid in sorted(placed, key=lambda pair: pair[0])]
+
+    def _holds_root(self, node: DesignNode) -> bool:
+        return node.id in self._roots or any(d.id in self._roots for d in _descendants(node))
 
     # ── Values (spec S3) ────────────────────────────────────────
 
@@ -224,6 +233,7 @@ class _Builder:
 
     def body(self, page: DesignNode, container_width: int) -> tuple[BodyNode, ...]:
         bands = [b for b in _get_section_candidates(page) if b.visible]
+        bands.sort(key=lambda band: band.y if band.y is not None else 0.0)  # as the analyser does
         root = next((f for f in page.children if any(c in bands for c in f.children)), None)
         ctx = _Ctx(container_width)
         if root is not None:
@@ -263,7 +273,7 @@ class _Builder:
         if self._is_leaf(node) or _is_row(node) or not self._kids(node):
             return [self._section(node, ctx)]
         self._warn("dsl.wrapper_merged", node, "band inside a band")
-        if not any(d.id in self._roots for d in _descendants(node)):
+        if not self._holds_root(node):
             return [self._section(node, ctx)]
         style, inner = self._container(node, ctx)
         sections = list(self._sections_in(node, inner))
@@ -295,7 +305,9 @@ class _Builder:
             return SectionNode(node.id, _name(node), columns, style)
         self._warn("dsl.implicit_column", node, "content without a column")
         # The section already carries the frame's padding.
-        frame = dataclasses.replace(node, padding_top=None, padding_bottom=None)
+        top, _, bottom, _ = _frame_padding(node)
+        height = node.height - top - bottom if node.height is not None else None
+        frame = dataclasses.replace(node, padding_top=None, padding_bottom=None, height=height)
         leaves = _finished(self._stack(frame, inner))
         column = ColumnNode(f"{node.id}/column", _name(node), leaves, width=inner.width)
         return SectionNode(node.id, _name(node), (column,), style)
@@ -307,11 +319,14 @@ class _Builder:
         if paint is not None and (left or right):
             self._warn("dsl.surface_widened", node, f"insets {left}px and {right}px are painted")
         top, pad_right, bottom, pad_left = _frame_padding(node)
+        if left + right + pad_left + pad_right >= ctx.width:
+            self._warn("dsl.columns_scaled", node, f"side space wider than {ctx.width}px dropped")
+            left = right = pad_left = pad_right = 0
         padding = _add(None, (top, right + pad_right, bottom, left + pad_left))
         box_left, box_right = _content_box(node)
         inner = dataclasses.replace(
             inner,
-            width=max(1, ctx.width - left - right - pad_left - pad_right),
+            width=ctx.width - left - right - pad_left - pad_right,
             left=box_left,
             right=box_right,
             path=(node,),
@@ -387,7 +402,7 @@ class _Builder:
         left, right = _box(node)
         if self._is_leaf(node) or node.type not in _FRAMES:
             self._warn("dsl.implicit_column", node, "leaf without a column")
-            column_id = f"{node.id}/column"
+            column_id = node.id if node.id in self._roots else f"{node.id}/column"
             paint, radius = None, None
             inner = dataclasses.replace(ctx, width=width, left=left, right=right, path=())
             leaves = self._content(node, inner)
@@ -466,7 +481,10 @@ class _Builder:
             leaves: list[CellLeaf] = []
             for leaf in _finished(self._content(kid, inner)):
                 if isinstance(leaf, RawNode):
-                    del self.warnings[before:]
+                    # The children are read again, except for their cached overlap check.
+                    self.warnings[before:] = [
+                        w for w in self.warnings[before:] if w.code == "dsl.overlap"
+                    ]
                     return None
                 leaves.append(leaf)
             valign = node.counter_axis_align
@@ -476,8 +494,8 @@ class _Builder:
                 Cell(
                     tuple(leaves),
                     _VERTICAL_ALIGN.get(valign or "", VerticalAlign.TOP),
-                    width=width if _sizing(kid) is Sizing.FIXED else None,
-                    nowrap=_sizing(kid) in (None, Sizing.HUG),
+                    width=width if _sizing(kid) in (None, Sizing.FIXED) else None,
+                    nowrap=_sizing(kid) is Sizing.HUG,
                 )
             )
         self._warn("dsl.row_in_column_raw", node, f"{len(cells)} cells")
@@ -524,7 +542,7 @@ class _Builder:
     def _placed(self, node: DesignNode, ctx: _Ctx) -> tuple[str | None, Padding | None]:
         """A leaf's alignment and side padding. Only a HUG leaf has an alignment."""
         align = None
-        if _sizing(node) not in (Sizing.FILL, Sizing.FIXED):
+        if _sizing(node) is Sizing.HUG:
             align = _button_align(node, ctx.path)
         left, right = _sided(_insets(node, ctx), align)
         return align, _add(None, (0, right, 0, left))
@@ -675,6 +693,12 @@ def _finished(items: Sequence[ColumnChild]) -> tuple[ColumnChild, ...]:
             owed = -top - below
         done.append(item)
     return tuple(done)
+
+
+def _area(node: DesignNode) -> float:
+    if node.width is None or node.height is None:
+        return 0.0
+    return node.width * node.height
 
 
 def _box(node: DesignNode) -> tuple[float | None, float | None]:

@@ -161,6 +161,13 @@ def columns(
     )
 
 
+def column_sections(*cols: DesignNode, **props: Any) -> DesignNode:
+    """A band whose one row holds a section per column; ``props`` go on the row."""
+    return frame(
+        "band", BAND, row("row", BAND, *cols, name="mj-section", **props), name="mj-wrapper"
+    )
+
+
 def structure(*bands: DesignNode, width: float = 600) -> DesignFileStructure:
     """The bands in one canvas, plus a last band: a lone band would be unwrapped."""
     last_box = (0, 5000, width, 100)
@@ -393,11 +400,9 @@ def test_fr4_merged_band_keeps_its_sections_paint_and_padding() -> None:
     ]
 
 
-def test_fr4_merged_band_keeps_its_radius_or_reports_it() -> None:
-    band = _merged_bands("#112233", None, radius=16.0)
-    sections = [n for n in walk(document(band).body) if isinstance(n, SectionNode)]
-    kept = any(n.style is not None and n.style.radius is not None for n in sections)
-    assert kept or any(code == "dsl.paint_dropped" for code, _ in warnings_for(band))
+def test_fr4_merged_band_reports_its_radius() -> None:
+    counts = warnings_for(_merged_bands("#112233", None, radius=16.0))
+    assert counts["dsl.paint_dropped", "inner"] == 1
 
 
 def test_fr4_card_painting_over_the_merged_band_is_reported() -> None:
@@ -504,6 +509,43 @@ def test_fr6_absolutely_positioned_child_is_dropped() -> None:
     children = (text("a", (0, 0, 600, 100)), floating)
     assert [n.id for n in column_children(*children)] == ["a"]
     assert warnings_for(in_column(*children)) == {("dsl.overlap", "b"): 1}
+
+
+def test_fr6_text_over_a_covering_image_follows_it_and_is_reported() -> None:
+    free = frame("free", BAND, image("i", BAND), text("t", (20, 30, 300, 50)), layout_mode=None)
+    assert [n.id for n in column_children(free)] == ["i", "t"]
+    assert "dsl.overlap" in {code for code, _ in warnings_for(in_column(free))}
+
+
+@pytest.mark.parametrize("badge_first", [True, False])
+def test_fr6_absolute_badge_in_a_stacked_row_is_reported_once(badge_first: bool) -> None:
+    """The row is read as cells, then again as a stack: the badge's cell may come first."""
+    badge_x, nested_x = (0, 300) if badge_first else (300, 0)
+    nested = row(
+        "nested",
+        (nested_x, 50, 300, 50),
+        text("b", (nested_x, 50, 150, 50)),
+        text("c", (nested_x + 150, 50, 150, 50)),
+    )
+    badge = text(
+        "badge", (badge_x + 200, 0, 50, 20), "New", font_size=9.0, layout_positioning="ABSOLUTE"
+    )
+    cells = [
+        frame("x", (badge_x, 0, 300, 100), text("d", (badge_x, 0, 300, 50)), badge),
+        frame("y", (nested_x, 0, 300, 100), text("a", (nested_x, 0, 300, 50)), nested),
+    ]
+    outer = row("outer", (0, 0, 600, 100), *(cells if badge_first else reversed(cells)))
+    counts = warnings_for(in_column(outer))
+    assert counts["dsl.row_in_column_stacked", "outer"] == 1
+    assert {key: n for key, n in counts.items() if key[0] == "dsl.overlap"} == {
+        ("dsl.overlap", "badge"): 1
+    }
+
+
+def test_bands_follow_their_y_order_not_their_layer_order() -> None:
+    low = frame("low", (0, 300, 600, 100), text("b", (0, 300, 600, 100)))
+    high = frame("high", (0, 0, 600, 100), text("a", (0, 0, 600, 100)))
+    assert [n.id for n in document(low, high).body] == ["high", "low", "last"]
 
 
 # ── Losses are never silent (S2) ────────────────────────────────────
@@ -699,6 +741,23 @@ def test_fixed_columns_wider_than_the_section_are_scaled_with_a_warning() -> Non
     assert warnings_for(band)["dsl.columns_scaled", "row"] == 1
 
 
+@pytest.mark.parametrize("padded", ["band", "row"])
+def test_side_space_wider_than_the_container_is_dropped_with_a_warning(padded: str) -> None:
+    """A 1440px frame with 420px sides: the container stops at 800px, under their 840px."""
+    sides = pads(0, 420, 0, 420)
+    box = (420, 0, 600, 200)
+    inner = frame("col", box, text("t", box))
+    full = (0, 0, 1440, 200)
+    band = (
+        frame("band", full, row("row", box, inner), **sides)
+        if padded == "band"
+        else frame("band", full, row("row", full, inner, **sides))
+    )
+    assert document(band, width=1440).layout.container_width == 800
+    assert _widths(band, width=1440) == [800]
+    assert warnings_for(band, width=1440)["dsl.columns_scaled", padded] == 1
+
+
 def test_configured_container_width_reaches_the_columns() -> None:
     band = columns((0, 272, FILL), (272, 8, FIXED), (280, 272, FILL))
     doc = document(band, config={"container_width": 640})
@@ -846,6 +905,35 @@ def test_spacing_grows_a_spacer_and_pads_the_next_leaf() -> None:
     assert isinstance(a, TextNode)
     assert isinstance(b, TextNode)
     assert (a.padding, b.padding) == (None, (20, 0, 0, 0))
+
+
+@pytest.mark.parametrize("sides", [(20, 20), (0, 0)])
+def test_empty_section_is_as_tall_as_its_frame(sides: tuple[int, int]) -> None:
+    empty = row("row", (0, 0, 600, 40), **pads(sides[0], 0, sides[1], 0))
+    (wrapper,) = tree_of(frame("band", (0, 0, 600, 40), empty))
+    assert _height(wrapper, {}) == 40
+
+
+@pytest.mark.parametrize("x", [200, 100])
+def test_text_without_sizing_sits_where_figma_put_it(x: int) -> None:
+    """The box may be centred in its column; the words in it are left-aligned."""
+    unsized = text("t", (x, 0, 200, 50), layout_sizing_horizontal=None)
+    leaf = column_children(unsized, text("u", (0, 50, 600, 50), font_size=20.0))[0]
+    assert isinstance(leaf, TextNode)
+    assert leaf.padding == (0, 400 - x, 0, x)
+    assert leaf.text.text_align in (None, "left")
+
+
+def test_cells_without_sizing_keep_their_measured_width() -> None:
+    cells = [
+        text(i, (x, 0, w, 50), layout_sizing_horizontal=None)
+        for i, x, w in (("a", 0, 200), ("b", 200, 250))
+    ]
+    (raw,) = column_children(row("r", (0, 0, 600, 50), *cells, layout_sizing_horizontal=None))
+    assert isinstance(raw, RawNode)
+    assert "nowrap" not in raw.html
+    tds = lxml_html.fragment_fromstring(raw.html).findall(".//td")
+    assert [td.get("width") for td in tds] == ["200", "250"]
 
 
 @pytest.mark.parametrize(

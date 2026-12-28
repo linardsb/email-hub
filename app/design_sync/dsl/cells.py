@@ -68,7 +68,9 @@ def text_props(node: TextNode) -> dict[str, str]:
     heading = node.role is TextRole.HEADING
     size = text.font_size if text.font_size is not None and text.font_size > 0 else 14
     props = {
-        "font-family": ", ".join(f"'{f}'" if " " in f else f for f in node.font_stack),
+        "font-family": ", ".join(
+            f"'{f}'" if " " in f or f[0].isdigit() else f for f in node.font_stack
+        ),
         "font-size": f"{round(size)}px",
         "font-weight": str(text.font_weight) if text.font_weight is not None else "400",
         "color": _safe_color(text.color),
@@ -106,7 +108,9 @@ def text_html(node: TextNode) -> str:
         inner = _multiline_to_br(text.content)
     if text.hyperlink and not any(run.link_url for run in text.style_runs):
         href = html.escape(_safe_url(text.hyperlink), quote=True)
-        decoration = text.text_decoration or "none"
+        decoration = "none"
+        if text.text_decoration in _ALLOWED_TEXT_DECORATION:
+            decoration = str(text.text_decoration)
         return f'<a href="{href}" style="color:{color};text-decoration:{decoration};">{inner}</a>'
     return inner
 
@@ -122,10 +126,12 @@ def button_html(node: ButtonNode, max_width: int) -> str:
         stroke_px = max(1, round(btn.stroke_weight)) if btn.stroke_weight is not None else 1
 
     pads = (btn.padding_top, btn.padding_right, btn.padding_bottom, btn.padding_left)
+    # Figma leaves out a zero side, so a missing side is zero once any side is set.
+    padded = any(p is not None for p in pads)
     top, right, bottom, left = (max(0.0, (p if p is not None else 0.0) - stroke_px) for p in pads)
     # Figma draws the stroke inside the box, CSS outside the padding.
     inside = btn
-    if None not in pads:
+    if padded:
         inside = dataclasses.replace(
             btn, padding_top=top, padding_right=right, padding_bottom=bottom, padding_left=left
         )
@@ -142,10 +148,11 @@ def button_html(node: ButtonNode, max_width: int) -> str:
         decls.append(f"background-color:{fill}")
     if stroke:
         decls.append(f"border:{stroke_px}px solid {stroke}")
-    if btn.height is not None and None not in pads:
+    label_height = 0
+    if btn.height is not None and padded:
         label_height = round(btn.height - top - bottom) - 2 * stroke_px
-        if label_height > 0:
-            decls.append(f"line-height:{label_height}px")
+    # Without one the label takes the cell's zero line height.
+    decls.append(f"line-height:{label_height}px" if label_height > 0 else "line-height:120%")
     if node.sizing is Sizing.FIXED and btn.width is not None:
         content = round(min(btn.width, max_width) - left - right) - 2 * stroke_px
         if content > 0:
@@ -197,6 +204,10 @@ def image_html(node: ImageNode) -> str:
     return f'<a href="{html.escape(_safe_url(node.href), quote=True)}">{img}</a>'
 
 
+def _is_spacer_cell(cell: Cell) -> bool:
+    return len(cell.leaves) == 1 and isinstance(cell.leaves[0], SpacerNode)
+
+
 def leaf_td(leaf: CellLeaf, max_width: int, *, attrs: str = "", css: str = "") -> str:
     """A leaf as one ``<td>``: its padding and alignment on the cell, its HTML inside."""
     if isinstance(leaf, SpacerNode):
@@ -244,7 +255,7 @@ def row_html(
             tds.append(f'<td width="{gap}" style="width:{gap}px;{_NO_LINE_BOX}">&#160;</td>')
         attrs = f' valign="{cell.valign.value}"'
         css = f"vertical-align:{cell.valign.value};"
-        if height is not None:
+        if height is not None and not _is_spacer_cell(cell):
             attrs += f' height="{height}"'
             css += f"height:{height}px;"
         if cell.nowrap:
