@@ -105,6 +105,7 @@ class MemoryRepository:
                 MemoryEntry.id != entry.id,
                 MemoryEntry.project_id == entry.project_id,
                 MemoryEntry.memory_type == entry.memory_type,
+                MemoryEntry.is_evergreen == False,  # noqa: E712
                 (1 - distance) >= threshold,
             )
             .limit(10)
@@ -146,17 +147,18 @@ class MemoryRepository:
 
         Memories without a project_id use default_half_life.
         """
-        # Project-scoped memories: join projects table for phase
+        # Project-scoped memories: join projects table for phase.
+        # The CASTs are required: Postgres types a CASE of bare parameters as text.
         project_stmt = text("""
             UPDATE memory_entries me
             SET decay_weight = POWER(
                 2.0,
                 -EXTRACT(EPOCH FROM (NOW() - me.created_at)) / 86400.0 / (
                     CASE
-                        WHEN p.phase = 'maintenance' THEN :maintenance_hl
-                        WHEN p.phase = 'archived' THEN :archived_hl
-                        WHEN p.phase = 'active' THEN :active_hl
-                        ELSE :default_hl
+                        WHEN p.phase = 'maintenance' THEN CAST(:maintenance_hl AS double precision)
+                        WHEN p.phase = 'archived' THEN CAST(:archived_hl AS double precision)
+                        WHEN p.phase = 'active' THEN CAST(:active_hl AS double precision)
+                        ELSE CAST(:default_hl AS double precision)
                     END
                 )
             )
@@ -168,10 +170,10 @@ class MemoryRepository:
                       2.0,
                       -EXTRACT(EPOCH FROM (NOW() - me.created_at)) / 86400.0 / (
                           CASE
-                              WHEN p.phase = 'maintenance' THEN :maintenance_hl
-                              WHEN p.phase = 'archived' THEN :archived_hl
-                              WHEN p.phase = 'active' THEN :active_hl
-                              ELSE :default_hl
+                              WHEN p.phase = 'maintenance' THEN CAST(:maintenance_hl AS double precision)
+                              WHEN p.phase = 'archived' THEN CAST(:archived_hl AS double precision)
+                              WHEN p.phase = 'active' THEN CAST(:active_hl AS double precision)
+                              ELSE CAST(:default_hl AS double precision)
                           END
                       )
                   )
