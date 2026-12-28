@@ -1,0 +1,1547 @@
+'5':
+  2833:1624:
+    o4_surface_role:
+      2833:1624:
+        where: x 0-600, y 0-800
+        hint: (no text)
+        label: none
+        source: visual
+  2833:1629:
+    o3_slot:
+      heading:
+        where: x 0-600, y 800-1102
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1633: 'text: "New Season Collaboration" (small)'
+          2833:1635: 'text: "MAAP x KASK" (large)'
+          2833:1637: 'text: "Now Live: The KASK Protone Icon by MAAP. In exclusive shade…" (small)'
+          2833:1639: 'button: "Discover →"'
+        label: '2833:1635'
+        source: visual
+      body:
+        where: x 0-600, y 800-1102
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1633: 'text: "New Season Collaboration" (small)'
+          2833:1635: 'text: "MAAP x KASK" (large)'
+          2833:1637: 'text: "Now Live: The KASK Protone Icon by MAAP. In exclusive shade…" (small)'
+          2833:1639: 'button: "Discover →"'
+        label: '2833:1637'
+        source: visual
+    o4_surface_role:
+      2833:1629:
+        where: x 0-600, y 800-1102
+        hint: 'New Season Collaboration | MAAP x KASK | Now Live: The KASK Protone Icon by MAAP. In exclusive shades | Discover
+          →'
+        label: section_band
+        source: visual
+    o4_text_role:
+      2833:1633:
+        where: x 24-576, y 816-830
+        hint: New Season Collaboration
+        label: label_eyebrow
+        source: visual
+      2833:1635:
+        where: x 24-576, y 854-900
+        hint: MAAP x KASK
+        label: heading
+        source: visual
+      2833:1637:
+        where: x 24-576, y 924-1020
+        hint: 'Now Live: The KASK Protone Icon by MAAP. In exclusive shades'
+        label: body
+        source: visual
+  2833:1643:
+    o4_text_role:
+      2833:1647:
+        where: x 24-296, y 1493-1507
+        hint: MAAP x KASK Protone Icon Loam
+        label: label_eyebrow
+        source: visual
+  2833:1650:
+    o4_text_role:
+      2833:1654:
+        where: x 304-576, y 1493-1507
+        hint: MAAP x KASK Protone Icon Opal
+        label: label_eyebrow
+        source: visual
+  2833:1655:
+    o4_surface_role:
+      2833:1655:
+        where: x 0-600, y 1523-1594
+        hint: (no text)
+        label: none
+        source: visual
+  2833:1660:
+    o4_surface_role:
+      2833:1660:
+        where: x 0-600, y 1594-1940
+        hint: Man | Woman | Accessories | Collections
+        label: section_band
+        source: visual
+      2833:1664:
+        where: x 24-125, y 1594-1640
+        hint: Man
+        label: none
+        source: visual
+      2833:1668:
+        where: x 24-188, y 1654-1700
+        hint: Woman
+        label: none
+        source: visual
+      2833:1672:
+        where: x 24-280, y 1714-1760
+        hint: Accessories
+        label: none
+        source: visual
+      2833:1676:
+        where: x 24-260, y 1774-1820
+        hint: Collections
+        label: none
+        source: visual
+      2833:1680:
+        where: x 24-325, y 1834-1880
+        hint: Collaborations
+        label: none
+        source: visual
+      2833:1684:
+        where: x 24-180, y 1894-1940
+        hint: Stories
+        label: none
+        source: visual
+    o4_text_role:
+      2833:1665:
+        where: x 24-105, y 1594-1640
+        hint: Man
+        label: label_eyebrow
+        source: hand_build
+      2833:1669:
+        where: x 24-168, y 1654-1700
+        hint: Woman
+        label: label_eyebrow
+        source: hand_build
+      2833:1673:
+        where: x 24-260, y 1714-1760
+        hint: Accessories
+        label: label_eyebrow
+        source: hand_build
+      2833:1677:
+        where: x 24-240, y 1774-1820
+        hint: Collections
+        label: label_eyebrow
+        source: hand_build
+      2833:1681:
+        where: x 24-305, y 1834-1880
+        hint: Collaborations
+        label: label_eyebrow
+        source: hand_build
+      2833:1685:
+        where: x 24-160, y 1894-1940
+        hint: Stories
+        label: label_eyebrow
+        source: hand_build
+  2833:1687:
+    o4_surface_role:
+      2833:1687:
+        where: x 0-600, y 1940-2001
+        hint: (no text)
+        label: none
+        source: visual
+  2833:1693:
+    o3_slot:
+      body:
+        where: x 24-576, y 2025-2039
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1696: 'text: "Stores ( LaB )" (small)'
+        label: '2833:1696'
+        source: visual
+    o4_text_role:
+      2833:1696:
+        where: x 24-576, y 2025-2039
+        hint: Stores ( LaB )
+        label: label_eyebrow
+        source: visual
+  2833:1697:
+    o4_surface_role:
+      2833:1700:
+        where: x 24-115, y 2065-2105
+        hint: Melbourne
+        label: button_fill
+        source: visual
+      2833:1704:
+        where: x 164-260, y 2065-2105
+        hint: Amsterdam
+        label: button_fill
+        source: visual
+      2833:1708:
+        where: x 309-369, y 2065-2105
+        hint: Seoul
+        label: button_fill
+        source: visual
+  2833:1710:
+    o4_surface_role:
+      2833:1713:
+        where: x 24-112, y 2105-2145
+        hint: Singapore
+        label: button_fill
+        source: visual
+      2833:1717:
+        where: x 161-256, y 2105-2145
+        hint: Hong Kong
+        label: button_fill
+        source: visual
+      2833:1721:
+        where: x 305-365, y 2105-2145
+        hint: Berlin
+        label: button_fill
+        source: visual
+      2833:1725:
+        where: x 414-475, y 2105-2145
+        hint: Taipei
+        label: button_fill
+        source: visual
+  2833:1738:
+    o4_surface_role:
+      2833:1738:
+        where: x 0-600, y 2342-2518
+        hint: 'Contact Us Instagram Facebook Strava | No longer want to receive these emails? You can unsubscribe '
+        label: section_band
+        source: visual
+    o4_text_role:
+      2833:1742:
+        where: x 44-556, y 2382-2398
+        hint: Contact Us Instagram Facebook Strava
+        label: label_eyebrow
+        source: visual
+      2833:1744:
+        where: x 44-556, y 2462-2478
+        hint: 'No longer want to receive these emails? You can unsubscribe '
+        label: legal
+        source: visual
+'6':
+  2833:1425:
+    o4_surface_role:
+      2833:1425:
+        where: x 0-640, y 0-540
+        hint: (no text)
+        label: none
+        source: visual
+  2833:1430:
+    o3_slot:
+      heading:
+        where: x 0-640, y 540-965
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1434: 'text: "PUMPKIN NOW, PEPPERMINT ON THE WAY" (large)'
+          2833:1436: 'text: "It’s almost time to trade crunchy leaves and fall flourishe…" (medium)'
+          2833:1438: 'button: "Order your fall favorite"'
+        label: '2833:1434'
+        source: visual
+      body:
+        where: x 0-640, y 540-965
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1434: 'text: "PUMPKIN NOW, PEPPERMINT ON THE WAY" (large)'
+          2833:1436: 'text: "It’s almost time to trade crunchy leaves and fall flourishe…" (medium)'
+          2833:1438: 'button: "Order your fall favorite"'
+        label: '2833:1436'
+        source: visual
+    o4_surface_role:
+      2833:1430:
+        where: x 0-640, y 540-965
+        hint: PUMPKIN NOW, PEPPERMINT ON THE WAY | It’s almost time to trade crunchy leaves and fall flourishes | Order your
+          fall favorite
+        label: section_band
+        source: visual
+      2833:1438:
+        where: x 204-436, y 881-925
+        hint: Order your fall favorite
+        label: button_fill
+        source: visual
+    o4_text_role:
+      2833:1434:
+        where: x 55-585, y 570-759
+        hint: PUMPKIN NOW, PEPPERMINT ON THE WAY
+        label: heading
+        source: visual
+      2833:1436:
+        where: x 55-585, y 783-855
+        hint: It’s almost time to trade crunchy leaves and fall flourishes
+        label: body
+        source: visual
+  2833:1445:
+    o3_slot:
+      event_name:
+        where: x 306-598, y 1015-1259
+        template: 'event-card: An event: name, date, location, description and a button.'
+        slot_type: text
+        candidates:
+          2833:1447: 'text: "The Holiday             Countdown" (large)'
+          2833:1449: 'text: "Only three sleeps left! Our holiday menu returns on Novembe…" (small)'
+          2833:1451: 'button: "Peek at what’s coming"'
+        label: '2833:1447'
+        source: visual
+      date:
+        where: x 306-598, y 1015-1259
+        template: 'event-card: An event: name, date, location, description and a button.'
+        slot_type: text
+        candidates:
+          2833:1447: 'text: "The Holiday             Countdown" (large)'
+          2833:1449: 'text: "Only three sleeps left! Our holiday menu returns on Novembe…" (small)'
+          2833:1451: 'button: "Peek at what’s coming"'
+        label: none_of_the_above
+        source: visual
+      cta_text:
+        where: x 306-598, y 1015-1259
+        template: 'event-card: An event: name, date, location, description and a button.'
+        slot_type: text
+        candidates:
+          2833:1447: 'text: "The Holiday             Countdown" (large)'
+          2833:1449: 'text: "Only three sleeps left! Our holiday menu returns on Novembe…" (small)'
+          2833:1451: 'button: "Peek at what’s coming"'
+        label: '2833:1451'
+        source: visual
+    o4_text_role:
+      2833:1447:
+        where: x 306-574, y 1015-1095
+        hint: The Holiday Countdown
+        label: heading
+        source: visual
+      2833:1449:
+        where: x 306-574, y 1113-1193
+        hint: Only three sleeps left! Our holiday menu returns on November
+        label: body
+        source: visual
+  2833:1455:
+    o4_text_role:
+      2833:1459:
+        where: x 7-161, y 1385-1401
+        hint: APP
+        label: label_eyebrow
+        source: visual
+  2833:1460:
+    o4_text_role:
+      2833:1464:
+        where: x 161-315, y 1385-1401
+        hint: ORDER
+        label: label_eyebrow
+        source: visual
+  2833:1465:
+    o4_text_role:
+      2833:1469:
+        where: x 315-469, y 1385-1401
+        hint: OFFERS
+        label: label_eyebrow
+        source: visual
+  2833:1470:
+    o4_text_role:
+      2833:1474:
+        where: x 469-633, y 1385-1401
+        hint: REWARDS
+        label: label_eyebrow
+        source: visual
+  2833:1475:
+    o4_surface_role:
+      2833:1475:
+        where: x 0-640, y 1429-1945
+        hint: 'Ref: 26-6-NWSL-3-0-0-EM-SR-NA-US This email was sent to emai'
+        label: section_band
+        source: visual
+    o4_text_role:
+      2833:1488:
+        where: x 186-454, y 1499-1739
+        hint: 'Ref: 26-6-NWSL-3-0-0-EM-SR-NA-US This email was sent to emai'
+        label: legal
+        source: visual
+'7':
+  2833:1870:
+    o3_slot:
+      body:
+        where: x 0-600, y 0-30
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1874: 'text: "View online | My Account" (very small)'
+        label: '2833:1874'
+        source: visual
+    o4_surface_role:
+      2833:1870:
+        where: x 0-600, y 0-30
+        hint: View online | My Account
+        label: section_band
+        source: visual
+    o4_text_role:
+      2833:1874:
+        where: x 8-592, y 8-22
+        hint: View online | My Account
+        label: legal
+        source: visual
+  2833:1875:
+    o4_surface_role:
+      2833:1875:
+        where: x 0-600, y 30-497
+        hint: (no text)
+        label: none
+        source: hand_build
+  2833:1882:
+    o3_slot:
+      heading:
+        where: x 0-600, y 497-703
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1886: 'text: "Frights and brick-built delights" (large)'
+          2833:1888: 'text: "Conjure up even more joy this scary season with new Hallowe…" (small)'
+          2833:1890: 'button: "Explore now"'
+        label: '2833:1886'
+        source: visual
+      body:
+        where: x 0-600, y 497-703
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1886: 'text: "Frights and brick-built delights" (large)'
+          2833:1888: 'text: "Conjure up even more joy this scary season with new Hallowe…" (small)'
+          2833:1890: 'button: "Explore now"'
+        label: '2833:1888'
+        source: visual
+    o4_surface_role:
+      2833:1882:
+        where: x 0-600, y 497-703
+        hint: Frights and brick-built delights | Conjure up even more joy this scary season with new Hallowee | Explore now
+        label: section_band
+        source: visual
+      2833:1890:
+        where: x 237-363, y 640-683
+        hint: Explore now
+        label: button_fill
+        source: visual
+    o4_text_role:
+      2833:1886:
+        where: x 30-570, y 517-558
+        hint: Frights and brick-built delights
+        label: heading
+        source: visual
+      2833:1888:
+        where: x 30-570, y 578-618
+        hint: Conjure up even more joy this scary season with new Hallowee
+        label: body
+        source: visual
+  2833:1892:
+    o4_surface_role:
+      2833:1892:
+        where: x 0-600, y 703-743
+        hint: (no text)
+        label: none
+        source: hand_build
+  2833:1898:
+    o3_slot:
+      heading:
+        where: x 20-580, y 763-852
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1901: 'text: "Membership Tip" (large)'
+          2833:1903: 'text: "Your LEGO® Insiders points total is: 0" (small)'
+        label: '2833:1901'
+        source: visual
+      body:
+        where: x 20-580, y 763-852
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1901: 'text: "Membership Tip" (large)'
+          2833:1903: 'text: "Your LEGO® Insiders points total is: 0" (small)'
+        label: '2833:1903'
+        source: visual
+    o4_text_role:
+      2833:1901:
+        where: x 20-580, y 763-804
+        hint: Membership Tip
+        label: heading
+        source: visual
+      2833:1903:
+        where: x 20-580, y 812-832
+        hint: 'Your LEGO® Insiders points total is: 0'
+        label: body
+        source: visual
+  2833:1904:
+    o4_surface_role:
+      2833:1904:
+        where: x 20-580, y 852-1159
+        hint: Art prints | Bundle of 6 Halloween posters | As a member, you can make things even more mysterious with e |
+          Redeem reward
+        label: card_surface
+        source: visual
+      2833:1912:
+        where: x 310-379, y 872-896
+        hint: Art prints
+        label: none
+        source: visual
+      2833:1919:
+        where: x 310-460, y 1096-1139
+        hint: Redeem reward
+        label: button_fill
+        source: visual
+    o4_text_role:
+      2833:1915:
+        where: x 310-560, y 906-966
+        hint: Bundle of 6 Halloween posters
+        label: heading
+        source: visual
+      2833:1917:
+        where: x 310-560, y 976-1076
+        hint: As a member, you can make things even more mysterious with e
+        label: body
+        source: visual
+  2833:1924:
+    o4_surface_role:
+      2833:1924:
+        where: x 20-580, y 1179-1446
+        hint: Stationery | Stranger Things Sketchbook | Get creative and relive memories of the legendary series wit | Redeem
+          reward
+        label: card_surface
+        source: visual
+      2833:1932:
+        where: x 310-383, y 1199-1223
+        hint: Stationery
+        label: none
+        source: visual
+      2833:1939:
+        where: x 310-460, y 1383-1426
+        hint: Redeem reward
+        label: button_fill
+        source: visual
+    o4_text_role:
+      2833:1935:
+        where: x 310-560, y 1233-1293
+        hint: Stranger Things Sketchbook
+        label: heading
+        source: visual
+      2833:1937:
+        where: x 310-560, y 1303-1363
+        hint: Get creative and relive memories of the legendary series wit
+        label: body
+        source: visual
+  2833:1942:
+    o3_slot:
+      heading:
+        where: x 20-580, y 1486-1547
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1945: 'text: "Expect lots of treats this Halloween!" (large)'
+        label: '2833:1945'
+        source: visual
+    o4_text_role:
+      2833:1945:
+        where: x 20-580, y 1486-1527
+        hint: Expect lots of treats this Halloween!
+        label: heading
+        source: visual
+  2833:1946:
+    o4_surface_role:
+      2833:1946:
+        where: x 20-580, y 1547-1775
+        hint: Halloween Wreath | 617 Pieces | +260 LEGO® Insiders Points | Shop now
+        label: card_surface
+        source: visual
+      2833:1961:
+        where: x 40-148, y 1687-1730
+        hint: Shop now
+        label: button_fill
+        source: visual
+    o4_text_role:
+      2833:1949:
+        where: x 40-300, y 1592-1617
+        hint: Halloween Wreath
+        label: heading
+        source: visual
+      2833:1955:
+        where: x 66-106, y 1639-1666
+        hint: 617 Pieces
+        label: label_eyebrow
+        source: visual
+      2833:1959:
+        where: x 136-300, y 1639-1666
+        hint: +260 LEGO® Insiders Points
+        label: label_eyebrow
+        source: visual
+  2833:1969:
+    o4_surface_role:
+      2833:1969:
+        where: x 20-580, y 1795-2022
+        hint: 'Disney Hocus Pocus: The Sanderson Sisters'' Cottage | 2316 Pieces | +1495 LEGO® Insiders Points | Shop now'
+        label: card_surface
+        source: visual
+      2833:1987:
+        where: x 300-408, y 1947-1990
+        hint: Shop now
+        label: button_fill
+        source: visual
+    o4_text_role:
+      2833:1975:
+        where: x 300-560, y 1827-1877
+        hint: 'Disney Hocus Pocus: The Sanderson Sisters'' Cottage'
+        label: heading
+        source: visual
+      2833:1981:
+        where: x 326-366, y 1899-1926
+        hint: 2316 Pieces
+        label: label_eyebrow
+        source: visual
+      2833:1985:
+        where: x 396-560, y 1899-1926
+        hint: +1495 LEGO® Insiders Points
+        label: label_eyebrow
+        source: visual
+  2833:1992:
+    o4_surface_role:
+      2833:1992:
+        where: x 20-580, y 2042-2270
+        hint: Haunted mansion | 736 Pieces | +585 LEGO® Insiders Points | Shop now
+        label: card_surface
+        source: visual
+      2833:2007:
+        where: x 40-148, y 2182-2225
+        hint: Shop now
+        label: button_fill
+        source: visual
+    o4_text_role:
+      2833:1995:
+        where: x 40-300, y 2087-2112
+        hint: Haunted mansion
+        label: heading
+        source: visual
+      2833:2001:
+        where: x 66-106, y 2133-2160
+        hint: 736 Pieces
+        label: label_eyebrow
+        source: visual
+      2833:2005:
+        where: x 136-300, y 2133-2160
+        hint: +585 LEGO® Insiders Points
+        label: label_eyebrow
+        source: visual
+  2833:2015:
+    o4_surface_role:
+      2833:2015:
+        where: x 20-580, y 2290-2518
+        hint: Jack-O'-Lantern Pickup Truck | 177 Pieces | +97 LEGO® Insiders Points | Shop now
+        label: card_surface
+        source: visual
+      2833:2033:
+        where: x 300-408, y 2430-2473
+        hint: Shop now
+        label: button_fill
+        source: visual
+    o4_text_role:
+      2833:2021:
+        where: x 300-560, y 2335-2360
+        hint: Jack-O'-Lantern Pickup Truck
+        label: heading
+        source: visual
+      2833:2027:
+        where: x 326-366, y 2381-2408
+        hint: 177 Pieces
+        label: label_eyebrow
+        source: visual
+      2833:2031:
+        where: x 396-560, y 2381-2408
+        hint: +97 LEGO® Insiders Points
+        label: label_eyebrow
+        source: visual
+  2833:2035:
+    o4_surface_role:
+      2833:2035:
+        where: x 0-600, y 2538-2593
+        hint: (no text)
+        label: none
+        source: hand_build
+  2833:2041:
+    o3_slot:
+      col_2:
+        where: x 80-520, y 2613-2643
+        template: 'column-layout-4: Four side-by-side columns, each holding its own content.'
+        slot_type: text
+        candidates:
+          2833:2047: 'text: "Andy" (small)'
+          2833:2053: 'text: "0" (small)'
+          2833:2044: 'image: icon-sized'
+          2833:2050: 'image: icon-sized'
+        label: '2833:2047'
+        source: visual
+      col_4:
+        where: x 80-520, y 2613-2643
+        template: 'column-layout-4: Four side-by-side columns, each holding its own content.'
+        slot_type: text
+        candidates:
+          2833:2047: 'text: "Andy" (small)'
+          2833:2053: 'text: "0" (small)'
+          2833:2044: 'image: icon-sized'
+          2833:2050: 'image: icon-sized'
+        label: '2833:2053'
+        source: visual
+    o4_text_role:
+      2833:2047:
+        where: x 240-300, y 2618-2638
+        hint: Andy
+        label: label_eyebrow
+        source: visual
+      2833:2053:
+        where: x 360-420, y 2618-2638
+        hint: '0'
+        label: label_eyebrow
+        source: visual
+  2833:2057:
+    o3_slot:
+      content:
+        where: x 80-520, y 2663-3032
+        template: 'td: A card that holds several stacked child blocks of any kind.'
+        slot_type: text
+        candidates:
+          2833:2062: 'text: "Andy
+
+            email@brand.emaillove.com" (small)'
+          2833:2060: 'image: full-width'
+          2833:2064: 'image: full-width'
+          2833:2066: 'image: full-width'
+        label: '2833:2062'
+        source: visual
+    o4_surface_role:
+      2833:2057:
+        where: x 80-520, y 2663-3032
+        hint: Andy email@brand.emaillove.com
+        label: card_surface
+        source: visual
+    o4_text_role:
+      2833:2062:
+        where: x 80-520, y 2807-2848
+        hint: Andy email@brand.emaillove.com
+        label: body
+        source: visual
+  2833:2067:
+    o4_text_role:
+      2833:2070:
+        where: x 80-520, y 3052-3068
+        hint: Unsubscribe | Privacy Policy | Cookies Policy | Preferences
+        label: legal
+        source: visual
+      2833:2072:
+        where: x 161-439, y 3108-3183
+        hint: '*For full Terms & Conditions, click here This email was sent'
+        label: legal
+        source: visual
+'9':
+  2833:2074:
+    o4_surface_role:
+      2833:2074:
+        where: x 0-640, y 0-110
+        hint: (no text)
+        label: section_band
+        source: visual
+  2833:2079:
+    o4_surface_role:
+      2833:2079:
+        where: x 0-640, y 110-537
+        hint: (no text)
+        label: none
+        source: visual
+  2833:2085:
+    o3_slot:
+      heading:
+        where: x 40-600, y 577-648
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:2088: 'text: "NO SWEAT." (large)'
+        label: '2833:2088'
+        source: visual
+    o4_text_role:
+      2833:2088:
+        where: x 40-600, y 577-628
+        hint: NO SWEAT.
+        label: heading
+        source: visual
+  2833:2089:
+    o3_slot:
+      col_1:
+        where: x 40-600, y 648-738
+        template: 'column-layout-3: Three side-by-side columns, each holding its own content.'
+        slot_type: text
+        candidates:
+          2833:2096: "text: \"The Place: \LThe Nevada desert.\" (medium)"
+          2833:2105: "text: \"The Temperature: \LA balmy 116° F.\" (medium)"
+          2833:2094: 'image: icon-sized'
+          2833:2103: 'image: icon-sized'
+        label: '2833:2096'
+        source: visual
+      col_3:
+        where: x 40-600, y 648-738
+        template: 'column-layout-3: Three side-by-side columns, each holding its own content.'
+        slot_type: text
+        candidates:
+          2833:2096: "text: \"The Place: \LThe Nevada desert.\" (medium)"
+          2833:2105: "text: \"The Temperature: \LA balmy 116° F.\" (medium)"
+          2833:2094: 'image: icon-sized'
+          2833:2103: 'image: icon-sized'
+        label: '2833:2105'
+        source: visual
+    o4_text_role:
+      2833:2096:
+        where: x 95-289, y 670-716
+        hint: 'The Place: The Nevada desert.'
+        label: body
+        source: visual
+      2833:2105:
+        where: x 381-575, y 670-716
+        hint: 'The Temperature: A balmy 116° F.'
+        label: body
+        source: visual
+  2833:2109:
+    o3_slot:
+      heading_1:
+        where: x 40-600, y 758-848
+        template: 'col-icon: Two columns, each an icon with a heading.'
+        slot_type: text
+        candidates:
+          2833:2116: 'text: "The task: Test the Slate’s limit in the harshest environmen…" (medium)'
+          2833:2113: 'image: icon-sized'
+        label: '2833:2116'
+        source: visual
+    o4_text_role:
+      2833:2116:
+        where: x 96-578, y 780-826
+        hint: 'The task: Test the Slate’s limit in the harshest environment'
+        label: body
+        source: visual
+  2833:2117:
+    o3_slot:
+      body:
+        where: x 0-640, y 872-1120
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:2121: 'text: "From the Davis Dam to the Vegas Strip, our team calibrated,…" (medium)'
+          2833:2123: 'button: "WATCH THE VIDEO"'
+        label: '2833:2121'
+        source: visual
+    o4_surface_role:
+      2833:2117:
+        where: x 0-640, y 872-1120
+        hint: From the Davis Dam to the Vegas Strip, our team calibrated,  | WATCH THE VIDEO
+        label: section_band
+        source: visual
+      2833:2123:
+        where: x 40-277, y 1024-1080
+        hint: WATCH THE VIDEO
+        label: button_fill
+        source: visual
+    o4_text_role:
+      2833:2121:
+        where: x 40-600, y 872-992
+        hint: 'From the Davis Dam to the Vegas Strip, our team calibrated, '
+        label: body
+        source: visual
+  2833:2127:
+    o4_surface_role:
+      2833:2127:
+        where: x 0-640, y 1120-1131
+        hint: (no text)
+        label: none
+        source: visual
+  2833:2132:
+    o3_slot:
+      heading:
+        where: x 0-640, y 1131-1765
+        template: 'article-card: Two columns: an image beside a heading, body text and a button.'
+        slot_type: text
+        candidates:
+          2833:2138: 'text: "HOT TRIP, COOL GEAR." (large)'
+          2833:2136: 'image: full-width'
+          2833:2140: 'button: "SHOP NOW"'
+        label: '2833:2138'
+        source: visual
+      cta_text:
+        where: x 0-640, y 1131-1765
+        template: 'article-card: Two columns: an image beside a heading, body text and a button.'
+        slot_type: text
+        candidates:
+          2833:2138: 'text: "HOT TRIP, COOL GEAR." (large)'
+          2833:2136: 'image: full-width'
+          2833:2140: 'button: "SHOP NOW"'
+        label: '2833:2140'
+        source: visual
+    o4_surface_role:
+      2833:2132:
+        where: x 0-640, y 1131-1765
+        hint: HOT TRIP, COOL GEAR. | SHOP NOW
+        label: section_band
+        source: visual
+    o4_text_role:
+      2833:2138:
+        where: x 40-600, y 1592-1633
+        hint: HOT TRIP, COOL GEAR.
+        label: heading
+        source: visual
+  2833:2144:
+    o4_surface_role:
+      2833:2144:
+        where: x 0-640, y 1765-1776
+        hint: (no text)
+        label: none
+        source: visual
+  2833:2149:
+    o4_surface_role:
+      2833:2149:
+        where: x 0-640, y 1776-2121
+        hint: FOLLOW US | 2716 Daley Drive, Troy, MI 48083 © 2025 Slate Auto. All righ | Privacy Policy | Contact Us | Preferences
+          | View in Browser | Unsubscribe
+        label: section_band
+        source: visual
+    o4_text_role:
+      2833:2153:
+        where: x 40-600, y 1816-1834
+        hint: FOLLOW US
+        label: heading
+        source: hand_build
+      2833:2166:
+        where: x 40-600, y 1924-1981
+        hint: 2716 Daley Drive, Troy, MI 48083 © 2025 Slate Auto. All righ
+        label: legal
+        source: visual
+      2833:2168:
+        where: x 40-600, y 2011-2035
+        hint: Privacy Policy | Contact Us | Preferences | View in Browser
+        label: legal
+        source: visual
+      2833:2170:
+        where: x 40-600, y 2065-2081
+        hint: Unsubscribe
+        label: legal
+        source: visual
+'10':
+  2833:1136:
+    o4_surface_role:
+      2833:1136:
+        where: x 0-600, y 0-600
+        hint: (no text)
+        label: none
+        source: visual
+  2833:1141:
+    o3_slot:
+      heading:
+        where: x 0-600, y 600-1006
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1145: 'text: "GRAB A DUVET DAY" (large)'
+          2833:1147: 'text: "Built for the coldest days in the highest places, Eiger Ext…" (medium)'
+          2833:1149: 'button: "SHOP THE COLLECTION"'
+          2833:1152: 'button: "DISCOVER EIGER EXTREME 6.0"'
+        label: '2833:1145'
+        source: visual
+      body:
+        where: x 0-600, y 600-1006
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1145: 'text: "GRAB A DUVET DAY" (large)'
+          2833:1147: 'text: "Built for the coldest days in the highest places, Eiger Ext…" (medium)'
+          2833:1149: 'button: "SHOP THE COLLECTION"'
+          2833:1152: 'button: "DISCOVER EIGER EXTREME 6.0"'
+        label: '2833:1147'
+        source: visual
+    o4_surface_role:
+      2833:1141:
+        where: x 0-600, y 600-1006
+        hint: GRAB A DUVET DAY | Built for the coldest days in the highest places, Eiger Extr | SHOP THE COLLECTION | DISCOVER
+          EIGER EXTREME 6.0
+        label: section_band
+        source: visual
+      2833:1149:
+        where: x 32-304, y 862-906
+        hint: SHOP THE COLLECTION
+        label: button_fill
+        source: visual
+      2833:1152:
+        where: x 32-386, y 922-966
+        hint: DISCOVER EIGER EXTREME 6.0
+        label: button_fill
+        source: visual
+    o4_text_role:
+      2833:1145:
+        where: x 32-568, y 640-686
+        hint: GRAB A DUVET DAY
+        label: heading
+        source: visual
+      2833:1147:
+        where: x 32-568, y 710-830
+        hint: Built for the coldest days in the highest places, Eiger Extr
+        label: body
+        source: visual
+  2833:1154:
+    o4_surface_role:
+      2833:1154:
+        where: x 0-600, y 1006-1402
+        hint: (no text)
+        label: none
+        source: hand_build
+  2833:1159:
+    o3_slot:
+      heading:
+        where: x 0-600, y 1402-1732
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1163: 'text: "A LAYERING SYSTEM FOR LIFE IN THE EXTREMES" (large)'
+          2833:1165: 'text: "This is not just a new collection, it''s a system. Outer lay…" (medium)'
+          2833:1167: 'text: "BUILD YOUR LAYERS  →" (medium)'
+        label: '2833:1163'
+        source: visual
+    o4_surface_role:
+      2833:1159:
+        where: x 0-600, y 1402-1732
+        hint: A LAYERING SYSTEM FOR LIFE IN THE EXTREMES | This is not just a new collection, it's a system. Outer laye |
+          BUILD YOUR LAYERS →
+        label: section_band
+        source: visual
+    o4_text_role:
+      2833:1163:
+        where: x 32-568, y 1442-1516
+        hint: A LAYERING SYSTEM FOR LIFE IN THE EXTREMES
+        label: heading
+        source: visual
+      2833:1165:
+        where: x 32-568, y 1540-1636
+        hint: This is not just a new collection, it's a system. Outer laye
+        label: body
+        source: visual
+      2833:1167:
+        where: x 32-568, y 1668-1692
+        hint: BUILD YOUR LAYERS →
+        label: label_eyebrow
+        source: visual
+  2833:1168:
+    o3_slot:
+      heading:
+        where: x 0-600, y 1732-2186
+        template: 'article-card: Two columns: an image beside a heading, body text and a button.'
+        slot_type: text
+        candidates:
+          2833:1174: 'text: "LAYER SMARTER" (large)'
+          2833:1172: 'image: full-width'
+        label: '2833:1174'
+        source: visual
+    o4_surface_role:
+      2833:1168:
+        where: x 0-600, y 1732-2186
+        hint: LAYER SMARTER
+        label: section_band
+        source: visual
+    o4_text_role:
+      2833:1174:
+        where: x 32-568, y 2158-2186
+        hint: LAYER SMARTER
+        label: heading
+        source: visual
+  2833:1176:
+    o4_text_role:
+      2833:1181:
+        where: x 32-292, y 2498-2552
+        hint: Eiger Nordwand Advanced Down IN Hooded Jacket Men
+        label: heading
+        source: visual
+      2833:1183:
+        where: x 32-292, y 2562-2578
+        hint: Extra-warm, durable down belay jacket
+        label: body
+        source: visual
+      2833:1185:
+        where: x 32-292, y 2602-2620
+        hint: SHOP NOW →
+        label: label_eyebrow
+        source: visual
+      2833:1192:
+        where: x 308-568, y 2498-2552
+        hint: Eiger Nordwand Advanced Down IN Hooded Jacket Men
+        label: heading
+        source: visual
+      2833:1194:
+        where: x 308-568, y 2562-2594
+        hint: Durable, breathable mountaineering midlayer
+        label: body
+        source: visual
+      2833:1196:
+        where: x 308-568, y 2618-2636
+        hint: SHOP NOW →
+        label: label_eyebrow
+        source: visual
+  2833:1197:
+    o4_text_role:
+      2833:1202:
+        where: x 32-292, y 2948-3002
+        hint: Eiger Nordwand IN Flex Air Hooded Jacket Men
+        label: heading
+        source: visual
+      2833:1204:
+        where: x 32-292, y 3012-3028
+        hint: Versatile, breathable insulated layer
+        label: body
+        source: visual
+      2833:1206:
+        where: x 32-292, y 3052-3070
+        hint: SHOP NOW →
+        label: label_eyebrow
+        source: visual
+      2833:1213:
+        where: x 308-568, y 2948-3002
+        hint: Eiger Nordwand Light Down IN Hooded Jacket Men
+        label: heading
+        source: visual
+      2833:1215:
+        where: x 308-568, y 3012-3044
+        hint: Versatile, lightweight down insulation jacket
+        label: body
+        source: visual
+      2833:1217:
+        where: x 308-568, y 3068-3086
+        hint: SHOP NOW →
+        label: label_eyebrow
+        source: visual
+  2833:1222:
+    o4_surface_role:
+      2833:1222:
+        where: x 0-600, y 3158-3558
+        hint: (no text)
+        label: none
+        source: visual
+  2833:1227:
+    o3_slot:
+      heading:
+        where: x 0-600, y 3558-3829
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1231: 'text: "GIVE THE GIFT OF ADVENTURE" (large)'
+          2833:1233: 'text: "The holiday season is around the corner! Find the perfect p…" (medium)'
+          2833:1235: 'text: "DISCOVER OUR GIFT GUIDE  →" (medium)'
+        label: '2833:1231'
+        source: visual
+    o4_surface_role:
+      2833:1227:
+        where: x 0-600, y 3558-3829
+        hint: GIVE THE GIFT OF ADVENTURE | The holiday season is around the corner! Find the perfect pr | DISCOVER OUR GIFT
+          GUIDE →
+        label: section_band
+        source: visual
+    o4_text_role:
+      2833:1231:
+        where: x 32-568, y 3590-3627
+        hint: GIVE THE GIFT OF ADVENTURE
+        label: heading
+        source: visual
+      2833:1233:
+        where: x 32-568, y 3651-3723
+        hint: The holiday season is around the corner! Find the perfect pr
+        label: body
+        source: visual
+      2833:1235:
+        where: x 32-568, y 3755-3779
+        hint: DISCOVER OUR GIFT GUIDE →
+        label: label_eyebrow
+        source: visual
+  2833:1241:
+    o3_slot:
+      col_1:
+        where: x 32-568, y 3899-3936
+        template: 'column-layout-2: Two side-by-side columns, each holding its own content.'
+        slot_type: text
+        candidates:
+          2833:1244: 'text: "MEN" (large)'
+          2833:1247: 'image: icon-sized'
+        label: '2833:1244'
+        source: visual
+    o4_text_role:
+      2833:1244:
+        where: x 32-300, y 3899-3936
+        hint: MEN
+        label: label_eyebrow
+        source: hand_build
+  2833:1252:
+    o3_slot:
+      col_1:
+        where: x 32-568, y 3982-4019
+        template: 'column-layout-2: Two side-by-side columns, each holding its own content.'
+        slot_type: text
+        candidates:
+          2833:1255: 'text: "WOMEN" (large)'
+          2833:1258: 'image: icon-sized'
+        label: '2833:1255'
+        source: visual
+    o4_text_role:
+      2833:1255:
+        where: x 32-300, y 3982-4019
+        hint: WOMEN
+        label: label_eyebrow
+        source: hand_build
+  2833:1263:
+    o3_slot:
+      col_1:
+        where: x 32-568, y 4065-4102
+        template: 'column-layout-2: Two side-by-side columns, each holding its own content.'
+        slot_type: text
+        candidates:
+          2833:1266: 'text: "EQUIPMENT" (large)'
+          2833:1269: 'image: icon-sized'
+        label: '2833:1266'
+        source: visual
+    o4_text_role:
+      2833:1266:
+        where: x 32-300, y 4065-4102
+        hint: EQUIPMENT
+        label: label_eyebrow
+        source: hand_build
+  2833:1270:
+    o4_text_role:
+      2833:1287:
+        where: x 32-568, y 4317-4328
+        hint: Privacy Policy | Unsubscribe
+        label: legal
+        source: visual
+      2833:1289:
+        where: x 32-568, y 4338-4349
+        hint: View in browser
+        label: legal
+        source: visual
+      2833:1291:
+        where: x 108-492, y 4429-4462
+        hint: Mammut Sports Group, Inc. / 458 Hurricane Lane / Williston /
+        label: legal
+        source: visual
+reframe:
+  2833:1492:
+    o4_surface_role:
+      2833:1492:
+        where: x 0-640, y 0-419
+        hint: (no text)
+        label: none
+        source: visual
+  2833:1497:
+    o3_slot:
+      body:
+        where: x 0-640, y 419-649
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1501: 'text: "From bold ideas to big connections, REFRAME 2025 is where t…" (medium)'
+          2833:1503: 'button: "Register now"'
+        label: '2833:1501'
+        source: visual
+    o4_surface_role:
+      2833:1497:
+        where: x 0-640, y 419-649
+        hint: From bold ideas to big connections, REFRAME 2025 is where th | Register now
+        label: section_band
+        source: visual
+      2833:1503:
+        where: x 32-608, y 561-609
+        hint: Register now
+        label: button_fill
+        source: visual
+    o4_text_role:
+      2833:1501:
+        where: x 32-608, y 459-531
+        hint: From bold ideas to big connections, REFRAME 2025 is where th
+        label: body
+        source: visual
+  2833:1508:
+    o4_surface_role:
+      2833:1508:
+        where: x 32-608, y 649-784
+        hint: Reason 1 | Learn how AI-powered workflows and smarter analytics are fre
+        label: card_surface
+        source: visual
+    o4_text_role:
+      2833:1514:
+        where: x 124-576, y 659-682
+        hint: Reason 1
+        label: heading
+        source: visual
+      2833:1516:
+        where: x 124-576, y 697-760
+        hint: Learn how AI-powered workflows and smarter analytics are fre
+        label: body
+        source: visual
+  2833:1517:
+    o4_surface_role:
+      2833:1517:
+        where: x 32-608, y 784-919
+        hint: Reason 2 | Get fresh perspectives from leaders at Google, Adobe, and Li
+        label: card_surface
+        source: visual
+    o4_text_role:
+      2833:1523:
+        where: x 124-576, y 794-817
+        hint: Reason 2
+        label: heading
+        source: visual
+      2833:1525:
+        where: x 124-576, y 832-895
+        hint: Get fresh perspectives from leaders at Google, Adobe, and Li
+        label: body
+        source: visual
+  2833:1526:
+    o4_surface_role:
+      2833:1526:
+        where: x 32-608, y 919-1054
+        hint: Reason 3 | See Emmy Award–winning Tabitha Brown share how she’s grown D
+        label: card_surface
+        source: visual
+    o4_text_role:
+      2833:1532:
+        where: x 124-576, y 929-952
+        hint: Reason 3
+        label: heading
+        source: visual
+      2833:1534:
+        where: x 124-576, y 967-1030
+        hint: See Emmy Award–winning Tabitha Brown share how she’s grown D
+        label: body
+        source: visual
+  2833:1535:
+    o4_surface_role:
+      2833:1535:
+        where: x 32-608, y 1054-1168
+        hint: Reason 4 | Get insights into what Gen Alpha actually wants from TikTok,
+        label: card_surface
+        source: visual
+    o4_text_role:
+      2833:1541:
+        where: x 124-576, y 1064-1087
+        hint: Reason 4
+        label: heading
+        source: visual
+      2833:1543:
+        where: x 124-576, y 1102-1144
+        hint: Get insights into what Gen Alpha actually wants from TikTok,
+        label: body
+        source: visual
+  2833:1544:
+    o4_surface_role:
+      2833:1544:
+        where: x 32-608, y 1168-1298
+        hint: Reason 5 | Catch exclusive Vimeo product reveals and connect with creat
+        label: card_surface
+        source: visual
+    o4_text_role:
+      2833:1550:
+        where: x 124-576, y 1178-1201
+        hint: Reason 5
+        label: heading
+        source: visual
+      2833:1552:
+        where: x 124-576, y 1216-1258
+        hint: Catch exclusive Vimeo product reveals and connect with creat
+        label: body
+        source: visual
+  2833:1553:
+    o3_slot:
+      cta_text:
+        where: x 0-640, y 1318-1406
+        template: 'cta-button: One standalone button.'
+        slot_type: text
+        candidates:
+          2833:1557: 'button: "Grab your spot"'
+        label: '2833:1557'
+        source: visual
+    o4_surface_role:
+      2833:1553:
+        where: x 0-640, y 1318-1406
+        hint: Grab your spot
+        label: section_band
+        source: visual
+      2833:1557:
+        where: x 32-608, y 1328-1376
+        hint: Grab your spot
+        label: button_fill
+        source: visual
+  2833:1561:
+    o4_surface_role:
+      2833:1561:
+        where: x 0-640, y 1406-1800
+        hint: (no text)
+        label: none
+        source: visual
+  2833:1566:
+    o3_slot:
+      event_name:
+        where: x 0-640, y 1800-2104
+        template: 'event-card: An event: name, date, location, description and a button.'
+        slot_type: text
+        candidates:
+          2833:1570: 'text: "Join us at Vimeo REFRAME 2025" (large)'
+          2833:1572: 'text: "Date: October 23, 2025" (medium)'
+          2833:1574: 'text: "Time: 9:30am – 6:30pm ET" (medium)'
+          2833:1576: 'text: "Location: Center 415, New York City" (medium)'
+        label: '2833:1570'
+        source: hand_build
+      date:
+        where: x 0-640, y 1800-2104
+        template: 'event-card: An event: name, date, location, description and a button.'
+        slot_type: text
+        candidates:
+          2833:1570: 'text: "Join us at Vimeo REFRAME 2025" (large)'
+          2833:1572: 'text: "Date: October 23, 2025" (medium)'
+          2833:1574: 'text: "Time: 9:30am – 6:30pm ET" (medium)'
+          2833:1576: 'text: "Location: Center 415, New York City" (medium)'
+        label: '2833:1572'
+        source: visual
+      location:
+        where: x 0-640, y 1800-2104
+        template: 'event-card: An event: name, date, location, description and a button.'
+        slot_type: text
+        candidates:
+          2833:1570: 'text: "Join us at Vimeo REFRAME 2025" (large)'
+          2833:1572: 'text: "Date: October 23, 2025" (medium)'
+          2833:1574: 'text: "Time: 9:30am – 6:30pm ET" (medium)'
+          2833:1576: 'text: "Location: Center 415, New York City" (medium)'
+        label: '2833:1576'
+        source: visual
+      description:
+        where: x 0-640, y 1800-2104
+        template: 'event-card: An event: name, date, location, description and a button.'
+        slot_type: text
+        candidates:
+          2833:1570: 'text: "Join us at Vimeo REFRAME 2025" (large)'
+          2833:1572: 'text: "Date: October 23, 2025" (medium)'
+          2833:1574: 'text: "Time: 9:30am – 6:30pm ET" (medium)'
+          2833:1576: 'text: "Location: Center 415, New York City" (medium)'
+        label: '2833:1574'
+        source: visual
+    o4_surface_role:
+      2833:1566:
+        where: x 0-640, y 1800-2104
+        hint: 'Join us at Vimeo REFRAME 2025 | Date: October 23, 2025 | Time: 9:30am – 6:30pm ET | Location: Center 415, New
+          York City'
+        label: section_band
+        source: visual
+      2833:1568:
+        where: x 32-608, y 1830-2074
+        hint: 'Join us at Vimeo REFRAME 2025 | Date: October 23, 2025 | Time: 9:30am – 6:30pm ET | Location: Center 415, New
+          York City'
+        label: card_surface
+        source: visual
+    o4_text_role:
+      2833:1570:
+        where: x 78-562, y 1872-1900
+        hint: Join us at Vimeo REFRAME 2025
+        label: heading
+        source: visual
+      2833:1572:
+        where: x 78-562, y 1920-1944
+        hint: 'Date: October 23, 2025'
+        label: body
+        source: visual
+      2833:1574:
+        where: x 78-562, y 1964-1988
+        hint: 'Time: 9:30am – 6:30pm ET'
+        label: body
+        source: visual
+      2833:1576:
+        where: x 78-562, y 2008-2032
+        hint: 'Location: Center 415, New York City'
+        label: body
+        source: visual
+  2833:1577:
+    o4_surface_role:
+      2833:1577:
+        where: x 0-640, y 2104-2453
+        hint: (no text)
+        label: none
+        source: visual
+  2833:1582:
+    o4_surface_role:
+      2833:1582:
+        where: x 0-640, y 2453-2693
+        hint: Can’t make it live? | Grab a free ticket and watch REFRAME live from anywhere.
+        label: section_band
+        source: visual
+      2833:1584:
+        where: x 32-608, y 2483-2663
+        hint: Can’t make it live? | Grab a free ticket and watch REFRAME live from anywhere.
+        label: card_surface
+        source: visual
+    o4_text_role:
+      2833:1586:
+        where: x 78-562, y 2525-2553
+        hint: Can’t make it live?
+        label: heading
+        source: hand_build
+      2833:1588:
+        where: x 78-562, y 2573-2621
+        hint: Grab a free ticket and watch REFRAME live from anywhere.
+        label: body
+        source: visual
+  2833:1589:
+    o3_slot:
+      cta_text:
+        where: x 0-640, y 2693-2781
+        template: 'cta-button: One standalone button.'
+        slot_type: text
+        candidates:
+          2833:1593: 'button: "Register for livestream"'
+        label: '2833:1593'
+        source: visual
+    o4_surface_role:
+      2833:1589:
+        where: x 0-640, y 2693-2781
+        hint: Register for livestream
+        label: section_band
+        source: visual
+      2833:1593:
+        where: x 32-607, y 2703-2751
+        hint: Register for livestream
+        label: button_fill
+        source: visual
+  2833:1597:
+    o4_surface_role:
+      2833:1597:
+        where: x 0-640, y 2781-3210
+        hint: (no text)
+        label: none
+        source: visual
+  2833:1603:
+    o3_slot:
+      body:
+        where: x 32-608, y 3244-3514
+        template: 'text-block: A heading and body text, no image.'
+        slot_type: text
+        candidates:
+          2833:1606: 'text: "*Vimeo may offer discount codes or coupons at its discretio…" (small)'
+        label: '2833:1606'
+        source: visual
+    o4_text_role:
+      2833:1606:
+        where: x 32-608, y 3244-3514
+        hint: '*Vimeo may offer discount codes or coupons at its discretion'
+        label: legal
+        source: visual
+  2833:1607:
+    o4_text_role:
+      2833:1610:
+        where: x 32-320, y 3538-3549
+        hint: Terms | Privacy | Unsubscribe
+        label: legal
+        source: visual
+      2833:1612:
+        where: x 32-320, y 3563-3574
+        hint: View in browser
+        label: legal
+        source: visual

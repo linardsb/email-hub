@@ -16,12 +16,13 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
 from app.design_sync.jev_shadow import state as state_mod
-from app.design_sync.jev_shadow.shadow import index_nodes, plan_boundaries
+from app.design_sync.jev_shadow.shadow import RolePlan, index_nodes, plan_boundaries, plan_o4
 from app.design_sync.jev_shadow.state import SectionState, build_section_state
 from app.design_sync.protocol import DesignNode
 from app.design_sync.tests.jev_shadow_capture import CapturedCase, capture_case
@@ -33,7 +34,7 @@ _PX_RE = re.compile(r"\d+(\.\d+)?\s*px")
 
 @pytest.fixture(scope="module")
 def cases() -> dict[str, CapturedCase]:
-    return {c: capture_case(c) for c in _CASES}
+    return {c: capture_case(c) for c in (*_CASES, "reframe")}
 
 
 def _state_for(case: CapturedCase, section_node_id: str) -> SectionState:
@@ -149,6 +150,136 @@ def test_truncation_keeps_shallowest_nodes(
         if n.id not in st.ids.values()
     )
     assert max(n["depth"] for n in kept) <= dropped_min_depth
+
+
+# ── Text and surface roles (O4) ──────────────────────────────────
+
+_ROLE_ITEM_KEYS = {
+    "text": "id type text size weight uppercase words on",
+    "filled frame": "id type width height rounded background covered_by_image holds on",
+}
+_O4_CASES = ("5", "6", "7", "9", "10", "reframe")
+
+
+def _role_plans(case: CapturedCase) -> dict[str, RolePlan]:
+    plans = plan_o4(case.structure, case.matches)
+    return {p.match.section.node_id: p for p in plans if isinstance(p, RolePlan)}
+
+
+def _asked_items(plan: RolePlan) -> dict[str, dict[str, Any]]:
+    """The state item behind each question, by Figma node id."""
+    items: list[dict[str, Any]] = plan.state["items"]  # type: ignore[assignment]
+    by_id = {item["id"]: item for item in items}
+    asked = zip(plan.heuristics, plan.questions, strict=True)
+    return {fid: by_id[qid.rsplit("_", 1)[1]] for fid, qid in asked}
+
+
+@pytest.mark.parametrize("case_id", _O4_CASES)
+def test_role_states_carry_text_and_no_ids_names_values_or_decisions(
+    cases: dict[str, CapturedCase], case_id: str
+) -> None:
+    case = cases[case_id]
+    node_ids = set(index_nodes(case.structure))
+    for plan in plan_o4(case.structure, case.matches):
+        sent: list[object] = [plan.questions]  # O3 asks on a state that does hold layer names
+        if isinstance(plan, RolePlan):
+            state: dict[str, Any] = plan.state
+            sent.append(state)
+            # The whole key list, so a converter decision (is_heading, role, …) cannot slip in.
+            assert set(state) == {"note", "section", "items"}
+            assert set(state["section"]) == {"position", "width", "height"}
+            for item in state["items"]:
+                assert " ".join(item) == _ROLE_ITEM_KEYS[item["type"]]
+            asked = _asked_items(plan)
+            for text in plan.match.section.texts:
+                item = asked[text.node_id]
+                assert item["text"][:20] == " ".join(text.content.split())[:20]
+                instructions = plan.questions[f"o4_text_{item['id']}"]["instructions"]
+                assert f'"{item["text"]}"' in str(instructions)
+        dumped = json.dumps(sent, ensure_ascii=False)
+        assert not [i for i in node_ids if i in dumped]
+        assert "mj-" not in dumped
+        assert _HEX_RE.search(dumped) is None
+        assert _PX_RE.search(dumped) is None
+
+
+@pytest.mark.parametrize(
+    ("case_id", "section_id", "node_id", "expected"),
+    [
+        # Base style 12 regular; its runs draw every character at 20 and the first 12 bold.
+        ("9", "2833:2089", "2833:2096", {"size": "medium", "weight": "partly bold"}),
+        # A divider: its only leaf is a VECTOR without area.
+        ("9", "2833:2127", "2833:2127", {"holds": "0 texts, 0 images, 1 line"}),
+        # A fill nobody sees: one picture of the frame's own size lies on it.
+        ("5", "2833:1624", "2833:1624", {"width": "edge to edge", "covered_by_image": True}),
+        # A 560-wide white card on the green of a 600-wide email.
+        (
+            "7",
+            "2833:1946",
+            "2833:1946",
+            {"width": "wide but inset", "background": "different", "covered_by_image": False},
+        ),
+        # The count is the whole text's, not the excerpt's.
+        ("reframe", "2833:1603", "2833:1606", {"words": 223}),
+    ],
+    ids=["style-runs", "rule-line", "covered", "inset-card", "long-legal"],
+)
+def test_role_state_describes_what_is_drawn(
+    cases: dict[str, CapturedCase],
+    case_id: str,
+    section_id: str,
+    node_id: str,
+    expected: dict[str, object],
+) -> None:
+    item = _asked_items(_role_plans(cases[case_id])[section_id])[node_id]
+    assert {k: item[k] for k in expected} == expected
+    if "words" in expected:
+        assert item["text"].endswith("…")
+
+
+def test_o3_option_sizes_are_the_drawn_ones(cases: dict[str, CapturedCase]) -> None:
+    case = cases["9"]
+    section = next(m.section for m in case.matches if m.section.node_id == "2833:2089")
+    node = index_nodes(case.structure)["2833:2089"]
+    # The base style says "small"; the style runs draw it at 20.
+    assert state_mod.candidate_descriptions(section, node)["2833:2096"].endswith("(medium)")
+
+
+def test_role_state_shows_button_labels_without_asking_them(
+    cases: dict[str, CapturedCase],
+) -> None:
+    shown: list[str] = []
+    for plan in (p for c in _O4_CASES for p in _role_plans(cases[c]).values()):
+        asked = [item["id"] for item in _asked_items(plan).values()]
+        items: list[dict[str, Any]] = plan.state["items"]  # type: ignore[assignment]
+        labels = [i["text"] for i in items if i["id"] not in asked]
+        assert labels == [b.text for b in plan.match.section.buttons]
+        shown += labels
+    assert shown
+
+
+@pytest.mark.parametrize("case_id", _O4_CASES)
+def test_role_state_does_not_depend_on_the_converters_answers(
+    cases: dict[str, CapturedCase], case_id: str
+) -> None:
+    case = cases[case_id]
+    changed = [
+        replace(
+            m,
+            section=replace(
+                m.section,
+                texts=[replace(t, is_heading=not t.is_heading) for t in m.section.texts],
+                inner_bg=None if m.section.inner_bg else "#FFFFFF",
+                buttons=[],
+            ),
+        )
+        for m in case.matches
+    ]
+    before, after = _role_plans(case), _role_plans(replace(case, matches=changed))
+    assert [p.heuristics for p in before.values()] != [p.heuristics for p in after.values()]
+    for section_id, plan in before.items():
+        assert after[section_id].state == plan.state
+        assert after[section_id].questions == plan.questions
 
 
 # ── Section candidates (O5) ──────────────────────────────────────

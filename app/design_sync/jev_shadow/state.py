@@ -4,14 +4,16 @@ The state carries what separates section types, button icons and slot sources
 in words (names, node types, text with a role and size bucket, image size
 buckets, whether a node sits inside a button-shaped frame, position, counts)
 and nothing Jev is weak at: no hex colours and no pixel values (docs
-``model-jaggedness/jev-1.13``). The boundary states (O5) also leave out node ids
-and layer names: a candidate is described by its groups' content, arrangement and
-backgrounds.
+``model-jaggedness/jev-1.13``). The role (O4) and boundary (O5) states also leave
+out node ids and layer names. The role state is read from the design tree and
+the fill of the wrapper behind the section: what the converter decided is what O4
+measures.
 """
 
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from itertools import pairwise
 
@@ -216,6 +218,131 @@ def build_section_state(
     if truncated:
         state["truncated"] = True
     return SectionState(state=state, ids=ids, button_nodes=frozenset(button_nodes))
+
+
+def candidate_descriptions(section: EmailSection, node: DesignNode) -> dict[str, str]:
+    """What O3 calls each node that can fill a slot, by Figma node id."""
+    nodes = {n.id: n for n, _depth, _inside in _walk(node)}
+    width = section.width or node.width or _DEFAULT_SECTION_WIDTH
+    out: dict[str, str] = {}
+    for t in section.texts:
+        size = _text_style(nodes[t.node_id])[0] if t.node_id in nodes else "unknown"
+        out[t.node_id] = f'text: "{_scrub(t.content, _NAME_MAX)}" ({size})'
+    for i in section.images:
+        size = _image_size_bucket(nodes[i.node_id], width) if i.node_id in nodes else "unknown"
+        out.setdefault(i.node_id, f"image: {size}")
+    for b in section.buttons:
+        out.setdefault(b.node_id, f'button: "{_scrub(b.text, _NAME_MAX)}"')
+    return out
+
+
+# ── Text and surface roles (O4) ──────────────────────────────────
+
+_BOLD_MIN = 600
+_COVERS = 0.99  # share of the email's width, or of a frame's area
+# The size words of the other states repeat O4 options and slot names ("body", "small print").
+_NEUTRAL_SIZES = {
+    "small-print": "very small",
+    "body": "small",
+    "subheading": "medium",
+    "headline-size": "large",
+    "unknown": "unknown",
+}
+
+
+def _text_style(node: DesignNode) -> tuple[str, str]:
+    """(size, weight) as drawn: the size most characters have, and whether all are bold."""
+    text = node.text_content or " "
+    sizes = [node.font_size] * len(text)
+    bold = [node.font_weight is not None and node.font_weight >= _BOLD_MIN] * len(text)
+    for run in node.style_runs:
+        for i in range(run.start, min(run.end, len(text))):
+            sizes[i] = run.font_size or node.font_size
+            bold[i] = run.bold
+    [(size, _count)] = Counter(sizes).most_common(1)
+    weight = "bold" if all(bold) else "partly bold" if any(bold) else "regular"
+    return _NEUTRAL_SIZES[_text_size_bucket(size)], weight
+
+
+def _width_in_email(node: DesignNode, email_width: float) -> str:
+    share = (node.width or email_width) / email_width
+    if share >= _COVERS:
+        return "edge to edge"
+    return "wide but inset" if share >= 0.6 else "narrow"
+
+
+def _area(node: DesignNode) -> float:
+    if node.width is None or node.height is None:
+        return 0.0
+    return node.width * node.height
+
+
+def _frame_item(frame: DesignNode, behind: str | None, email_width: float) -> dict[str, object]:
+    inner = [n for n, _depth, _inside in _walk(frame)[1:]]
+    images = [n for n in inner if n.type in _IMAGE_TYPES and _area(n) > 0]
+    counts = {
+        "text": sum(1 for n in inner if n.type == DesignNodeType.TEXT),
+        "image": len(images),
+        "line": sum(1 for n in inner if n.type == DesignNodeType.VECTOR and _area(n) == 0),
+    }
+    return {
+        "type": "filled frame",
+        "width": _width_in_email(frame, email_width),
+        "height": _section_height_bucket(frame.height),
+        "rounded": bool(max(frame.corner_radii or (), default=frame.corner_radius)),
+        "background": _background_relation(behind, frame.fill_color),
+        "covered_by_image": any(_area(i) >= _COVERS * _area(frame) for i in images),
+        "holds": ", ".join(f"{c} {noun}{'' if c == 1 else 's'}" for noun, c in counts.items()),
+    }
+
+
+def build_role_state(
+    node: DesignNode, container_bg: str | None, index: int, total: int, email_width: float
+) -> SectionState:
+    """Jev state for the role questions: every visible text and filled frame of a section.
+
+    ``container_bg`` is the fill of the coloured wrapper the section sits on, if any.
+    """
+    ids: dict[str, str] = {}
+    items: list[dict[str, object]] = []
+
+    def visit(n: DesignNode, on: str, behind: str | None) -> None:
+        short = f"r{len(ids) + 1}"
+        if n.type == DesignNodeType.TEXT:
+            text = " ".join((n.text_content or "").split())
+            size, weight = _text_style(n)
+            ids[short] = n.id
+            items.append(
+                {
+                    "id": short,
+                    "type": "text",
+                    "text": _scrub(text, _TEXT_MAX),
+                    "size": size,
+                    "weight": weight,
+                    "uppercase": n.text_transform == "uppercase" or text.isupper(),
+                    "words": len(text.split()),
+                    "on": on,
+                }
+            )
+        elif n.type in _BUTTON_TYPES and n.fill_color:
+            ids[short] = n.id
+            items.append({"id": short, **_frame_item(n, behind, email_width), "on": on})
+            on, behind = short, n.fill_color
+        for child in n.children:
+            if child.visible:
+                visit(child, on, behind)
+
+    visit(node, "section", container_bg)
+    state: dict[str, object] = {
+        "note": STATE_NOTE,
+        "section": {
+            "position": _position("section", index, total),
+            "width": _width_in_email(node, email_width),
+            "height": _section_height_bucket(node.height),
+        },
+        "items": items,
+    }
+    return SectionState(state=state, ids=ids)
 
 
 # ── Section candidates (O5) ──────────────────────────────────────

@@ -4,6 +4,7 @@
 **Provenance:** PR #413 branch; §5 re-verified identical (blank lines ignored) to a fresh `--summary` after the round-2 review fixes. **Model:** `jev-1.13.0` on all 293 records (observed).
 **Scope:** the 7 audit designs (cases 5, 6, 7, 8, 9, 10, reframe). The verdicts hold for these 7 designs only;
 a follow-up override ticket must re-measure on new designs.
+**Changed since (#433):** the O3 question wording was replaced, so a default `--summary` no longer reproduces the O3 table in §5; the re-run is in `docs/jev-shadow-report-o4.md`.
 
 ## 1. Verdict
 
