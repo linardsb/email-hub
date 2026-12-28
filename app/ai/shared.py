@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import nh3
 
-from app.shared.html import find_doctype
+from app.shared.html import find_doctype, find_html_open
 
 # ── HTML extraction from LLM responses ──
 
@@ -378,10 +378,11 @@ def sanitize_html_xss(html: str, profile: str = "default") -> str:
     Preserves document structure (DOCTYPE, html, head, body) since nh3 is a
     fragment sanitizer that strips document-level tags.
 
-    A doctype is kept when it stands before ``<html>`` (comments may precede it),
-    or at the start of a document that has no ``<html>``. A kept doctype is emitted
-    first; everything else before ``<html>``, leading comments included, is cleaned
-    by nh3 and emitted after it. Without a doctype that text is dropped.
+    A doctype is kept when it stands before ``<html>`` (comments may precede it,
+    and an ``<html>`` written inside a comment does not count), or at the start of
+    a document that has no ``<html>``. A kept doctype is emitted first; everything
+    else before ``<html>``, leading comments included, is cleaned by nh3 and
+    emitted after it. Without a doctype that text is dropped.
 
     Args:
         html: HTML string to sanitize.
@@ -421,13 +422,18 @@ def sanitize_html_xss(html: str, profile: str = "default") -> str:
     body_open_m = _BODY_OPEN_RE.search(html)
     body_close_m = _BODY_CLOSE_RE.search(html)
     doctype_m = find_doctype(html)
-    # Keep a doctype before <html>, or at the start when there is no <html>.
-    if doctype_m and (
-        html_open_m.start() < doctype_m.start()
-        if html_open_m
-        else html[: doctype_m.start()].strip()
-    ):
-        doctype_m = None
+    if doctype_m:
+        # Keep a doctype before <html>, or at the start when there is no <html>.
+        # An <html> written in a comment is not the document's.
+        real_html_open_m = find_html_open(html)
+        if (
+            real_html_open_m.start() < doctype_m.start()
+            if real_html_open_m
+            else html[: doctype_m.start()].strip()
+        ):
+            doctype_m = None
+        else:
+            html_open_m = real_html_open_m
 
     is_full_document = doctype_m or (html_open_m and body_open_m)
 
