@@ -55,7 +55,8 @@ export default function LoginPage() {
         password,
         redirect: false,
         redirectTo,
-      });
+        // Rejects when the connection drops; uncaught, that replaces this page with the error screen.
+      }).catch(() => ({ error: "RequestFailed", url: null }));
 
       if (result?.error) {
         setError(

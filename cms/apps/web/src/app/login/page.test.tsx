@@ -78,4 +78,13 @@ describe("LoginPage sign-in", () => {
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
   });
+
+  it("keeps the form and says to try again when signIn rejects", async () => {
+    vi.mocked(signIn).mockRejectedValue(new TypeError("Failed to fetch"));
+    submitLogin();
+
+    expect(await screen.findByText("Sign-in failed. Please try again.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign In" })).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+  });
 });
