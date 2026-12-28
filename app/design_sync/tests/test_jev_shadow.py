@@ -960,7 +960,7 @@ def _summarise_boundaries(
 
 def test_mammut_target_is_the_count_its_labels_imply() -> None:
     script = _report_script()
-    implied = script.implied_sections(script._load_labels(script.DEFAULT_LABELS["o5"]))
+    implied = script.implied_sections(script._load_labels(script.DEFAULT_LABELS_O5))
     assert load_target_sections()["10"] == implied["10"]
 
 
@@ -1309,7 +1309,7 @@ def test_default_summary_still_accepts_the_o1_o3_label_file(
 ) -> None:
     """The records are rebuilt from the answers the first run left in its label file."""
     script = _report_script()
-    labels = script._load_labels(script.DEFAULT_LABELS["o1-o3"])
+    labels = script._load_labels(script.DEFAULT_LABELS)
     assert any(k[2] == "o3_slot" and e["label"] is None for k, e in labels.items())
     shadow_on.write_text(
         "".join(

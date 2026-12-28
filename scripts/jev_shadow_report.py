@@ -72,13 +72,10 @@ from app.design_sync.tests.ladder_harness import load_target_sections  # noqa: E
 from app.design_sync.tests.test_snapshot_regression import _normalize_html  # noqa: E402
 
 ALL_CASES = ("5", "6", "7", "8", "9", "10", "reframe")
-# The label file of each question set; the key is also the mode every command runs in.
-DEFAULT_LABELS = {
-    "o1-o3": REPO / "data" / "debug" / "jev_shadow_labels.yaml",
-    "o4": REPO / "data" / "debug" / "jev_shadow_labels_o4.yaml",
-    "o5": REPO / "data" / "debug" / "jev_shadow_labels_o5.yaml",
-}
+DEFAULT_LABELS = REPO / "data" / "debug" / "jev_shadow_labels.yaml"
 THRESHOLDS = (0.5, 0.6, 0.7, 0.8, 0.9)
+DEFAULT_LABELS_O4 = REPO / "data" / "debug" / "jev_shadow_labels_o4.yaml"
+DEFAULT_LABELS_O5 = REPO / "data" / "debug" / "jev_shadow_labels_o5.yaml"
 SECTION_POINTS = ("o1_type", "o1_template", "o2_button_icon", "o3_slot")
 ROLE_POINTS = (O4_TEXT, O4_SURFACE)
 DECISION_POINTS = (*SECTION_POINTS, *ROLE_POINTS, BOUNDARY_SPLIT, BOUNDARY_PAIR)
@@ -654,7 +651,8 @@ def main() -> int:
     args = parser.parse_args()
     cases = [c.strip() for c in args.cases.split(",") if c.strip()]
 
-    labels = args.labels or DEFAULT_LABELS[args.mode]
+    defaults = {"o1-o3": DEFAULT_LABELS, "o4": DEFAULT_LABELS_O4, "o5": DEFAULT_LABELS_O5}
+    labels = args.labels or defaults[args.mode]
 
     if args.check_key:
         return _check_key()
