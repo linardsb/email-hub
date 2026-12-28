@@ -9,7 +9,7 @@ Loop: R-PIV (bug). Source: https://github.com/linardsb/email-hub/issues/597.
 | The first sign-in is refused with `MissingCSRF`. | Auth.js gives a new CSRF cookie to any session or csrf request that arrives without one (`@auth/core` `lib/init.js`). On `/login`, the session read of `SessionProvider` and the csrf read of `signIn()` were both sent without a cookie. When the session answer landed last, its cookie replaced the one that matches the token being posted. Only `/login` started without the cookie: `middleware()` returned for public routes before the `auth(...)` wrapper, which copies Auth.js cookies onto the page response (`next-auth` `lib/index.js`, `handleAuth`). |
 | An early click reloads `/login` with empty fields. | Before React attaches `handleSubmit`, the browser submits the form itself. |
 | Every refused sign-in reads "Invalid email or password". | `handleSubmit` showed that text for any error. Older bug in the same file, fixed here under engineering.md "What a stage finds" rule 1. |
-| A connection lost during sign-in replaces the login page with an error screen. | `signIn()` rejects when its POST fails or returns non-JSON (`next-auth` `react.js`), and `handleSubmit` did not catch it. Same rule. |
+| When the sign-in POST fails, an error screen replaces the login page. | `signIn()` rejects when its POST fails or returns non-JSON (`next-auth` `react.js`), and `handleSubmit` did not catch it. Same rule. |
 
 The first fault does not depend on the dev server: the order of two answers decides it, so the fix is in the app.
 
@@ -32,6 +32,7 @@ Opening `/login` with an expiring session now refreshes it in the middleware, as
 - More retries, longer timeouts, or a warm-up of the routes in `global-setup.ts`: they would hide the race.
 - Retrying `signIn` on `MissingCSRF`.
 - `auth.ts` returning null when the backend is down or limits logins, which still reads as wrong credentials: it needs its own error type.
+- A user already offline when they click Sign In: Auth.js reads its providers first and, when that fails, opens its own error page instead of rejecting.
 - A timeout on the refresh request in `auth.ts`: older. A refresh that hangs already delayed every other page; it can now also delay `/login` for a user whose session is expiring.
 - Sign-in through a server action: set aside in the #595 plan.
 - Renaming `middleware.ts` to `proxy.ts`: a separate framework migration.
