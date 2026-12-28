@@ -6,9 +6,14 @@ Two steps, because the pinned scoring image has no Node:
     make dsl-spike-compile [CASES="5 6"]   # host, needs the maizzle-builder sidecar
     make dsl-spike-score                   # pinned image: case 5 against the committed baseline
 
-``compile`` runs each case through the import path's own calls with the DSL flag
-on and writes ``.tmpscratch/dsl-spike/<case>/{out.html,result.json}``. Only case 5
-is scored: no other design may steer the rules before the verdict.
+Start the sidecar first (port 3001, or set MAIZZLE_BUILDER_URL):
+
+    cd services/maizzle-builder && npm install && npm start
+
+``compile`` converts each case as an import does, with the DSL flag on, and writes
+``.tmpscratch/dsl-spike/<case>/{out.html,result.json}``. It stops at the conversion: an
+import then fixes text contrast before it stores the HTML. Only case 5 is scored: no
+other design may steer the rules before the verdict.
 """
 
 from __future__ import annotations
@@ -35,6 +40,7 @@ from app.design_sync.diagnose.report import (  # noqa: E402
 )
 from app.design_sync.dsl.builder import build_body  # noqa: E402
 from app.design_sync.email_design_document import EmailDesignDocument  # noqa: E402
+from app.design_sync.exceptions import MjmlCompileError  # noqa: E402
 from app.design_sync.fidelity_gate import (  # noqa: E402
     DEBUG_DIR,
     GateError,
@@ -49,6 +55,10 @@ from app.qa_engine.file_size_analyzer import gmail_clip_state  # noqa: E402
 
 OUT = REPO / ".tmpscratch/dsl-spike"
 SCORED_CASE = "5"
+START_SIDECAR = (
+    "start the sidecar with: cd services/maizzle-builder && npm install && npm start "
+    "(port 3001, or set MAIZZLE_BUILDER_URL)"
+)
 
 
 def load_document(case: str) -> EmailDesignDocument:
@@ -125,7 +135,9 @@ def score(case: str) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_compile = sub.add_parser("compile", help="compile cases through the sidecar")
     p_compile.add_argument("cases", nargs="*", help="case ids (default: all gated)")
@@ -139,6 +151,9 @@ def main() -> int:
             asyncio.run(compile_case(case))
     except GateError as exc:
         print(f"dsl-spike: {exc}", file=sys.stderr)
+        return 2
+    except MjmlCompileError as exc:
+        print(f"dsl-spike: {exc}. If it is not running, {START_SIDECAR}", file=sys.stderr)
         return 2
     return 0
 

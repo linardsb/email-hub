@@ -184,7 +184,7 @@ fidelity-restamp: ## Re-stamp the fidelity baseline (REASON="..." required; CASE
 	@test -n "$(REASON)" || (echo 'REASON="..." is required'; exit 1)
 	$(FIDELITY_RUN) "$(FIDELITY_SETUP) && uv run python scripts/fidelity-gate.py restamp --reason \"$(REASON)\" $(if $(CASES),--cases $(CASES)) $(if $(FROM),--from $(FROM))"
 
-dsl-spike-compile: ## Compile cases through the DSL path (CE-19; needs the maizzle-builder sidecar; CASES="5 6" optional)
+dsl-spike-compile: ## Compile cases through the DSL path (CE-19; CASES="5 6" optional; first: cd services/maizzle-builder && npm install && npm start)
 	uv run python scripts/dsl-spike.py compile $(CASES)
 
 dsl-spike-score: ## Score the DSL path's compiled case 5 against the baseline in the pinned image (CE-19)
