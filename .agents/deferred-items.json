@@ -1604,7 +1604,7 @@
       ],
       "symptom_if_broken": "In a 640 email a 600px card fills the full width, or two stacked 600px images sit against the left edge instead of 20px in.",
       "closes_when": "A section with no recorded padding places a card or an image stack at its design x and width, checked by a test at container 640.",
-      "notes": "Closed in the same pull request. A card the design sized keeps its width as a max-width and stays centred; an image narrower than its section keeps its design width and is centred, including a 560px image under a 600px one in a 600 email. Tests: app/design_sync/tests/test_full_bleed_widths.py. What is left has its own entry: ce-17-stacked-image-alignment-not-recorded."
+      "notes": "Closed in the same pull request. A card the design sized keeps its width as a max-width and stays centred; an image stack narrower than its section keeps its design width and is centred, including a 560px image under a 600px one in a 600 email. Tests: app/design_sync/tests/test_full_bleed_widths.py. What is left has its own entry: ce-17-stacked-image-alignment-not-recorded."
     },
     {
       "id": "ce-17-stacked-image-alignment-not-recorded",
@@ -1614,7 +1614,7 @@
       "severity": "known-bug",
       "introduced": "2026-12-28",
       "introduced_commit": "1318605d",
-      "summary": "ImagePlaceholder has no x or alignment. _centre_narrow_images therefore centres every full-width-image picture that is narrower than its section, also one the design draws at the left or right. In a 600 email a picture under 540px is left as it was before CE-17, at the left edge: case 8's 64px icon 2833:2262 is drawn centred (x 268 of 600) and renders at x 0.",
+      "summary": "ImagePlaceholder has no x or alignment. _centre_narrow_images therefore centres every full-width-image or logo-header picture that is narrower than its section, also one the design draws at the left or right. Cells of a split row and the image-block seed are not covered: a narrower picture there starts at the left, as before CE-17. In a 600 email a picture under 540px is left as it was before CE-17, at the left edge: case 8's 64px icon 2833:2262 is drawn centred (x 268 of 600) and renders at x 0.",
       "code_refs": [
         "app/design_sync/component_renderer.py (_centre_narrow_images)",
         "app/design_sync/figma/layout_analyzer.py (ImagePlaceholder)"
