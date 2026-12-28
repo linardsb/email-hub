@@ -151,8 +151,8 @@ def test_design_width_on_a_seed_card_is_the_cap() -> None:
     assert "width:100%;max-width:600px;" in card
 
 
-def _convert_stack(images: list[tuple[int, int, int]], padding: int = 0) -> str:
-    """Convert a 640 email that stacks ``(x, width, height)`` images, then a text."""
+def _convert_stack(images: list[tuple[int, int, int]], padding: int = 0, email: int = 640) -> str:
+    """Convert an email that stacks ``(x, width, height)`` images, then a text."""
 
     def frame(node_id: str, name: str, children: list[DesignNode], pad: int = 0) -> DesignNode:
         return DesignNode(
@@ -160,7 +160,7 @@ def _convert_stack(images: list[tuple[int, int, int]], padding: int = 0) -> str:
             name=name,
             type=DesignNodeType.FRAME,
             children=children,
-            width=640,
+            width=email,
             height=600,
             x=0,
             y=0,
@@ -190,7 +190,7 @@ def _convert_stack(images: list[tuple[int, int, int]], padding: int = 0) -> str:
         id="copy",
         name="mj-text",
         type=DesignNodeType.TEXT,
-        width=640,
+        width=email,
         height=40,
         text_content="Copy",
     )
@@ -214,6 +214,7 @@ def _stack_table(html: str) -> str:
     ("images", "padding"),
     [
         pytest.param([(20, 600, 300)] * 2, 0, id="centred-600"),
+        pytest.param([(40, 560, 300)] * 2, 0, id="centred-560"),
         pytest.param([(24, 135, 40)] * 2, 0, id="left-badges"),
         pytest.param([(24, 135, 40)] * 2, 24, id="left-badges-padded"),
         pytest.param([(32, 64, 64), (32, 576, 300)], 32, id="padded-icon-first"),
@@ -228,11 +229,27 @@ def test_images_that_do_not_fill_their_section_keep_the_600_box(
     assert "margin:0 auto" not in table
 
 
-@pytest.mark.parametrize("heights", [(300, 300), (60, 300)])
-def test_padded_images_that_fill_their_section_share_its_padding(heights: tuple[int, int]) -> None:
-    table = _stack_table(_convert_stack([(32, 576, h) for h in heights], 32))
+@pytest.mark.parametrize(
+    ("padding", "first_height"),
+    [
+        pytest.param(32, 300, id="576"),
+        pytest.param(32, 60, id="576-smaller-first"),
+        pytest.param(68, 300, id="504"),
+    ],
+)
+def test_padded_images_that_fill_their_section_share_its_padding(
+    padding: int, first_height: int
+) -> None:
+    width = 640 - 2 * padding
+    table = _stack_table(
+        _convert_stack([(padding, width, first_height), (padding, width, 300)], padding)
+    )
     assert "max-width: 640px" in table
     cells = re.findall(r"<td\b[^>]*>", table)
-    assert len(cells) == 2
-    for cell in cells:
-        assert "32px" in cell
+    assert [f"{padding}px" in cell for cell in cells] == [True, True]
+
+
+def test_images_under_the_pin_stay_where_they_are_in_a_600_email() -> None:
+    table = _stack_table(_convert_stack([(48, 504, 300)] * 2, 48, email=600))
+    cells = re.findall(r"<td\b[^>]*>", table)
+    assert ["48px" in cell for cell in cells] == [True, False]

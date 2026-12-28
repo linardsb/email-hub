@@ -194,11 +194,12 @@ def _images_fill_section(section: EmailSection, container_width: int) -> bool:
     """Whether every image spans the section's content box, so its place is known.
 
     The converter records no x for an image, so one with room beside it could sit
-    anywhere. A stack with an image below the stacked-image pin (an icon) counts as
-    not filling. A split-row cell is already as narrow as its image.
+    anywhere. In a 600 email, a stack with an image below the stacked-image pin
+    keeps its output. ``render_peel_row`` sizes the cells of a split row, so the
+    container says nothing about them.
     """
     widths = [img.width for img in section.images if img.width]
-    if len(widths) > 1 and min(widths) < _STACK_NATURAL_WIDTH_MAX:
+    if container_width <= 600 and len(widths) > 1 and min(widths) < _STACK_NATURAL_WIDTH_MAX:
         return False
     if section.peel_row_id is not None:
         return True
