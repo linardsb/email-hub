@@ -10,6 +10,7 @@ from typing import Any
 
 from app.core.logging import get_logger
 from app.design_sync.component_matcher import (
+    _STACK_NATURAL_WIDTH_MAX,
     ComponentMatch,
     SlotFill,
     TokenOverride,
@@ -296,6 +297,12 @@ _OUTLOOK_ONLY_BLOCK_RE = re.compile(r"<!--\[if (?!!)[^\]]*mso[^\]]*\]>.*?<!\[end
 # An Outlook-only block matches whole, so a ``<table>`` match is a visible one.
 _OUTLOOK_ONLY_BLOCK_OR_TABLE_RE = re.compile(
     rf"{_OUTLOOK_ONLY_BLOCK_RE.pattern}|<table\b[^>]*>", re.DOTALL
+)
+# Rule 11 sizes a card from the design and marks it ``align`` + ``wf``; no seed's
+# full-bleed table carries both.
+_DESIGN_CARD_RE = re.compile(
+    r'(?=[^>]*\balign="center")(?=[^>]*\bclass="(?:[^"]*\s)?wf[\s"])'
+    r'[^>]*(?:\bwidth="|[\s";]width:\s*)(600|640)(?!\d)'
 )
 _NON_MSO_MARKER_RE = re.compile(r"<!--\[if !mso\]><!-->|<!--<!\[endif\]-->")
 _NON_MSO_SPAN_RE = re.compile(r"<!--\[if !mso\]><!-->.*?<!--<!\[endif\]-->", re.DOTALL)
@@ -816,6 +823,11 @@ class ComponentRenderer:
 
         # 3. Fit full-bleed table widths to the container and the box they sit in
         result_html = self._fit_full_bleed_widths(result_html, self._container_width)
+
+        # 3a. An image the design draws narrower than its box keeps its margins
+        # (a split-row cell is already as narrow as its image)
+        if match.component_slug == "full-width-image" and match.section.peel_row_id is None:
+            result_html = self._centre_narrow_images(result_html, match.section)
 
         # 3b. A8 (Phase 53 D2): per-column widths from measured design fractions
         result_html = self._apply_column_width_fractions(result_html, match)
@@ -2330,11 +2342,17 @@ class ComponentRenderer:
           that holds it unless fixed columns inside hold it open (the document
           shell caps it at the container width), and ``max-width`` becomes the
           container ``width``. ``<img>`` widths belong to ``_fill_image_slot``.
+        - A card the design sized (Rule 11) keeps that width as its cap.
         """
 
         def _fit(match: re.Match[str]) -> str:
             block = match.group(0)
             if block.startswith("<table"):
+                if card := _DESIGN_CARD_RE.search(block):
+                    cap = card.group(1)
+                    tag = re.sub(r'\bwidth="[^"]*"', f'width="{cap}"', block)
+                    tag = re.sub(r"(?<![-\w])width:\s*(?:600|640)px;?", "", tag)
+                    return tag.replace('style="', f'style="width:100%;max-width:{cap}px;', 1)
                 tag = re.sub(r'\bwidth="(?:600|640)"', 'width="100%"', block)
                 tag = re.sub(r"(?<![-\w])width:(\s*)(?:600|640)px", r"width:\g<1>100%", tag)
                 return re.sub(r"max-width:(\s*)(?:600|640)px", rf"max-width:\g<1>{width}px", tag)
@@ -2353,6 +2371,27 @@ class ComponentRenderer:
             return block
 
         return _OUTLOOK_ONLY_BLOCK_OR_TABLE_RE.sub(_fit, html_str)
+
+    def _centre_narrow_images(self, html_str: str, section: EmailSection) -> str:
+        """Centre each image drawn narrower than the section's content box.
+
+        The images are ``display:block``, so the cell's ``text-align`` does not
+        move them. In a 600 email, icons below the stacked-image pin keep their
+        place at the left (case 8).
+        """
+        left = 0 if section.padding_left is None else section.padding_left
+        right = 0 if section.padding_right is None else section.padding_right
+        box = self._container_width - left - right
+        smallest = _STACK_NATURAL_WIDTH_MAX if self._container_width <= 600 else 1
+        for img in section.images:
+            if img.width and smallest <= int(img.width) < box:
+                node = re.escape(html.escape(img.node_id))
+                html_str = re.sub(
+                    rf'(<img\b(?=[^>]*\bdata-node-id="{node}")[^>]*\bstyle=")([^"]*)',
+                    lambda m: m.group(1) + self._upsert_style_decl(m.group(2), "margin", "0 auto"),
+                    html_str,
+                )
+        return html_str
 
     def _apply_column_width_fractions(self, html_str: str, match: ComponentMatch) -> str:
         """Rewrite column seed widths from measured design fractions (A8, 53 D2).
