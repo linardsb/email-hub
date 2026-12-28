@@ -1590,12 +1590,12 @@
     {
       "id": "ce-17-design-600-loses-margin-in-unpadded-640-section",
       "phase": "ce-17",
-      "title": "A 600px card or image stack in an unpadded 640 section loses its 20px margins",
+      "title": "A 600px card or a stack of 600px images in an unpadded 640 section loses its 20px margins",
       "status": "closed",
       "severity": "speculative",
       "introduced": "2026-12-28",
       "introduced_commit": "4d9e28fb",
-      "closed_commit": "1318605d",
+      "closed_commit": "9c405632",
       "summary": "_fit_full_bleed_widths runs after design values are filled in, so a card whose own design width is 600 becomes 100% like a seed's 600. An image narrower than its box starts at the left edge, because the converter records no alignment for it; the old 600px cap happened to centre 600px ones in a 640 container. That covers several images in one frame, and a single image in a frame narrower than its section. An image alone in a full-width frame is fine: the converter shows the frame. No corpus case has a 600px one in an unpadded 640 section.",
       "code_refs": [
         "app/design_sync/component_renderer.py (_fit_full_bleed_widths)",
@@ -1603,24 +1603,26 @@
         "app/design_sync/component_matcher.py (_stacked_image_row)"
       ],
       "symptom_if_broken": "In a 640 email a 600px card fills the full width, or two stacked 600px images sit against the left edge instead of 20px in.",
-      "closes_when": "A section with no recorded padding places a card or an image stack at its design x and width, checked by a test at container 640.",
-      "notes": "Closed in the same pull request. A card the design sized keeps its width as a max-width and stays centred; an image stack narrower than its section keeps its design width and is centred, including a 560px image under a 600px one in a 600 email. Tests: app/design_sync/tests/test_full_bleed_widths.py. What is left has its own entry: ce-17-stacked-image-alignment-not-recorded."
+      "closes_when": "In an unpadded 640 section a 600px card and a stack of 600px images keep their 600px width and 20px margins, checked by tests at container 640.",
+      "notes": "Closed in the same pull request, for the 600px card and the 600px stack only. The card keeps its width as a max-width and stays centred. A stack that does not fill its section keeps the seed's centred 600px box, as on main. A padded stack whose images fill the content box follows the 640 container and every image gets the side padding. Tests: app/design_sync/tests/test_full_bleed_widths.py. Images of any other width are not placed at their design x: see ce-17-stacked-image-alignment-not-recorded."
     },
     {
       "id": "ce-17-stacked-image-alignment-not-recorded",
       "phase": "ce-17",
-      "title": "The converter does not record how an image is aligned, so a narrow image's place is assumed",
+      "title": "The converter does not record an image's x, so an image narrower than its section starts at the left of its box",
       "status": "deferred",
       "severity": "known-bug",
       "introduced": "2026-12-28",
-      "introduced_commit": "1318605d",
-      "summary": "ImagePlaceholder has no x or alignment. _centre_narrow_images therefore centres every full-width-image or logo-header picture that is narrower than its section, also one the design draws at the left or right. Cells of a split row and the image-block seed are not covered: a narrower picture there starts at the left, as before CE-17. editorial-5, which only the VLM fallback (off by default) picks, stretches its first picture to 600px while one stacked under it now keeps its own 540 to 599px width at the left. In a 600 email a picture under 540px is left as it was before CE-17, at the left edge: case 8's 64px icon 2833:2262 is drawn centred (x 268 of 600) and renders at x 0.",
+      "introduced_commit": "9c405632",
+      "summary": "ImagePlaceholder has no x or alignment. (1) A full-width-image section with room beside an image keeps the seed's centred 600px box, so in a 640 email its images start at x 20: a 560px pair drawn at 40 renders at 20, and a 640px banner stacked with an icon renders 600 wide. Only the first image of such a section gets the side padding. (2) In a 600 email they start at x 0: case 8's 64px icon 2833:2262 is drawn at 268, and a 560px image under a 600px one, stretched to 600 before CE-17, now keeps 560 with a 40px gap on the right. (3) Images stacked under a logo-header logo or in editorial-5 (VLM fallback only, off by default), an image-block image, a narrower picture in a card and one in a split-row cell also start at the left of their box. The left edges are those of main before CE-17.",
       "code_refs": [
-        "app/design_sync/component_renderer.py (_centre_narrow_images)",
+        "app/design_sync/component_renderer.py (_images_fill_section)",
+        "app/design_sync/component_matcher.py (_stacked_image_row)",
+        "app/design_sync/component_matcher.py (_card_image_row)",
         "app/design_sync/figma/layout_analyzer.py (ImagePlaceholder)"
       ],
-      "symptom_if_broken": "In a 640 email a picture drawn at the left of an unpadded section renders in the middle; in a 600 email a small centred icon above a banner renders at the left edge.",
-      "closes_when": "Images carry their drawn alignment to the renderer, and case 8's 2833:2262 renders at x 268."
+      "symptom_if_broken": "A centred image narrower than its section renders left of where the design has it, or a 640px banner stacked with a small icon renders 600px wide.",
+      "closes_when": "Images carry their drawn x to the renderer: case 8's 2833:2262 renders at x 268, and a 640px banner under an icon renders 640 wide."
     },
     {
       "id": "ce-8-caption-gap-assumes-one-line",
