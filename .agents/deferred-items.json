@@ -1614,7 +1614,7 @@
       "severity": "known-bug",
       "introduced": "2026-12-28",
       "introduced_commit": "1318605d",
-      "summary": "ImagePlaceholder has no x or alignment. _centre_narrow_images therefore centres every full-width-image or logo-header picture that is narrower than its section, also one the design draws at the left or right. Cells of a split row and the image-block seed are not covered: a narrower picture there starts at the left, as before CE-17. In a 600 email a picture under 540px is left as it was before CE-17, at the left edge: case 8's 64px icon 2833:2262 is drawn centred (x 268 of 600) and renders at x 0.",
+      "summary": "ImagePlaceholder has no x or alignment. _centre_narrow_images therefore centres every full-width-image or logo-header picture that is narrower than its section, also one the design draws at the left or right. Cells of a split row and the image-block seed are not covered: a narrower picture there starts at the left, as before CE-17. editorial-5, which only the VLM fallback (off by default) picks, stretches its first picture to 600px while one stacked under it now keeps its own 540 to 599px width at the left. In a 600 email a picture under 540px is left as it was before CE-17, at the left edge: case 8's 64px icon 2833:2262 is drawn centred (x 268 of 600) and renders at x 0.",
       "code_refs": [
         "app/design_sync/component_renderer.py (_centre_narrow_images)",
         "app/design_sync/figma/layout_analyzer.py (ImagePlaceholder)"
