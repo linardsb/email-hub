@@ -1571,6 +1571,60 @@
       "closes_when": "A full-width-image (or any 600px-ghost seed) rendered inside a peel cell carries a ghost width no larger than its cell, checked by a test over c5's 2833:1727:r0 row."
     },
     {
+      "id": "ce-17-fixed-inner-columns-hold-band-table-open",
+      "phase": "ce-17",
+      "title": "Two-column article seeds still scroll sideways in a padded band row",
+      "status": "deferred",
+      "severity": "known-bug",
+      "introduced": "2026-12-28",
+      "introduced_commit": "4d9e28fb",
+      "summary": "CE-17 makes a seed's visible 600px table fill its box, but article-2, article-reverse and editorial-1 to editorial-4 hold two fixed 300px columns inside it. Those keep the table 600px wide, so in a band row with 24px side padding the email is 648px wide at a 600 and at a 640 container, as it was before CE-17. No corpus case reaches it. Column sub-widths were out of scope (plan Out of scope).",
+      "code_refs": [
+        "email-templates/components/editorial-2.html:9 (first fixed 300px column)",
+        "app/design_sync/component_renderer.py (_fit_full_bleed_widths)",
+        "app/design_sync/component_renderer.py (_shrink_column_ghost_widths, the F9 re-fit, column-layout seeds only)"
+      ],
+      "symptom_if_broken": "An email with a repeating group of two-column articles scrolls sideways at its own width: by 48px at 600, by 8px at 640.",
+      "closes_when": "Every seed the matcher can pick renders inside a 24px-padded band row no wider than the container, checked by a test over those seeds."
+    },
+    {
+      "id": "ce-17-design-600-loses-margin-in-unpadded-640-section",
+      "phase": "ce-17",
+      "title": "A 600px card or a stack of 600px images in an unpadded 640 section loses its 20px margins",
+      "status": "closed",
+      "severity": "speculative",
+      "introduced": "2026-12-28",
+      "introduced_commit": "4d9e28fb",
+      "closed_commit": "9c405632",
+      "summary": "_fit_full_bleed_widths runs after design values are filled in, so a card whose own design width is 600 becomes 100% like a seed's 600. An image narrower than its box starts at the left edge, because the converter records no alignment for it; the old 600px cap happened to centre 600px ones in a 640 container. That covers several images in one frame, and a single image in a frame narrower than its section. An image alone in a full-width frame is fine: the converter shows the frame. No corpus case has a 600px one in an unpadded 640 section.",
+      "code_refs": [
+        "app/design_sync/component_renderer.py (_fit_full_bleed_widths)",
+        "app/design_sync/component_matcher.py (render_card_table)",
+        "app/design_sync/component_matcher.py (_stacked_image_row)"
+      ],
+      "symptom_if_broken": "In a 640 email a 600px card fills the full width, or two stacked 600px images sit against the left edge instead of 20px in.",
+      "closes_when": "In an unpadded 640 section a 600px card and a stack of 600px images keep their 600px width and 20px margins, checked by tests at container 640.",
+      "notes": "Closed in the same pull request, for the 600px card and the 600px stack only. The card keeps its width as a max-width and stays centred. A stack that does not fill its section keeps the seed's centred 600px box, as on main. A padded stack whose images fill the content box follows the 640 container and every image gets the side padding. Tests: app/design_sync/tests/test_full_bleed_widths.py. Images of any other width are not placed at their design x: see ce-17-stacked-image-alignment-not-recorded."
+    },
+    {
+      "id": "ce-17-stacked-image-alignment-not-recorded",
+      "phase": "ce-17",
+      "title": "The converter does not record an image's x, so an image narrower than its section starts at the left of its box",
+      "status": "deferred",
+      "severity": "known-bug",
+      "introduced": "2026-12-28",
+      "introduced_commit": "9c405632",
+      "summary": "ImagePlaceholder has no x or alignment. (1) A full-width-image section with room beside an image keeps the seed's centred 600px box, so in a 640 email its images start at x 20: a 560px pair drawn at 40 renders at 20, and a 640px banner stacked with an icon renders 600 wide. Only the first image of such a section gets the side padding. (2) In a 600 email they start at x 0: case 8's 64px icon 2833:2262 is drawn at 268, and a 560px image under a 600px one, stretched to 600 before CE-17, now keeps 560 with a 40px gap on the right; under 540px, also a second image that fills a padded content box. (3) Images stacked under a logo-header logo or in editorial-5 (VLM fallback only, off by default), an image-block image, a narrower picture in a card and one in a split-row cell also start at the left of their box. None starts further left than on main before CE-17.",
+      "code_refs": [
+        "app/design_sync/component_renderer.py (_images_fill_section)",
+        "app/design_sync/component_matcher.py (_stacked_image_row)",
+        "app/design_sync/component_matcher.py (_card_image_row)",
+        "app/design_sync/figma/layout_analyzer.py (ImagePlaceholder)"
+      ],
+      "symptom_if_broken": "A centred image narrower than its section renders left of where the design has it, or a 640px banner stacked with a small icon renders 600px wide.",
+      "closes_when": "Images carry their drawn x to the renderer: case 8's 2833:2262 renders at x 268, and a 640px banner under an icon renders 640 wide."
+    },
+    {
       "id": "ce-8-caption-gap-assumes-one-line",
       "phase": "ce-8",
       "title": "Image-to-caption gap assumes each caption is one line",

@@ -205,7 +205,8 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception:
             logger.warning("eval.production_judge_worker_start_failed", exc_info=True)
 
-    # Start memory compaction poller (decay + dedup; prevents unbounded memory growth)
+    # Start memory compaction poller (ages memories; merging duplicates is opt-in
+    # via MEMORY__INTENT_MERGING_ENABLED)
     memory_compaction_poller = None
     if settings.memory.enabled:
         try:

@@ -50,7 +50,9 @@ from app.design_sync.fidelity_gate import (
     design_box,
     gated_cases,
     load_baseline,
+    render_case,
     restamp,
+    root_frame,
     score_cases,
     score_rendered_case,
     score_section,
@@ -932,12 +934,24 @@ class TestRestamp:
 # ── The gate (pinned image only, Task 10) ────────────────────────
 
 
-@pytest.mark.fidelity_gate
-@pytest.mark.skipif(
+_pinned_image_only = pytest.mark.skipif(
     os.environ.get("FIDELITY_GATE_ENV") != "pinned",
     reason="fidelity gate renders only in the pinned Playwright image: run make fidelity-gate",
 )
+
+
+@pytest.mark.fidelity_gate
+@_pinned_image_only
 def test_fidelity_gate_holds_baseline() -> None:
     report = check()
     print(report.format())  # noqa: T201
     assert not report.failed, report.format()
+
+
+@pytest.mark.fidelity_gate
+@_pinned_image_only
+@pytest.mark.parametrize("case", gated_cases())
+def test_render_has_no_sideways_scroll(case: str) -> None:
+    # A full-page render is as wide as the page's scroll width.
+    with Image.open(io.BytesIO(render_case(case).png)) as png:
+        assert png.width == root_frame(case).width

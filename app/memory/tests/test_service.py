@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.core.config.knowledge import MemoryConfig
 from app.core.scoped_db import TenantAccess
 from app.memory.exceptions import MemoryLimitExceededError, MemoryNotFoundError
 from app.memory.models import MemoryEntry
@@ -209,8 +210,11 @@ async def test_run_compaction_calls_phase_aware_decay(
 
 
 @pytest.mark.asyncio
-async def test_intent_merging_equivalent_memories(service: MemoryService, db: AsyncMock) -> None:
+async def test_intent_merging_equivalent_memories(
+    service: MemoryService, db: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Two memories judged equivalent are merged (older deleted)."""
+    monkeypatch.setattr("app.memory.service.settings.memory.intent_merging_enabled", True)
     older = make_entry(id=1, content="Use inline styles for Samsung Mail")
     older.created_at = datetime(2026, 1, 1, tzinfo=UTC)
     older.is_evergreen = False
@@ -246,8 +250,11 @@ async def test_intent_merging_equivalent_memories(service: MemoryService, db: As
 
 
 @pytest.mark.asyncio
-async def test_intent_merging_different_memories(service: MemoryService, db: AsyncMock) -> None:
+async def test_intent_merging_different_memories(
+    service: MemoryService, db: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Two memories judged different are NOT merged."""
+    monkeypatch.setattr("app.memory.service.settings.memory.intent_merging_enabled", True)
     entry_a = make_entry(id=1, content="Use inline styles")
     entry_a.created_at = datetime(2026, 1, 1, tzinfo=UTC)
     entry_a.is_evergreen = False
@@ -273,10 +280,51 @@ async def test_intent_merging_different_memories(service: MemoryService, db: Asy
             "app.memory.compaction.judge_functional_equivalence",
             new_callable=AsyncMock,
             return_value=False,
-        ),
+        ) as mock_judge,
     ):
         stats = await service.run_compaction()
 
+    mock_judge.assert_awaited()
+    mock_delete.assert_not_awaited()
+    assert stats.intent_merged_count == 0
+
+
+def test_intent_merging_is_off_by_default() -> None:
+    """Merging calls a model and deletes memories, so it is opt-in."""
+    assert MemoryConfig().intent_merging_enabled is False
+
+
+@pytest.mark.asyncio
+async def test_intent_merging_switched_off(
+    service: MemoryService, db: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With merging off, a pair that would merge is neither judged nor deleted."""
+    monkeypatch.setattr("app.memory.service.settings.memory.intent_merging_enabled", False)
+    older = make_entry(id=1)
+    older.created_at = datetime(2026, 1, 1, tzinfo=UTC)
+    newer = make_entry(id=2)
+    newer.created_at = datetime(2026, 3, 1, tzinfo=UTC)
+
+    mock_delete = AsyncMock(return_value=True)
+    with (
+        patch.object(
+            service.repo, "apply_phase_aware_decay", new_callable=AsyncMock, return_value=0
+        ),
+        patch.object(
+            service.repo, "get_non_evergreen_with_embeddings", return_value=[newer, older]
+        ),
+        patch.object(service.repo, "find_similar_for_compaction", return_value=[older]),
+        patch.object(service.repo, "delete", mock_delete),
+        patch.object(service.repo, "count_by_project", return_value=2),
+        patch(
+            "app.memory.compaction.judge_functional_equivalence",
+            new_callable=AsyncMock,
+            return_value=True,
+        ) as mock_judge,
+    ):
+        stats = await service.run_compaction()
+
+    mock_judge.assert_not_awaited()
     mock_delete.assert_not_awaited()
     assert stats.intent_merged_count == 0
 
@@ -286,10 +334,13 @@ async def test_intent_judge_failure_safe() -> None:
     """LLM judge failure returns False (no merge on uncertainty)."""
     from app.memory.compaction import judge_functional_equivalence
 
-    # The function catches all exceptions including ImportError.
-    # In test env, app.ai.providers may not be importable — this exercises
-    # the failure-safe path directly.
-    result = await judge_functional_equivalence("memory A", "memory B")
+    provider = AsyncMock()
+    provider.complete.side_effect = RuntimeError("provider down")
+    with patch("app.memory.compaction.get_registry") as mock_registry:
+        mock_registry.return_value.get_llm.return_value = provider
+        result = await judge_functional_equivalence("memory A", "memory B")
+
+    provider.complete.assert_awaited_once()
     assert result is False
 
 
