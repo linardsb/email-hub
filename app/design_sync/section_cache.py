@@ -71,9 +71,11 @@ def _round_float(v: float | None, decimals: int = 2) -> float | None:
 # on every reflow above a section, so hashing them would miss on every reflow.
 # Neither is read by component_matcher, component_renderer, mjml_template_engine,
 # sibling_detector, tree_bridge or custom_component_generator (grep, #581).
-# x_position is read only by the peel-row sort in converter_service, and that
-# order is part of the row key (members are walked sorted). y_position is read
-# only by bgcolor_propagator, which runs on the assembled parts after the cache.
+# After matching, x_position is read only by the peel-row sort in
+# converter_service, and that order is part of the row key (members are walked
+# sorted); y_position only by bgcolor_propagator, which runs on the assembled
+# parts after the cache. ContentRow.y is absolute too but stays in the key: the
+# matcher reads it, and an exclusion needs proof the HTML cannot move.
 _UNHASHED_FIELDS: frozenset[tuple[type, str]] = frozenset(
     {(EmailSection, "y_position"), (EmailSection, "x_position")}
 )

@@ -788,7 +788,7 @@ ComponentMatch
 
 ```python
 async def _convert_with_components(
-    layout, tokens, image_urls, connection_id, section_hashes
+    layout, tokens, image_urls, connection_id, cache_scope
 ) -> ConversionResult
 ```
 
@@ -1587,8 +1587,8 @@ DIVIDER | SPACER | NAV | UNKNOWN
 
 | Layer | Key | TTL | Max Size |
 |-------|-----|-----|----------|
-| Memory | `(connection_id, section_hash)` | Session | Unbounded |
-| Redis | `(connection_id, section_hash)` | Configurable | Configurable |
+| Memory | `(connection_id, render_key)` | Session | Unbounded |
+| Redis | `(connection_id, render_key)` | Configurable | Configurable |
 
 **Render key:** SHA256 of the conversion scope (tokens, container width, target clients) plus every field of the renderer's input, walked by `section_cache._canonical`: the `ComponentMatch` for a solo section, the `RepeatingGroup` and its member matches for a group, the x-sorted member matches for a peeled row. Only `EmailSection.y_position` and `x_position` are left out (`_UNHASHED_FIELDS`). The MJML path keys on `compute_section_hash`, the same walk over each `EmailSection`.
 
