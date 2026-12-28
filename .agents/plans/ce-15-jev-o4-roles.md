@@ -115,18 +115,20 @@ re-run the slot question (O3) with better wording on a larger sample. Converter 
 ## Tests (Jev mocked, real `capture_case` fixtures)
 | # | Behaviour | Expected |
 |---|---|---|
-| T1 | O4 subjects per case | texts 14/9/27/10/27/20, frames 19/4/21/8/9/19 |
+| T1 | O4 subjects | 107 texts and 80 frames over the six designs, held by T2 and T9; the test per design was removed (review F6) |
 | T2 | O4 baselines | heading 26, body 81; band 37, button 23, card 12, none 8 |
 | T3 | O3 per case | 3/5/9/7/8/8 slots; every option described; no `none_of_the_above`; one `_empty` Noul per slot; no Choice for a single candidate |
 | T4 | role state and questions | excerpts present; no node id, `mj-`, hex or pixel value, and no converter decision |
 | T5 | O3 resolution | P(empty) 0.7: none at 0.7. P(empty) 0.2 with p 0.9: the node at 0.72. Two slots wanting one node: one each |
 | T6 | mocked Jev echoes the baseline under `--o4` | all records agree; no O1 or O2 record |
 | T7 | flag off or no key | `[]` |
-| T8 | one request returns 500 | its records carry an error, the others are answered, the request count equals the plan |
+| T8 | one request returns 500 | its records carry an error, the others are answered, the request count equals the plan; the run names the case to run again and exits 1 (review F3) |
 | T9 | label template | blind keys only; refuses to overwrite labels |
 | T10 | `--o4 --summary` | exit 1 on a null O3 label; sha256 and one `Rule result` per point |
 | T11 | rules file | every option description verbatim |
 | T12 | default summary on the old label file | O3 still optional |
+| T13 | no `--cases` | `--o4` runs the six designs, the other question sets all seven (review F5) |
+| T14 | `--cases` with an unknown id, or empty | one line with the valid ids, non-zero exit, nothing started (review F4) |
 
 ## Acceptance
 - [ ] AC1: `git log` on the branch shows verdict tests, pre-registration, labels, in that order; the report cites the SHAs.
