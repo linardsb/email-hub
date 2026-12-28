@@ -80,7 +80,6 @@ class DesignSyncConfig(BaseModel):
     custom_component_max_per_email: int = 3  # DESIGN_SYNC__CUSTOM_COMPONENT_MAX_PER_EMAIL
     # Data-driven converter regression (Phase 49.9)
     regression_dir: str = "data/debug"  # DESIGN_SYNC__REGRESSION_DIR
-    regression_strict: bool = False  # DESIGN_SYNC__REGRESSION_STRICT
     # Sibling pattern detection — repeated-content grouping (Phase 49.1)
     sibling_detection_enabled: bool = True  # DESIGN_SYNC__SIBLING_DETECTION_ENABLED
     sibling_min_group: int = 2  # DESIGN_SYNC__SIBLING_MIN_GROUP

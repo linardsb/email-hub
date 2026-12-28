@@ -53,6 +53,9 @@ the first score: 657 field comparisons, 0 mismatches (observed).
   (observed: `git diff --numstat`). The two reviews account for part of both. Docs, plan and golden are not counted.
 - **The golden tree changed after the first score**, for its two dividers only (`padding` 2/0/0/0 to 1/0/1/0). The builder
   had a line's stroke below its y position, and Figma draws it above. `docs/o1-spike.md` logs both runs.
+- **One unused setting removed.** `test_design_sync_field_count_bounded` caps `DesignSyncConfig` at 60 fields and the new
+  flag made 61. The cap was not raised. `regression_strict` was removed instead: no code or test reads it (observed:
+  `git grep`), and `tech-debt-19-design-sync-flag-cull-deeper` lists it for retirement.
 - **B1 to B6** in the plan: padding on `raw`, side insets from geometry, two more warning codes, two more inputs.
 - **`dsl.surface_widened`** is one warning code more than the plan lists. It marks a painted frame narrower than its
   parent, whose side space MJML paints too. No case raises it.
