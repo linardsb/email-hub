@@ -4,6 +4,9 @@ import type { Session } from "next-auth";
 let cachedToken: string | null = null;
 let cacheExpiry = 0;
 
+// The session check that 401s arriving together share, so they sign out once
+let unauthorizedCheck: Promise<void> | null = null;
+
 const DEFAULT_TIMEOUT_MS = 30_000;
 export const LONG_TIMEOUT_MS = 120_000;
 
@@ -12,6 +15,8 @@ export const LONG_TIMEOUT_MS = 120_000;
  * Works in both server components and client components.
  * - Server: dynamically imports auth() from Auth.js
  * - Client: dynamically imports getSession() from next-auth/react
+ * In the browser, a 401 after the session has ended goes to /login;
+ * a 401 with a live session is returned as it is.
  */
 export async function authFetch(
   input: RequestInfo | URL,
@@ -32,8 +37,9 @@ export async function authFetch(
     ? AbortSignal.any([init.signal, timeoutController.signal])
     : timeoutController.signal;
 
+  let res: Response;
   try {
-    return await fetch(input, {
+    res = await fetch(input, {
       ...init,
       headers,
       signal: combinedSignal,
@@ -41,6 +47,32 @@ export async function authFetch(
   } finally {
     clearTimeout(timeoutId);
   }
+
+  if (res.status === 401 && typeof window !== "undefined") {
+    await endSessionIfGone();
+  }
+  return res;
+}
+
+/**
+ * Ask Auth.js whether the session still exists; sign out only when it says no.
+ * A session with `error` set is still renewable, and a failed read proves nothing.
+ * Plain fetch, not getSession(): getSession() returns null for a failed read too.
+ */
+function endSessionIfGone(): Promise<void> {
+  unauthorizedCheck ??= (async () => {
+    try {
+      const res = await fetch("/api/auth/session");
+      if (!res.ok) return;
+      const session = (await res.json()) as Session | null;
+      if (!session?.user) await logOut();
+    } catch {
+      // Unknown or failed: keep the session; a later 401 checks again.
+    }
+  })().finally(() => {
+    unauthorizedCheck = null;
+  });
+  return unauthorizedCheck;
 }
 
 export async function getAccessToken(): Promise<string | null> {

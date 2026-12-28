@@ -1,5 +1,5 @@
 import { client } from "@email-hub/sdk";
-import { authFetch, logOut } from "./auth-fetch";
+import { authFetch } from "./auth-fetch";
 
 // Configure the SDK client
 client.setConfig({
@@ -20,14 +20,6 @@ client.interceptors.request.use(async (request) => {
     }
   }
   return request;
-});
-
-// 401 response interceptor — end the session and redirect to login (client-side only)
-client.interceptors.response.use(async (response) => {
-  if (response.status === 401 && typeof window !== "undefined") {
-    await logOut();
-  }
-  return response;
 });
 
 // 429 rate limit retry interceptor — retry once with Retry-After backoff
