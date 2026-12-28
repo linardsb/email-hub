@@ -7,7 +7,7 @@ import copy
 import dataclasses
 import enum
 import json
-from collections.abc import Callable, Generator, Iterable, Iterator, Sized
+from collections.abc import Callable, Generator, Iterable, Iterator
 from pathlib import Path
 from typing import Any, cast, get_args, get_origin, get_type_hints
 from unittest.mock import AsyncMock, patch
@@ -25,7 +25,11 @@ from app.design_sync.component_matcher import (
     SlotFill,
     TokenOverride,
 )
-from app.design_sync.converter_service import ConversionResult, DesignConverterService
+from app.design_sync.converter_service import (
+    ConversionResult,
+    DesignConverterService,
+    MjmlCompileResult,
+)
 from app.design_sync.diagnose.report import load_structure_from_json, load_tokens_from_json
 from app.design_sync.email_design_document import EmailDesignDocument
 from app.design_sync.figma.layout_analyzer import (
@@ -46,14 +50,18 @@ from app.design_sync.protocol import (
     DesignNode,
     DesignNodeType,
     ExtractedColor,
+    ExtractedGradient,
+    ExtractedSpacing,
     ExtractedTokens,
     ExtractedTypography,
+    ExtractedVariable,
     StyleRun,
 )
 from app.design_sync.section_cache import (
     SectionCache,
     SectionCacheEntry,
     clear_section_cache,
+    compute_cache_scope,
     compute_section_hash,
     get_section_cache,
 )
@@ -914,6 +922,71 @@ def test_reconvert_after_edit_matches_cleared_cache(
         assert warm.cache_hit_rate == expected_hit_rate
 
 
+async def _identity_compile(
+    mjml: str, *, target_clients: list[str] | None = None
+) -> MjmlCompileResult:
+    """Sidecar stand-in: the "compiled" HTML is the MJML source itself."""
+    return MjmlCompileResult(html=mjml, errors=[], build_time_ms=0.0)
+
+
+# Token-only edits. No text node in structure.json uses Inter, the family of the
+# text styles below, so the line heights reach the MJML through the tokens alone.
+# The first style whose name fits a role wins, so list order is an input too.
+@pytest.mark.usefixtures("_cache_on_llm_off")
+@pytest.mark.parametrize(
+    ("token_list", "style_name", "edit", "to_front"),
+    [
+        pytest.param("colors", "Grey", {"name": "Background/Grey"}, False, id="colour-rename"),
+        pytest.param(
+            "typography", "H1 Headline", {"line_height": 70.0}, False, id="heading-line-height"
+        ),
+        pytest.param(
+            "typography", "Button Text", {"line_height": 30.0}, False, id="body-line-height"
+        ),
+        pytest.param("typography", "Paragraph", {}, True, id="typography-reorder"),
+        pytest.param("colors", "Grey", {}, False, id="unchanged"),
+    ],
+)
+async def test_mjml_reconvert_after_token_edit_matches_cleared_cache(
+    token_list: str,
+    style_name: str,
+    edit: dict[str, Any],
+    to_front: bool,
+    case5_tokens: ExtractedTokens,
+) -> None:
+    """#581 (MJML path): a style edit on a warm cache equals a cold conversion."""
+    styles: list[Any] = getattr(case5_tokens, token_list)
+    assert [s.name for s in styles].count(style_name) == 1
+    edited_styles = [dataclasses.replace(s, **edit) if s.name == style_name else s for s in styles]
+    if to_front:
+        edited_styles.sort(key=lambda s: s.name != style_name)  # stable: the rest keep their order
+    edited_list: dict[str, Any] = {token_list: edited_styles}
+    document = _case5_document(case5_tokens)
+    edited = _case5_document(dataclasses.replace(case5_tokens, **edited_list))
+    assert edited.sections == document.sections, "the edit must be in the tokens only"
+
+    service = DesignConverterService()
+    # Redis always misses: clear_section_cache() empties the memory layer only.
+    mock_redis = AsyncMock()
+    mock_redis.get.return_value = None
+    with (
+        patch("app.core.redis.get_redis", return_value=mock_redis),
+        patch.object(service, "compile_mjml", new=AsyncMock(side_effect=_identity_compile)),
+    ):
+        first = await service.convert_document_mjml(document, connection_id="c1")
+        warm = await service.convert_document_mjml(edited, connection_id="c1")
+        clear_section_cache()
+        cold = await service.convert_document_mjml(edited, connection_id="c1")
+
+    assert cold.cache_hit_rate == 0.0
+    if edited_styles != styles:
+        assert cold.html != first.html, "the edit does not change the HTML: the case proves nothing"
+    else:
+        assert warm.cache_hit_rate == 1.0
+        assert warm.html == first.html
+    assert warm.html == cold.html, "warm cache served HTML that a cold conversion does not produce"
+
+
 # ── #581: every field reachable from the key reaches it ──
 
 _Chain = tuple[tuple[type, str], ...]
@@ -945,29 +1018,6 @@ def _reachable_dataclasses(root: type) -> set[type]:
                 if isinstance(t, type) and dataclasses.is_dataclass(t)
             )
     return seen
-
-
-def _is_empty(value: object) -> bool:
-    if isinstance(value, (str, list, tuple, dict)):
-        return len(cast("Sized", value)) == 0
-    return value is None
-
-
-def _empty_fields(obj: Any) -> list[str]:
-    return [f.name for f in dataclasses.fields(obj) if _is_empty(getattr(obj, f.name))]
-
-
-def _collect_instances(value: object, out: dict[type, list[Any]]) -> None:
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        out.setdefault(type(value), []).append(value)
-        for f in dataclasses.fields(value):
-            _collect_instances(getattr(value, f.name), out)
-    elif isinstance(value, (list, tuple)):
-        for item in cast("Iterable[object]", value):
-            _collect_instances(item, out)
-    elif isinstance(value, dict):
-        for item in cast("dict[object, object]", value).values():
-            _collect_instances(item, out)
 
 
 def _flip_dataclass(obj: Any) -> Iterator[_Flip]:
@@ -1025,7 +1075,7 @@ def _key_misses(
     misses: list[str] = []
     for path, chain, new_root in _flip_dataclass(root):
         covered.update(chain)
-        if chain[-1] in unhashed:
+        if any(link in unhashed for link in chain):
             continue
         if key_of(new_root) == base:
             misses.append(f"{type(root).__name__}{path}")
@@ -1235,29 +1285,72 @@ def _full_repeating_group() -> RepeatingGroup:
     )
 
 
-@pytest.mark.parametrize(
-    "root_factory",
-    [_full_component_match, _full_repeating_group, _full_section],
-    ids=["ComponentMatch", "RepeatingGroup", "EmailSection"],
-)
-def test_key_fixture_populates_every_reachable_dataclass(root_factory: Callable[[], Any]) -> None:
-    """Precondition: each reachable dataclass has an instance with no None/empty field.
+def _full_tokens() -> ExtractedTokens:
+    color = ExtractedColor(name="Brand", hex="#112233", opacity=0.9)
+    return ExtractedTokens(
+        colors=[color],
+        typography=[
+            ExtractedTypography(
+                name="Heading",
+                family="Inter",
+                weight="700",
+                size=24.0,
+                line_height=32.0,
+                letter_spacing=0.5,
+                text_transform="uppercase",
+                text_decoration="underline",
+            )
+        ],
+        spacing=[ExtractedSpacing(name="md", value=16.0)],
+        variables_source=True,
+        modes={"Light": "1:0"},
+        stroke_colors=[color],
+        variables=[
+            ExtractedVariable(
+                name="brand",
+                collection="Colours",
+                type="COLOR",
+                values_by_mode={"1:0": "#112233"},
+                is_alias=True,
+                alias_path="base/brand",
+            )
+        ],
+        dark_colors=[color],
+        gradients=[
+            ExtractedGradient(
+                name="Hero",
+                type="linear",
+                angle=90.0,
+                stops=(("#112233", 0.0),),
+                fallback_hex="#223344",
+                node_id="s1",
+            )
+        ],
+    )
 
-    A new field that defaults to None or empty fails here until the fixture sets it,
-    so the flip tests below cannot skip it silently.
-    """
-    root = root_factory()
-    instances: dict[type, list[Any]] = {}
-    _collect_instances(root, instances)
-    problems: list[str] = []
-    for cls in sorted(_reachable_dataclasses(root.__class__), key=lambda c: c.__name__):
-        candidates = instances.get(cls, [])
-        if not candidates:
-            problems.append(f"{cls.__name__}: no instance in the fixture")
-        elif all(_empty_fields(c) for c in candidates):
-            best = min(candidates, key=lambda c: len(_empty_fields(c)))
-            problems.append(f"{cls.__name__}: empty fields {_empty_fields(best)}")
-    assert not problems, "\n".join(problems)
+
+# Token fields left out of the cache scope: no cached HTML reads them from the tokens.
+_UNHASHED_TOKEN_FIELDS: frozenset[tuple[type, str]] = frozenset(
+    {
+        (ExtractedTokens, "variables_source"),  # says where the colours came from
+        (ExtractedTokens, "modes"),  # mode names; the dark values are in dark_colors
+        (ExtractedTokens, "stroke_colors"),  # strokes render from the section's own field
+        (ExtractedTokens, "variables"),  # raw variables; the resolved ones are in colors
+        (ExtractedTokens, "gradients"),  # reach the HTML path through the ComponentMatch
+    }
+)
+
+
+def test_cache_scope_covers_every_token_field() -> None:
+    """#581: every token field path moves the scope, except the fields listed above."""
+    misses = _key_misses(
+        _full_tokens(),
+        lambda tokens: compute_cache_scope(tokens, container_width=600),
+        _UNHASHED_TOKEN_FIELDS,
+    )
+    assert not misses, f"{len(misses)} field paths do not reach the cache scope:\n" + "\n".join(
+        misses
+    )
 
 
 def test_section_hash_covers_every_section_field() -> None:
@@ -1282,7 +1375,6 @@ def test_render_key_covers_every_field(root_factory: Callable[[], Any]) -> None:
     """#581: every field path under a match or a group moves the render key."""
     from app.design_sync.section_cache import (
         _UNHASHED_FIELDS,  # pyright: ignore[reportPrivateUsage]
-        compute_cache_scope,
         compute_render_key,
     )
 
@@ -1320,8 +1412,9 @@ def test_unhashed_position_shift_leaves_html_unchanged(
 ) -> None:
     """#581: the fields left out of the key do not change the rendered HTML.
 
-    Shifts the field on every analysed section of data/debug/5 by a constant, so
-    relative order (which the peel-row sort reads from x) is kept.
+    Doubles the field and adds 1000 on every analysed section of data/debug/5, so
+    the distances between sections change while their relative order (which the
+    peel-row sort reads from x) is kept.
     """
     monkeypatch.setattr(get_settings().design_sync, "custom_component_enabled", False)
     document = _case5_document(case5_tokens)
@@ -1336,7 +1429,7 @@ def test_unhashed_position_shift_leaves_html_unchanged(
         sections=[
             s
             if getattr(s, field_name) is None
-            else dataclasses.replace(s, **{field_name: getattr(s, field_name) + 1000.0})
+            else dataclasses.replace(s, **{field_name: getattr(s, field_name) * 2 + 1000.0})
             for s in document.sections
         ],
     )

@@ -1,10 +1,11 @@
 """Section-level conversion cache for incremental design-to-email conversion.
 
-A cache key covers everything the renderer reads for one render unit: every
-field of its ``ComponentMatch`` (or ``RepeatingGroup`` plus member matches, or
-peeled-row matches), walked by ``_canonical``, plus the conversion scope
-(tokens, container width, target clients). Only ``_UNHASHED_FIELDS`` are
-left out.
+On the HTML path a key covers one render unit: every field of its
+``ComponentMatch`` (or ``RepeatingGroup`` plus member matches, or peeled-row
+matches). On the MJML path one key covers the whole conversion: every field of
+every ``EmailSection``. ``_canonical`` walks both; only ``_UNHASHED_FIELDS``
+are left out. Both add the conversion scope: colour, dark colour, typography
+and spacing tokens, container width and target clients.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import hashlib
 import json
 from dataclasses import dataclass, fields, is_dataclass
 from enum import Enum
-from typing import Any, cast
+from typing import cast
 
 from redis.exceptions import RedisError
 
@@ -107,31 +108,24 @@ def _canonical(value: object) -> object:
     raise TypeError(f"unhashable cache input: {type(value).__name__}")
 
 
-def _tokens_to_canonical(tokens: ExtractedTokens) -> dict[str, Any]:
-    """Build a canonical dict from tokens for hashing (only style-affecting fields)."""
-    return {
-        "colors": sorted([c.hex for c in tokens.colors]),
-        "dark_colors": sorted([c.hex for c in tokens.dark_colors]),
-        "typography": sorted(
-            [
-                {"family": t.family, "size": _round_float(t.size), "weight": t.weight}
-                for t in tokens.typography
-            ],
-            key=lambda x: (x["family"], str(x["size"]), x["weight"]),
-        ),
-        "spacing": sorted(round(s.value, 2) for s in tokens.spacing),
-    }
-
-
 def compute_cache_scope(
     tokens: ExtractedTokens,
     *,
     container_width: int,
     target_clients: list[str] | None = None,
 ) -> str:
-    """Hash the conversion-wide inputs every render key shares."""
-    canonical: dict[str, Any] = {
-        "tokens": _tokens_to_canonical(tokens),
+    """Hash the conversion-wide inputs every render key shares.
+
+    Token lists keep their order: palette roles and text styles are picked by
+    name, then by position (``convert_colors_to_palette``, ``convert_typography``).
+    The other token fields are left out because no cached output reads them from
+    here; gradients reach the HTML through the ``ComponentMatch``.
+    """
+    canonical: dict[str, object] = {
+        "colors": _canonical(tokens.colors),
+        "dark_colors": _canonical(tokens.dark_colors),
+        "typography": _canonical(tokens.typography),
+        "spacing": _canonical(tokens.spacing),
         "container_width": container_width,
         "target_clients": sorted(target_clients) if target_clients else [],
     }
