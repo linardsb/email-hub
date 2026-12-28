@@ -25,7 +25,7 @@ and scores maap through the per-section fidelity gate. **Verdict: stay on templa
 T1 to T18 of the plan, written by a separate session that worked from the spec. They found four faults in the builder and
 the cells, all fixed in the code. A code review then found more, for shapes no case has: the contained ones are fixed with
 tests, the rest are in the ledger. The golden tree was checked against `structure.json` by another separate session before
-the first score: 657 field comparisons, 0 mismatches (observed).
+the first score: 657 field comparisons, 0 mismatches (reported by that session, no log kept).
 
 | File | New tests |
 |---|---|
@@ -49,15 +49,15 @@ the first score: 657 field comparisons, 0 mismatches (observed).
 
 ## Deviations from the plan
 
-- **Size.** 3,881 changed lines against the plan's 1,900: 1,902 of code, schema and config, and 1,979 of tests against 800
+- **Size.** 3,883 changed lines against the plan's 1,900: 1,904 of code, schema and config, and 1,979 of tests against 800
   (observed: `git diff --numstat`). The two reviews account for part of both. Docs, plan and golden are not counted.
 - **The golden tree changed after the first score**, for its two dividers only (`padding` 2/0/0/0 to 1/0/1/0). The builder
-  had a line's stroke below its y position, and Figma draws it above. `docs/o1-spike.md` logs both runs.
+  had a line's stroke below its y position, and Figma draws it above. `docs/o1-spike.md` logs all four runs.
 - **One unused setting removed.** `test_design_sync_field_count_bounded` caps `DesignSyncConfig` at 60 fields and the new
   flag made 61. The cap was not raised. `regression_strict` was removed instead: no code or test reads it (observed:
-  `git grep`), and `tech-debt-19-design-sync-flag-cull-deeper` lists it for retirement.
+  `git grep`), and `tech-debt-19-design-sync-flag-cull-deeper` listed it for retirement until this change.
 - **B1 to B6** in the plan: padding on `raw`, side insets from geometry, two more warning codes, two more inputs.
-- **`dsl.surface_widened`** is one warning code more than the plan lists. It marks a painted frame narrower than its
+- **`dsl.surface_widened`** is a warning code the plan does not list. It marks a painted frame narrower than its
   parent, whose side space MJML paints too. No case raises it.
 - **Tree warnings are logged and counted, not stored** in the document, so a conversion's `warnings` list holds the
   compiler's only. The spike runner reports both.

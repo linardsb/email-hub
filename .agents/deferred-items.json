@@ -1742,12 +1742,12 @@
     {
       "id": "ce-19-dsl-path-shapes-not-carried",
       "phase": "ce-19",
-      "title": "The DSL path has no rule for wrapped rows, spare fixed height, unequal FILL cells in a raw row, or links on container frames",
+      "title": "The DSL path has no rule for wrapped rows, spare fixed height, unequal FILL cells in a raw row, links on container frames, rotation, or shadow and blur effects",
       "status": "deferred",
       "severity": "speculative",
       "introduced": "2026-12-28",
       "introduced_commit": "1c9f6b9e",
-      "summary": "Found by reading the tree builder; none of the seven cases has the shape. layout_wrap WRAP is ignored, so a 2x2 grid becomes one row of four. A VERTICAL frame FIXED taller than its content loses the spare height. Two FILL cells of one raw row get no widths, so the client sizes them by content. A hyperlink on a container frame is not read. None of the four raises a warning. The path is behind DESIGN_SYNC__DSL_COMPILER_ENABLED, off by default.",
+      "summary": "Found by reading the tree builder; none of the seven cases has the shape. layout_wrap WRAP is ignored, so a 2x2 grid becomes one row of four. A VERTICAL frame FIXED taller than its content loses the spare height. Two FILL cells of one raw row get no widths, so the client sizes them by content. A hyperlink on a container frame, a rotation and an effect (shadow, blur) are not read. None of the six raises a warning; the HTML path does warn about effects. The path is behind DESIGN_SYNC__DSL_COMPILER_ENABLED, off by default.",
       "code_refs": [
         "app/design_sync/dsl/builder.py (_Builder._columns - layout_wrap)",
         "app/design_sync/dsl/builder.py (_Builder._container, _Builder._stack - layout_sizing_vertical)",

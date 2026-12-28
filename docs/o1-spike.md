@@ -93,12 +93,14 @@ maap against the committed template-path baseline, margin 0.005. All `observed`:
 | 1 | first score of this path | fail, 3 sections: `2833:1655` -0.0125, `2833:1687` -0.0174, `2833:1693` -0.0056 |
 | 2 | a divider's line moved one pixel up | fail, 2 sections, as in the table |
 | 3 | fixes for faults the tests found | the same scores as run 2 |
+| 4 | fixes from the code review, and one unused setting removed | the same scores as run 2 |
 
-The change between the runs corrects a wrong reading of Figma. The builder put a line's stroke below its y position. On
-all seven lines of cases 5, 8, 9 and 10, the reference images show it above (observed: pixel rows read from each
-`reference_1x.png`). The rule keys on a line node, not on a design. It changed two entries of the golden tree, after run 1,
-and it does not change the verdict. Nothing was tuned to a score. Later fixes for shapes that no case has, found by tests
-and review, leave the HTML of all seven cases byte-identical (observed: `cmp`).
+**Run 1's drop prompted the change before run 2**, which turned `2833:1655` from a drop into a pass. It corrects a wrong
+reading of Figma: the builder put a line's stroke below its y position. On all seven lines of cases 5, 8, 9 and 10, the
+reference images show it above (observed: pixel rows read from each `reference_1x.png`). The rule keys on a line node,
+not on a design. It changed two entries of the golden tree, after run 1, and it does not change the verdict. No other
+change was made because of a score. The fixes before run 3 left case 5's scores and all seven byte counts the same, and
+the fixes before run 4 left the HTML of all seven cases byte-identical (observed: the runner's output, and `cmp`).
 
 ### Why two sections fail
 
@@ -203,11 +205,12 @@ reference image, and no separate "before" run was made.
 2. **Do not read it as "the DSL renders worse" either.** It lifts five sections by more than the margin, the worst from
    0.8429 to 0.9893, and matches all 15 section heights.
 3. **Before that branch is carried out, consider repairing the gate, as its own change.** This departs from the slices
-   plan, which on a loss releases #426, #430, #431 and #435 at once, so it is the owner's decision. The repair has two
+   plan, which on a loss releases #426, #430, #431 and #435 at once (only #431 is still open, observed 2026-12-28), so it is
+   the owner's decision. The repair has two
    parts, and rounding alone is not enough:
    - Round half pixels up. `2833:1687` then scores 0.9963, and `2833:1629` falls to 0.9607, still above its baseline.
-   - Stop a section with the wrong height, or a blank one, from beating a correct one. `2833:1693` stays at 0.9819 until
-     then.
+   - Stop a section with the wrong height, or a blank one, from beating a correct one. `2833:1693` stays at 0.9819;
+     only its baseline can move.
 
    Both need a baseline re-stamp with a stated reason. Then score this compiler again, unchanged, under the same rule.
 4. **If it then wins, size comes first**, before any other slice: case 7 is close to Gmail's limit. The shapes the DSL path
@@ -215,4 +218,4 @@ reference image, and no separate "before" run was made.
 5. A win on maap alone would support starting with the corpus-wide slice (DSL-1). It would not support making the DSL the
    default, which needs the held-out design (#423) and Outlook renders (#422).
 6. If the gate is not going to be repaired, remove `app/design_sync/dsl/builder.py`, `cells.py`, `compiler.py` and the flag
-   by the removal date, and release those four template tickets.
+   by the removal date, and release #431.

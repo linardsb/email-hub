@@ -152,11 +152,11 @@ About 1,900 changed lines (`expected`): code 1,000, tests 800, schema and config
 
 ## Acceptance
 
-- [ ] AC1: `docs/o1-spike.md` answers every line of the issue's done check, with the verdict and a #438 recommendation
-- [ ] AC2: `make dsl-spike-score` ran on the head, and the report's table is that run's output
-- [ ] AC3: with the flag off, `make fidelity-gate` passes with no re-stamp, and the ladder and snapshots are unchanged
-- [ ] AC4: all seven cases compile with the width sum holding (T6)
-- [ ] AC5: `grep -nE "maap|kask|2833" app/design_sync/dsl/*.py` finds nothing
-- [ ] AC6: `make check-full` green; `npm test` green in `services/maizzle-builder`
+- [x] AC1: `docs/o1-spike.md` answers every line of the issue's done check, with the verdict and a #438 recommendation
+- [x] AC2: `make dsl-spike-score` ran on the head, and the report's table is that run's output
+- [x] AC3: with the flag off, `make fidelity-gate` passes with no re-stamp, and the ladder and snapshots are unchanged
+- [x] AC4: all seven cases compile with the width sum holding (T6)
+- [x] AC5: `grep -nE "maap|kask|2833" app/design_sync/dsl/*.py` finds nothing
+- [x] AC6: `make check-full` green; `npm test` green in `services/maizzle-builder`
 
 A3 (`scripts/score-fidelity-cases.py`) reads the default path. Run it before and after and expect no move; state it.
