@@ -133,7 +133,7 @@ def test_design_card_keeps_its_width_as_the_cap() -> None:
     card = _visible_tables(html)[1]
     assert 'width="600" align="center"' in card
     assert "width:100%;max-width:600px;" in card
-    assert "max-width:560px;margin:0 auto;" in html
+    assert "width:100%;max-width:560px;height:auto;" in html
 
 
 def test_design_width_on_a_seed_card_is_the_cap() -> None:
@@ -151,69 +151,88 @@ def test_design_width_on_a_seed_card_is_the_cap() -> None:
     assert "width:100%;max-width:600px;" in card
 
 
-def _image_stack(width: float) -> DesignFileStructure:
-    """Two images centred by position in a 640 frame that has no padding."""
+def _convert_stack(images: list[tuple[int, int, int]], padding: int = 0) -> str:
+    """Convert a 640 email that stacks ``(x, width, height)`` images, then a text."""
 
-    def frame(node_id: str, name: str, children: list[DesignNode]) -> DesignNode:
+    def frame(node_id: str, name: str, children: list[DesignNode], pad: int = 0) -> DesignNode:
         return DesignNode(
-            node_id, name, DesignNodeType.FRAME, children, width=640, height=600, x=0, y=0
+            id=node_id,
+            name=name,
+            type=DesignNodeType.FRAME,
+            children=children,
+            width=640,
+            height=600,
+            x=0,
+            y=0,
+            layout_mode="VERTICAL" if pad else None,
+            padding_top=0 if pad else None,
+            padding_bottom=0 if pad else None,
+            padding_left=pad or None,
+            padding_right=pad or None,
         )
 
-    images = [
+    nodes = [
         DesignNode(
             id=f"img_{i}",
             name="mj-image",
             type=DesignNodeType.IMAGE,
-            x=(640 - width) / 2,
-            y=i * 300.0,
+            x=x,
+            y=sum(img[2] for img in images[:i]),
             width=width,
-            height=300,
+            height=height,
             image_ref="ref",
         )
-        for i in range(2)
+        for i, (x, width, height) in enumerate(images)
     ]
-    column = frame("col", "mj-column", images)
-    wrapper = frame("wrap", "mj-wrapper", [frame("sec", "mj-section", [column])])
-    page = DesignNode("page", "Page", DesignNodeType.PAGE, [frame("root", "Email", [wrapper])])
-    return DesignFileStructure(file_name="stack", pages=[page])
-
-
-@pytest.mark.parametrize("width", [600, 560])
-def test_image_stack_keeps_its_drawn_margins(width: int) -> None:
-    document = EmailDesignDocument.from_legacy(_image_stack(width), ExtractedTokens())
-    html = DesignConverterService().convert_document(document).html
-    images = re.findall(r"<img\b[^>]*>", html)
-    assert len(images) == 2
-    for img in images:
-        assert re.search(rf"max-width: ?{width}px", img)
-        assert "margin:0 auto" in img
-
-
-def test_narrow_image_under_a_full_width_one_is_centred_in_a_600_email() -> None:
-    section = EmailSection(
-        section_type=EmailSectionType.HERO,
-        node_id="stack",
-        node_name="mj-section",
-        width=600,
-        images=[ImagePlaceholder(f"i{w}", "mj-image", width=w, height=w) for w in (600, 560)],
-    )
-    match = match_section(section, 0, container_width=600)
-    assert match.component_slug == "full-width-image"
-    html = ComponentRenderer(container_width=600).render_section(match).html
-    centred = ["margin:0 auto" in img for img in re.findall(r"<img\b[^>]*>", html)]
-    assert centred == [False, True]
-
-
-def test_image_stacked_under_a_logo_is_centred() -> None:
-    section = EmailSection(
-        section_type=EmailSectionType.HEADER,
-        node_id="stack",
-        node_name="mj-section",
+    column = frame("col", "mj-column", nodes)
+    wrapper = frame("wrap", "mj-wrapper", [frame("sec", "mj-section", [column])], padding)
+    copy = DesignNode(
+        id="copy",
+        name="mj-text",
+        type=DesignNodeType.TEXT,
         width=640,
-        images=[ImagePlaceholder(f"i{n}", "mj-image", width=560, height=100) for n in range(2)],
+        height=40,
+        text_content="Copy",
     )
-    match = match_section(section, 0, container_width=640)
-    assert match.component_slug == "logo-header"
-    html = ComponentRenderer(container_width=640).render_section(match).html
-    stacked = re.findall(r"<img\b[^>]*>", html)[1]
-    assert "margin:0 auto" in stacked
+    sections = [wrapper, replace(frame("body", "mj-wrapper", [copy]), y=600)]
+    page = DesignNode("page", "Page", DesignNodeType.PAGE, [frame("root", "Email", sections)])
+    structure = DesignFileStructure(file_name="stack", pages=[page])
+    document = EmailDesignDocument.from_legacy(structure, ExtractedTokens())
+    return DesignConverterService().convert_document(document).html
+
+
+def _stack_table(html: str) -> str:
+    """The stack's own table, from its start tag to its end."""
+    visible = _OUTLOOK_ONLY_BLOCK_RE.sub("", html)
+    first_image = visible.index("<img")
+    return visible[
+        visible.rindex("<table", 0, first_image) : visible.index("</table>", first_image)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("images", "padding"),
+    [
+        pytest.param([(20, 600, 300)] * 2, 0, id="centred-600"),
+        pytest.param([(24, 135, 40)] * 2, 0, id="left-badges"),
+        pytest.param([(24, 135, 40)] * 2, 24, id="left-badges-padded"),
+        pytest.param([(32, 64, 64), (32, 576, 300)], 32, id="padded-icon-first"),
+    ],
+)
+def test_images_that_do_not_fill_their_section_keep_the_600_box(
+    images: list[tuple[int, int, int]], padding: int
+) -> None:
+    # The converter does not know where they were drawn, so it must not move them.
+    table = _stack_table(_convert_stack(images, padding))
+    assert "max-width: 600px; margin: 0 auto;" in table
+    assert "margin:0 auto" not in table
+
+
+@pytest.mark.parametrize("heights", [(300, 300), (60, 300)])
+def test_padded_images_that_fill_their_section_share_its_padding(heights: tuple[int, int]) -> None:
+    table = _stack_table(_convert_stack([(32, 576, h) for h in heights], 32))
+    assert "max-width: 640px" in table
+    cells = re.findall(r"<td\b[^>]*>", table)
+    assert len(cells) == 2
+    for cell in cells:
+        assert "32px" in cell
