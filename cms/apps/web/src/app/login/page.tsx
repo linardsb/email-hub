@@ -2,15 +2,24 @@
 
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 import { Loader2 } from "../../components/icons";
 import { z } from "zod";
+
+const subscribeNever = () => () => {};
 
 export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({});
   const [isPending, startTransition] = useTransition();
+  // False in the served HTML, true once React has attached handleSubmit. Before that, a click or
+  // Enter would be the browser's own submit, which reloads the page with empty fields.
+  const hydrated = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
 
   const loginSchema = z.object({
     username: z.string().min(1, "Email is required").email("Enter a valid email address"),
@@ -49,7 +58,11 @@ export default function LoginPage() {
       });
 
       if (result?.error) {
-        setError("Invalid email or password");
+        setError(
+          result.error === "CredentialsSignin"
+            ? "Invalid email or password"
+            : "Sign-in failed. Please try again.",
+        );
       } else {
         const to = new URL(result?.url ?? "/", window.location.href);
         // One leading slash, so a "//host" path cannot leave the site.
@@ -113,7 +126,7 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={isPending}
+            disabled={isPending || !hydrated}
             className="bg-interactive text-foreground-inverse hover:bg-interactive-hover focus:ring-interactive w-full rounded-md px-4 py-2 text-sm font-medium transition-colors focus:ring-2 focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isPending ? (

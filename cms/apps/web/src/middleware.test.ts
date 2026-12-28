@@ -31,11 +31,11 @@ describe("middleware", () => {
   });
 
   describe("public routes", () => {
-    it("allows /login without auth", async () => {
+    it("opens /login without a session", async () => {
+      mockAuth.mockResolvedValue(null);
       const res = await callMiddleware("/login");
       expect(res.headers.get("location")).toBeNull();
       expect(res.headers.get("x-middleware-next")).toBe("1");
-      expect(mockAuth).not.toHaveBeenCalled();
     });
   });
 
@@ -130,14 +130,15 @@ describe("middleware", () => {
       warnSpy.mockRestore();
     });
 
-    it("logs structured warn and falls through to next()", async () => {
+    it.each(["/projects", "/login"])("logs structured warn and opens %s", async (pathname) => {
       mockAuth.mockRejectedValue(new Error("session-decode-failed"));
-      const res = await callMiddleware("/projects");
+      const res = await callMiddleware(pathname);
+      expect(res.headers.get("location")).toBeNull();
       expect(res.headers.get("x-middleware-next")).toBe("1");
       expect(warnSpy).toHaveBeenCalledWith(
         "middleware.auth_failed",
         expect.objectContaining({
-          pathname: "/projects",
+          pathname,
           err: "session-decode-failed",
         }),
       );

@@ -46,6 +46,13 @@ function isPublicRoute(pathname: string): boolean {
 // `_event` is typed so TypeScript picks the middleware overload, not the route-handler one.
 const authorize = auth((request: NextAuthRequest, _event: NextFetchEvent) => {
   const { pathname } = request.nextUrl;
+
+  // Public pages need no session, but still come through this wrapper: it sets the CSRF cookie
+  // with the page. Without it, the page's first auth requests would each be given a different one.
+  if (isPublicRoute(pathname)) {
+    return NextResponse.next();
+  }
+
   const session = request.auth;
 
   if (!session?.user || session.error === "RefreshAccessTokenError") {
@@ -73,11 +80,6 @@ export default async function middleware(request: NextRequest, event: NextFetchE
 
   // Skip static assets and API routes
   if (pathname.startsWith("/_next") || pathname.startsWith("/api") || pathname.includes(".")) {
-    return NextResponse.next();
-  }
-
-  // Public routes don't need auth
-  if (isPublicRoute(pathname)) {
     return NextResponse.next();
   }
 
