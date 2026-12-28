@@ -1706,6 +1706,38 @@
       ],
       "symptom_if_broken": "A stacked list whose arrows sit 8px right of the text, or centred on a 40px line, renders with the arrow touching the text's right edge and aligned to the line's top.",
       "closes_when": "A design with a text-to-icon gap or a vertically centred icon in a stacked list renders with that gap and alignment."
+    },
+    {
+      "id": "ce-19-fidelity-gate-crop-rounding",
+      "phase": "ce-19",
+      "title": "The fidelity gate's crops can move a section's score by more than its margin with no change in the output",
+      "status": "deferred",
+      "severity": "known-bug",
+      "introduced": "2026-12-28",
+      "introduced_commit": "pending",
+      "summary": "render_case_sections rounds box edges with Python round(), which sends 1523.5 up and 1940.5 down, so two identical dividers on half pixels get different crops (case 5 2833:1687: 0.9781 cropped at 1940, 0.9963 at 1941). score_section also resizes a render crop of any height to the design crop, so a section rendered 38px tall against 14px (case 5 2833:1693, template path) scores 0.9875 because its text is squeezed away; a blank crop scores 0.9929 there. Both observed in the pinned image.",
+      "code_refs": [
+        "app/design_sync/fidelity_gate.py:459 (render_case_sections - round() on box edges)",
+        "app/design_sync/fidelity_gate.py:181 (score_section - resize to the design crop)"
+      ],
+      "symptom_if_broken": "A change that moves nothing visible drops a thin section by 0.017, or a section rendered at the wrong height scores better than a correct one.",
+      "closes_when": "Box edges round the same way everywhere, a section's rendered height against its design height is part of the result, and the baseline is re-stamped with that reason."
+    },
+    {
+      "id": "ce-19-dsl-path-container-strokes-and-button-icons",
+      "phase": "ce-19",
+      "title": "The DSL path drops strokes on columns and sections, and icons inside buttons",
+      "status": "deferred",
+      "severity": "soft",
+      "introduced": "2026-12-28",
+      "introduced_commit": "pending",
+      "summary": "ContainerStyle has no stroke and DocumentButton's icon is not rendered, so the tree builder warns (dsl.paint_dropped, dsl.button_icon_dropped) and leaves them out. Seen in cases 6, 7 and 9 (strokes) and 9 and reframe (icons). The path is behind DESIGN_SYNC__DSL_COMPILER_ENABLED, off by default.",
+      "code_refs": [
+        "app/design_sync/dsl/builder.py (_Builder._paint - dsl.paint_dropped)",
+        "app/design_sync/dsl/builder.py (_Builder._button - dsl.button_icon_dropped)"
+      ],
+      "symptom_if_broken": "With the flag on, an outlined card has no outline and a button with an arrow icon shows only its label.",
+      "closes_when": "Schema v2 carries a container stroke and the compiler renders it and button icons, or the DSL path is removed after the verdict in docs/o1-spike.md."
     }
   ],
   "tooling_followups": [

@@ -10,6 +10,7 @@ and must drop malformed values exactly like ``_typography_overrides``.
 from __future__ import annotations
 
 import pytest
+from lxml import html as lxml_html
 
 from app.design_sync import component_matcher
 from app.design_sync.component_matcher import (
@@ -284,6 +285,31 @@ def test_footer_text_runs_keep_their_defaults() -> None:
     out = _render_text_runs(_linked_text(text_color=None))
     assert 'style="color: #0066cc; text-decoration: underline;">blog</a>' in out
     assert out.count("<br />") == 1
+
+
+def test_styled_text_runs_render_each_run_property() -> None:
+    """``styled`` (the DSL path) keeps what the default drops on a run without a link."""
+    text = _styled_text(
+        content="bold red link",
+        style_runs=(
+            StyleRun(start=0, end=4, bold=True, italic=True, strikethrough=True),
+            StyleRun(start=5, end=8, color_hex="#FF0000", font_size=20.0),
+            StyleRun(start=9, end=13, bold=True, link_url=_LINK_URL),
+        ),
+    )
+    assert "<span" not in _render_text_runs(text)
+
+    bold, red, link = lxml_html.fragment_fromstring(
+        _render_text_runs(text, styled=True), create_parent="div"
+    )
+    assert [e.text for e in (bold, red, link)] == ["bold", "red", "link"]
+    styles = [e.get("style", "").lower() for e in (bold, red, link)]
+    for css in ("font-weight: bold", "font-style: italic", "line-through"):
+        assert css in styles[0]
+    for css in ("color: #ff0000", "font-size: 20px"):
+        assert css in styles[1]
+    assert (link.tag, link.get("href")) == ("a", _LINK_URL)
+    assert "font-weight: bold" in styles[2]
 
 
 def _two_column_document() -> EmailDesignDocument:

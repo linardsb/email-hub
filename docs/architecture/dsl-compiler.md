@@ -51,7 +51,8 @@ flowchart LR
   - text: required `role` enum (`heading | body | label | cta`) and `font_stack`
   - image: `alt`, `href`, `sizing`
   - button: `align`, `sizing`
-  - `divider`: thickness, colour, style, width
+  - `divider`: thickness, colour, style, width. Figma draws a line's stroke above its y position (observed on all 7
+    lines of cases 5, 8, 9 and 10), so the thickness comes off the space above it, then off the space below
   - `spacer`: height, optional bg
   - `raw`: sanitised table-only payload plus a `reason` code
   - containers: background colour, `radius`, `padding`, `vertical_align`, `sizing`, `full_width`, and optional background image

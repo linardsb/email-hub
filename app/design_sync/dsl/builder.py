@@ -268,9 +268,13 @@ class _Builder:
         style, inner = self._container(node, ctx)
         sections = list(self._sections_in(node, inner))
         top, right, bottom, left = style.padding or _NO_PADDING
+        if style.radius is not None:
+            self._warn("dsl.paint_dropped", node, "corner radius of a merged band")
         for i, section in enumerate(sections):
             pads = (top if i == 0 else 0, right, bottom if i == len(sections) - 1 else 0, left)
             own = section.style or ContainerStyle()
+            if own.background_color is not None and any(pads):
+                self._warn("dsl.surface_widened", node, f"{section.id} paints the band's padding")
             paint = own.background_color or style.background_color
             own = dataclasses.replace(own, background_color=paint, padding=_add(own.padding, pads))
             sections[i] = dataclasses.replace(section, style=own)
@@ -600,8 +604,8 @@ class _Builder:
             thickness=thickness,
             color=color,
             style=DividerStyle.SOLID,
-            # A Figma line has no height, so its rule comes off the space below it.
-            padding=(0, right, -thickness, left),
+            # A Figma line has no height and is drawn above its y, inside the space there.
+            padding=(-thickness, right, 0, left),
         )
 
 
@@ -655,11 +659,20 @@ def _pad(item: ColumnChild, top: int, bottom: int) -> ColumnChild:
 
 
 def _finished(items: Sequence[ColumnChild]) -> tuple[ColumnChild, ...]:
-    """Column children with no negative padding left from a line's thickness."""
+    """Column children with a line's missing space above taken from the space below it."""
     done: list[ColumnChild] = []
+    owed = 0  # px of the last line that found no space above or below it yet
     for item in items:
-        if isinstance(item, DividerNode) and item.padding is not None and item.padding[2] < 0:
-            item = _pad(item, 0, -item.padding[2])
+        top, _, bottom, _ = _NO_PADDING
+        if not isinstance(item, SpacerNode) and item.padding is not None:
+            top, _, bottom, _ = item.padding
+        if taken := min(owed, max(0, top)):
+            item = _pad(item, -taken, 0)
+        owed = 0
+        if top < 0:
+            below = min(-top, bottom)
+            item = _pad(item, -top, -below)
+            owed = -top - below
         done.append(item)
     return tuple(done)
 

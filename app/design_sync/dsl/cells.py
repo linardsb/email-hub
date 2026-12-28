@@ -162,7 +162,10 @@ def button_html(node: ButtonNode, max_width: int) -> str:
         stroke_weight_px=stroke_px or None,
         max_width=max_width,
     )
-    return render_vml_button(vml, anchor)
+    button = render_vml_button(vml, anchor)
+    # The VML sits in a comment, where XML allows no double hyphen.
+    outlook = button[len("<!--[if mso]>") : button.index("<![endif]-->")]
+    return button.replace(outlook, outlook.replace("--", "&#45;&#45;"), 1)
 
 
 def radius_css(node: ImageNode) -> str | None:

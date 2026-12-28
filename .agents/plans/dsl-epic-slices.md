@@ -98,4 +98,6 @@ flowchart LR
 
 ## If the verdict is "stay on templates" (G1 lose)
 
+**This is the spike's result (2026-12-28, [`docs/o1-spike.md`](../../docs/o1-spike.md)):** verdict condition 1 fails on two maap sections, both through how the gate crops. The report recommends repairing the gate and scoring the same compiler again before this branch is made final.
+
 Release #426, #430, #431, #435 from hold; keep #425, #427, #432, #436 at their current template scope; CE-20 (#438) is scoped as the T8 residual it was. CE-26 and CE-27 stay merged: the v2 loader is inert without a body, and the runner scores any path.
