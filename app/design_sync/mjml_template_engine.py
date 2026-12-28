@@ -212,7 +212,7 @@ _MJML_DOC = """\
       <mj-text font-size="{base_size}" line-height="{body_lh}" color="{text_color}" />
       <mj-body width="{container_width}px" />
     </mj-attributes>
-    <mj-raw position="head"><meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no" /></mj-raw>
+    <mj-raw><meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no" /></mj-raw>
     <mj-preview>{preheader}</mj-preview>
     <mj-style>
       {dark_css}

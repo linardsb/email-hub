@@ -468,6 +468,8 @@ class TestRenderEmail:
         assert 'width="600px"' in result
         # All sections present
         assert result.count("<mj-section") == 4
+        # MJML 4 accepts only position="file-start"; anything else is a validation error.
+        assert "<mj-raw><meta " in result
 
     def test_preheader_in_head(self) -> None:
         engine = MjmlTemplateEngine()

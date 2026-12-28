@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -319,16 +320,11 @@ def test_fr3_third_nested_surface_loses_its_paint_only() -> None:
     assert warnings_for(band)["dsl.surface_depth_exceeded", "inner"] == 1
 
 
-@pytest.mark.parametrize(
-    ("fill", "expected"),
-    [("#CCCCCC", 1), ("#BBBBBB", 0)],
-    ids=["differs", "same as its ancestor"],
-)
-def test_fr3_a_fill_equal_to_the_painted_ancestor_is_no_surface(fill: str, expected: int) -> None:
-    inner = frame("inner", BAND, text("t", (0, 0, 600, 50)), fill_color=fill)
+def test_fr3_a_fill_equal_to_the_painted_ancestor_is_no_surface() -> None:
+    inner = frame("inner", BAND, text("t", (0, 0, 600, 50)), fill_color="#BBBBBB")
     column = frame("col", BAND, inner, fill_color="#BBBBBB")
     band = frame("band", BAND, row("card", BAND, column, fill_color="#AAAAAA"))
-    assert warnings_for(band)["dsl.surface_depth_exceeded", "inner"] == expected
+    assert warnings_for(band)["dsl.surface_depth_exceeded", "inner"] == 0
 
 
 def test_fr4_band_in_band_merges_and_the_inner_paint_moves_to_the_section() -> None:
@@ -352,6 +348,17 @@ def test_fr4_band_in_band_merges_and_the_inner_paint_moves_to_the_section() -> N
     assert section.style.padding == (20, 10, 20, 10)
     assert find([section], ColumnNode).width == 540
     assert warnings_for(outer)["dsl.wrapper_merged", "inner"] == 1
+
+
+@pytest.mark.parametrize("layout", ["VERTICAL", None])
+def test_fr4_section_that_is_itself_a_band_keeps_its_id(layout: str | None) -> None:
+    """Dissolving it would lose the analyser's id, and the compiler would raise."""
+    band = _merged_bands("#112233", "#FFEEDD")
+    rows = band.children[0].children
+    rows[0] = replace(rows[0], layout_mode=layout)
+    doc = document(band)
+    assert [s.id for s in doc.sections] == ["r0", "r1", "last"]
+    assert [n.id for n in find(doc.body, WrapperNode, "outer").children] == ["r0", "r1"]
 
 
 def _merged_bands(

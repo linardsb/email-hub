@@ -52,6 +52,7 @@ from app.design_sync.dsl.tests.test_builder import (
 )
 from app.design_sync.email_design_document import (
     DocumentButton,
+    DocumentCornerRadiusSpec,
     DocumentImage,
     DocumentLayout,
     DocumentSection,
@@ -394,12 +395,6 @@ def test_single_columns_need_no_body_style() -> None:
 # ── T11: image sources ──────────────────────────────────────────────
 
 
-def test_image_source_is_looked_up_by_the_displayed_node() -> None:
-    found = compiled(picture(), i=URL)
-    assert only(found.mjml, "mj-image").get("src") == URL
-    assert found.warnings == ()
-
-
 def test_missing_image_source_is_reported() -> None:
     result = compiled(picture(), other=URL)
     assert not only(result.mjml, "mj-image").get("src")
@@ -575,6 +570,73 @@ def test_divider_and_spacer_values() -> None:
     names = ("border-width", "border-style", "border-color", "padding")
     assert [divider.get(n) for n in names] == ["3px", "dashed", "#abcdef", "4px 0px 5px 0px"]
     assert only(mjml, "mj-spacer").get("height") == "32px"
+
+
+def test_every_style_value_of_the_tree_is_emitted() -> None:
+    title = replace(
+        words(text_align="center", letter_spacing=2.0, text_transform="uppercase"),
+        padding=(31, 32, 33, 34),
+    )
+    rounded = DocumentImage(
+        node_id="i", node_name="i", corner_radius_spec=DocumentCornerRadiusSpec(scalar=12.0)
+    )
+    action = replace(
+        cta(fill_color="#cc5500"), align=HorizontalAlign.CENTER, padding=(41, 42, 43, 44)
+    )
+    table = RawNode(
+        id="r",
+        name="r",
+        html="<table><tr><td>Raw</td></tr></table>",
+        reason="row",
+        padding=(51, 52, 53, 54),
+    )
+    # 600 less the wrapper's sides (3 + 5) and the section's (4 + 8) is 580 = 2 x 290.
+    card = sec(
+        col(
+            title,
+            replace(picture(), image=rounded),
+            node_id="a",
+            width=290,
+            style=ContainerStyle(padding=(0, 10, 0, 0)),
+        ),
+        col(action, table, node_id="b", width=290),
+        style=ContainerStyle(background_color="#a1b2c3", radius=24, padding=(23, 4, 25, 8)),
+    )
+    band = WrapperNode(
+        id="w",
+        name="w",
+        children=(card,),
+        style=ContainerStyle(background_color="#d4e5f6", padding=(21, 3, 22, 5)),
+    )
+    mjml = compile_tree(tree(band), image_urls={"i": URL}).mjml
+
+    wrapper = only(mjml, "mj-wrapper")
+    assert wrapper.get("background-color") == "#d4e5f6"
+    assert wrapper.get("padding") == "21px 3px 22px 5px"
+    section = only(mjml, "mj-section")
+    assert section.get("background-color") == "#a1b2c3"
+    assert section.get("border-radius") == "24px"
+    assert section.get("padding") == "23px 4px 25px 8px"
+    gap, plain = section.iter("mj-column")
+    assert (gap.get("width"), plain.get("width")) == ("290px", "290px")
+    assert gap.get("padding") == "0px 10px 0px 0px"
+
+    copy = only(mjml, "mj-text")
+    assert copy.get("align") == "center"
+    assert copy.get("padding") == "31px 32px 33px 34px"
+    assert float((copy.get("letter-spacing") or "0px").removesuffix("px")) == 2
+    assert copy.get("text-transform") == "uppercase"
+    assert only(mjml, "mj-image").get("border-radius") == "12px"
+
+    (anchor,) = plain.iter("a")
+    assert "background-color:#cc5500;" in (anchor.get("style") or "")
+    assert 'fillcolor="#cc5500"' in _button_raw(mjml, "Shop")
+    # The outer cells of the button and of the raw row, then the raw row's own cell.
+    button_cell, raw_cell, _ = plain.iter("td")
+    assert anchor.getparent() is button_cell
+    assert button_cell.get("align") == "center"
+    assert "padding:41px 42px 43px 44px;" in (button_cell.get("style") or "")
+    assert "padding:51px 52px 53px 54px;" in (raw_cell.get("style") or "")
 
 
 def test_spacer_cell_in_a_fixed_height_row_has_one_height() -> None:

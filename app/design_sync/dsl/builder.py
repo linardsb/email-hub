@@ -269,11 +269,11 @@ class _Builder:
         return tuple(sections)
 
     def _sections_of(self, node: DesignNode, ctx: _Ctx) -> list[SectionNode]:
-        """One section, or several when a nested band holds section roots (FR4)."""
+        """One section, or several when section roots sit inside a nested band (FR4)."""
         if self._is_leaf(node) or _is_row(node) or not self._kids(node):
             return [self._section(node, ctx)]
         self._warn("dsl.wrapper_merged", node, "band inside a band")
-        if not self._holds_root(node):
+        if not any(d.id in self._roots for d in _descendants(node)):
             return [self._section(node, ctx)]
         style, inner = self._container(node, ctx)
         sections = list(self._sections_in(node, inner))
