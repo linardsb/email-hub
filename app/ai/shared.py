@@ -380,9 +380,11 @@ def sanitize_html_xss(html: str, profile: str = "default") -> str:
 
     A doctype is kept when it stands before ``<html>`` (comments may precede it,
     and an ``<html>`` written inside a comment does not count), or at the start of
-    a document that has no ``<html>``. A kept doctype is emitted first; everything
-    else before ``<html>``, leading comments included, is cleaned by nh3 and
-    emitted after it. Without a doctype that text is dropped.
+    a document that has no ``<html>``. Text around the document tags (before
+    ``<html>``, between ``<html>`` and ``<head>``, and so on) is dropped, comments
+    included: an Outlook conditional may open in one gap and close in another, so
+    keeping some of it would leave half a pair. Content after a doctype with none
+    of these tags is cleaned and kept.
 
     Args:
         html: HTML string to sanitize.
@@ -451,15 +453,8 @@ def sanitize_html_xss(html: str, profile: str = "default") -> str:
         doctype_end = html.index(">", doctype_m.start()) + 1
         parts.append(html[doctype_m.start() : doctype_end])
         parts.append("\n")
-        if html_open_m:
-            prologue_end = html_open_m.start()
-        else:
-            prologue_end = min((m.start() for m in (head_m, body_open_m) if m), default=len(html))
-        prologue = html[: doctype_m.start()] + html[doctype_end:prologue_end]
-        prologue = _nh3_clean(prologue, profile=p).strip()
-        if prologue:
-            parts.append(prologue)
-            parts.append("\n")
+        if not (html_open_m or head_m or body_open_m):
+            parts.append(_nh3_clean(html[doctype_end:], profile=p).lstrip())
     if html_open_m:
         parts.append(html_open_m.group(1))
         parts.append("\n")
