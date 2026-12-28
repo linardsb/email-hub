@@ -16,7 +16,11 @@ from app.design_sync.assets import fill_image_urls
 from app.design_sync.converter_service import ConversionResult
 from app.design_sync.dsl.tests.test_builder import image, in_column, structure, text
 from app.design_sync.email_design_document import EmailDesignDocument
-from app.design_sync.exceptions import ImportNotFoundError, ImportStateError
+from app.design_sync.exceptions import (
+    ImportNotFoundError,
+    ImportStateError,
+    MjmlCompileError,
+)
 from app.design_sync.import_service import DesignImportService
 from app.design_sync.protocol import DesignNodeType, ExtractedTokens
 from app.design_sync.repository import DesignSyncRepository
@@ -32,6 +36,19 @@ from app.design_sync.schemas import (
 )
 from app.design_sync.services._context import DesignSyncContext
 from app.design_sync.services.import_service import ImportRequestService
+
+# maap's footer as the sidecar returns it, shortened: a black band around one column,
+# with a heading as the MJML templates write one.
+COMPILED_MJML = (
+    '<div  style="background:#000000;background-color:#000000;margin:0px auto;max-width:600px;">'
+    '<table align="center" style="background:#000000;background-color:#000000;width:100%;">'
+    '<tbody><tr><td style="direction:ltr;font-size:0px;text-align:center;">'
+    '<div class="mj-column-px-512 mj-outlook-group-fix" style="font-size:0px;text-align:left;'
+    'display:inline-block;vertical-align:middle;width:100%;">'
+    '<table width="100%"><tbody><tr><td>{heading}'
+    '<a href="#" style="color:{link};">unsubscribe here</a>'
+    "</td></tr></tbody></table></div></td></tr></tbody></table></div>"
+)
 
 
 def _make_user(user_id: int = 1, role: str = "developer") -> MagicMock:
@@ -859,6 +876,73 @@ class TestDesignImportServiceOrchestrator:
         assert bool(converted.body) is refetched
         assert mock_repo.update_import_status.call_args_list[-1].args[1] == "completed"
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("convert", "stored"),
+        [
+            (
+                AsyncMock(
+                    return_value=ConversionResult(
+                        html=COMPILED_MJML.format(
+                            heading='<h2 style="margin:0;">Hi</h2>', link="#222222"
+                        ),
+                        sections_count=1,
+                    )
+                ),
+                COMPILED_MJML.format(heading="Hi", link="#ffffff"),
+            ),
+            (AsyncMock(side_effect=MjmlCompileError("no sidecar")), '<table><tr><td style="">Hi'),
+        ],
+        ids=["compiled MJML keeps its column divs", "Scaffolder fallback loses its web tags"],
+    )
+    async def test_run_conversion_mjml_sanitises_only_what_mjml_did_not_compile(
+        self,
+        mock_db: AsyncMock,
+        mock_repo: AsyncMock,
+        mock_design_service: AsyncMock,
+        convert: AsyncMock,
+        stored: str,
+    ) -> None:
+        """Column classes and dark fills reach the template; dark text on them is fixed (CE-19)."""
+        tree = structure(in_column(text("t", (0, 0, 600, 50))))
+        document = EmailDesignDocument.from_legacy(tree, ExtractedTokens())
+        design_import = _make_import(status="converting")
+        design_import.selected_node_ids = []  # whole-file import
+        conn = _make_connection()
+        conn.config_json = None
+        mock_repo.get_import_with_assets.return_value = design_import
+        mock_repo.get_connection.return_value = conn
+        mock_repo.get_import.return_value = design_import
+        mock_repo.get_latest_snapshot.return_value = MagicMock(document_json=document.to_json())
+        mock_design_service.analyze_layout.return_value = MagicMock(sections=[], file_name="D")
+        mock_design_service.get_tokens.return_value = MagicMock(colors=[], typography=[])
+        scaffolded = ScaffolderResponse(
+            html='<table><tr><td style=""><p>Hi</p></td></tr></table>', model="t", confidence=0.9
+        )
+
+        svc = DesignImportService(user=_make_user())
+        mock_ctx = AsyncMock()
+        mock_ctx.__aenter__ = AsyncMock(return_value=mock_db)
+        mock_ctx.__aexit__ = AsyncMock(return_value=False)
+        module = "app.design_sync.import_service"
+        with (
+            patch(f"{module}.get_scoped_db_context", return_value=mock_ctx),
+            patch(f"{module}.DesignSyncRepository", return_value=mock_repo),
+            patch(f"{module}.TokenConversionService", return_value=mock_design_service),
+            patch(f"{module}.AssetsService", return_value=mock_design_service),
+            patch.object(svc, "_call_scaffolder", return_value=scaffolded),
+            patch.object(svc, "_create_template", return_value=42) as create,
+            patch(
+                "app.design_sync.converter_service.DesignConverterService.convert_document_mjml",
+                convert,
+            ),
+        ):
+            await svc.run_conversion(design_import.id, run_qa=False, output_format="mjml")
+
+        create.assert_awaited_once()
+        assert create.await_args is not None
+        assert create.await_args.kwargs["html"].startswith(stored)
+
     def test_placeholder_images_replaced_broad(self) -> None:
         """images.placeholder.com URL should be replaced by asset URL."""
         html = '<img src="https://images.placeholder.com/600x400" alt="Hero" />'
@@ -958,6 +1042,15 @@ class TestDesignImportServiceOrchestrator:
         fixed = DesignImportService._fix_text_contrast(html)
         assert "color:#000000;border:2px solid #000000" in fixed
         assert "color:#ffffff;border" not in fixed.lower()
+
+    def test_contrast_fix_outlook_button_judged_by_its_own_fill(self) -> None:
+        """The label of a white Outlook button on a dark band stays dark (case 7)."""
+        html = (
+            '<table style="background-color:#1a1a2e;"><tr><td><!--[if mso]>'
+            '<v:roundrect strokecolor="#000000" fillcolor="#ffffff">'
+            '<center style="color:#000000;">Shop</center></v:roundrect><![endif]--></td></tr></table>'
+        )
+        assert DesignImportService._fix_text_contrast(html) == html
 
     def test_contrast_fix_dark_button_own_bg_still_corrected(self) -> None:
         """Dark-on-dark text inside a button's OWN dark background is fixed."""

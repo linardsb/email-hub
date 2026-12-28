@@ -397,11 +397,13 @@ class DesignImportService:
                 #    Scaffolder rewriting which discards converter structure —
                 #    centering, font-family, dark mode CSS, image placement).
                 #    Fall back to Scaffolder when converter is disabled or failed.
+                compiled_mjml = False
                 if initial_html and conversion and conversion.sections_count > 0:
                     from app.ai.agents.scaffolder.schemas import (
                         ScaffolderResponse as _SRDirect,
                     )
 
+                    compiled_mjml = output_format == "mjml"
                     scaffolder_response = _SRDirect(
                         html=initial_html,
                         qa_results=None,
@@ -439,7 +441,9 @@ class DesignImportService:
                 scaffolder_response = self._fix_orphaned_footer(scaffolder_response)
 
                 # 6.7 Sanitize web-only tags and fix text contrast (LAST — catches all prior steps)
-                scaffolder_response = self._sanitize_email_html(scaffolder_response)
+                scaffolder_response = self._sanitize_email_html(
+                    scaffolder_response, compiled_mjml=compiled_mjml
+                )
 
                 # 7. Create Template + TemplateVersion (single transaction)
                 raw_name = (
@@ -843,12 +847,22 @@ class DesignImportService:
         )
 
     @staticmethod
-    def _sanitize_email_html(response: ScaffolderResponse) -> ScaffolderResponse:
-        """Post-process: convert web tags to email-safe and fix contrast."""
+    def _sanitize_email_html(
+        response: ScaffolderResponse, *, compiled_mjml: bool = False
+    ) -> ScaffolderResponse:
+        """Post-process: convert web tags to email-safe and fix contrast.
+
+        Compiled MJML only loses its heading tags, which would enlarge the text beyond
+        the size on the cell. Its columns are ``<div class="mj-column-...">``, and
+        turning those into tables stacks them.
+        """
         from app.ai.agents.scaffolder.schemas import ScaffolderResponse as _SR
         from app.design_sync.sanitizers import sanitize_web_tags_for_email
 
-        html = sanitize_web_tags_for_email(response.html)
+        if compiled_mjml:
+            html = re.sub(r"</?h[1-6]\b[^>]*>", "", response.html)
+        else:
+            html = sanitize_web_tags_for_email(response.html)
         html = DesignImportService._fix_text_contrast(html)
 
         return _SR(
@@ -872,8 +886,9 @@ class DesignImportService:
         """
         from app.shared.color import relative_luminance
 
+        # Not ``background-color:`` or ``border-color:``: those are not text.
         _DARK_TEXT = re.compile(
-            r"color:\s*(#000000|#111111|#222222|#333333|#444444|#1a1a1a)",
+            r"(?<!-)color:\s*(#000000|#111111|#222222|#333333|#444444|#1a1a1a)",
             re.IGNORECASE,
         )
         # Match opening tags that carry an explicit background (light OR dark).
@@ -881,10 +896,11 @@ class DesignImportService:
         # ``background-color`` longhand so nested light cards are detected too.
         # ``a`` is included because inline CTAs paint their own pill background
         # — an outlined button (white fill, dark label) on a dark band must be
-        # judged against its own fill, not the band.
+        # judged against its own fill, not the band. ``v:roundrect`` is the same
+        # button in Outlook, with its fill in ``fillcolor``.
         _BG_TAG = re.compile(
-            r"<(table|td|tr|a)(\s[^>]*?)(?:"
-            r'bgcolor="(#[0-9a-fA-F]{3,6})"'
+            r"<(table|td|tr|a|v:roundrect)(\s[^>]*?)(?:"
+            r'(?:bgcolor|fillcolor)="(#[0-9a-fA-F]{3,6})"'
             r"|"
             r"background(?:-color)?\s*:\s*(#[0-9a-fA-F]{3,6})"
             r")([^>]*?)>",
