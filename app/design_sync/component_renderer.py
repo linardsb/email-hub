@@ -811,7 +811,7 @@ class ComponentRenderer:
         result_html = self._apply_vml_buttons(result_html, match)
 
         # 3. Update MSO table widths to match container width
-        result_html = self._update_mso_widths(result_html, self._container_width)
+        result_html = self._fit_full_bleed_widths(result_html, self._container_width)
 
         # 3b. A8 (Phase 53 D2): per-column widths from measured design fractions
         result_html = self._apply_column_width_fractions(result_html, match)
@@ -2311,7 +2311,7 @@ class ComponentRenderer:
         result = self._PLACEHOLDER_IMG_RE.sub("", result)
         return self._PLACEHOLDER_HREF_RE.sub(r'\1=""', result)
 
-    def _update_mso_widths(self, html_str: str, width: int) -> str:
+    def _fit_full_bleed_widths(self, html_str: str, width: int) -> str:
         """Clamp MSO conditional table widths to the container width.
 
         Ghost tables and some seeds hardcode a full-bleed width of 600/640

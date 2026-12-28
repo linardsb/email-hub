@@ -695,25 +695,25 @@ class TestMsoWidths:
 
     # B6 (Mode D): clamp full-bleed 600/640 widths inside MSO blocks to the
     # container. Seeds never emit 640 inside an MSO conditional, so the clamp
-    # is exercised here by calling _update_mso_widths directly.
+    # is exercised here by calling _fit_full_bleed_widths directly.
     def test_clamps_640_attr_to_container(self, renderer: ComponentRenderer) -> None:
         html = '<!--[if mso]><table width="640" align="center"><tr><td><![endif]-->'
-        assert renderer._update_mso_widths(html, 600) == (
+        assert renderer._fit_full_bleed_widths(html, 600) == (
             '<!--[if mso]><table width="600" align="center"><tr><td><![endif]-->'
         )
 
     def test_clamps_640_style_forms_to_container(self, renderer: ComponentRenderer) -> None:
         html = '<!--[if mso]><table style="max-width: 640px;width:640px;"><![endif]-->'
-        out = renderer._update_mso_widths(html, 600)
+        out = renderer._fit_full_bleed_widths(html, 600)
         assert "max-width: 600px" in out  # prefix + spacing preserved
         assert "width:600px" in out
         assert "640" not in out
 
     def test_640_preserved_when_container_is_640(self, renderer: ComponentRenderer) -> None:
-        # Clamp target IS the container, so 640-in-640 is a no-op — this is
-        # what keeps the container=640 baselines (cases 6, 9) byte-identical.
+        # Clamp target IS the container, so 640-in-640 is a no-op inside an
+        # MSO block.
         html = '<!--[if mso]><table width="640" style="max-width:640px;"><![endif]-->'
-        assert renderer._update_mso_widths(html, 640) == html
+        assert renderer._fit_full_bleed_widths(html, 640) == html
 
     def test_non_width_640_left_untouched(self, renderer: ComponentRenderer) -> None:
         # height + URL digits that merely contain 640 must not be clamped.
@@ -721,13 +721,23 @@ class TestMsoWidths:
             '<!--[if mso]><img height="640" '
             'src="https://x/lib/fe37117075640474741075/a.jpg"><![endif]-->'
         )
-        assert renderer._update_mso_widths(html, 600) == html
+        assert renderer._fit_full_bleed_widths(html, 600) == html
 
-    def test_640_outside_mso_block_untouched(self, renderer: ComponentRenderer) -> None:
-        # MSO-scoping intact: a fixed-640 table outside any MSO conditional
-        # (the responsive main table) is left alone.
+    def test_visible_640_table_fits_its_box(self, renderer: ComponentRenderer) -> None:
+        # Outside any Outlook-only block the table fills its box, capped at the
+        # container.
         html = '<table width="640" style="max-width:640px;">x</table>'
-        assert renderer._update_mso_widths(html, 600) == html
+        assert renderer._fit_full_bleed_widths(html, 600) == (
+            '<table width="100%" style="max-width:600px;">x</table>'
+        )
+
+    def test_other_outlook_only_block_is_not_visible(self, renderer: ComponentRenderer) -> None:
+        # Container 640, so a px clamp would show up as well as a 100% rewrite.
+        html = (
+            '<!--[if gte mso 9]><table width="600" style="width:600px;max-width:600px;">'
+            "<tr><td>x</td></tr></table><![endif]-->"
+        )
+        assert renderer._fit_full_bleed_widths(html, 640) == html
 
 
 class TestDarkModeExtraction:
