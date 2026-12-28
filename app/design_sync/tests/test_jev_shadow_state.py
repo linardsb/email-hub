@@ -237,6 +237,14 @@ def test_role_state_describes_what_is_drawn(
         assert item["text"].endswith("…")
 
 
+def test_o3_option_sizes_are_the_drawn_ones(cases: dict[str, CapturedCase]) -> None:
+    case = cases["9"]
+    section = next(m.section for m in case.matches if m.section.node_id == "2833:2089")
+    node = index_nodes(case.structure)["2833:2089"]
+    # The base style says "small"; the style runs draw it at 20.
+    assert state_mod.candidate_descriptions(section, node)["2833:2096"].endswith("(medium)")
+
+
 def test_role_state_shows_button_labels_without_asking_them(
     cases: dict[str, CapturedCase],
 ) -> None:
