@@ -83,18 +83,19 @@ def test_image_keeps_its_design_width() -> None:
     assert "max-width: 640px" in img.group(0)
 
 
-def test_stacked_image_lines_up_with_the_primary() -> None:
+def test_stacked_image_is_capped_at_its_design_width() -> None:
     section = EmailSection(
         section_type=EmailSectionType.HERO,
         node_id="sec_0",
-        node_name="Two banners",
+        node_name="Stacked banners",
         images=[
             ImagePlaceholder("img_1", "Banner 1", width=640, height=320),
-            ImagePlaceholder("img_2", "Banner 2", width=640, height=320),
+            ImagePlaceholder("img_2", "Banner 2", width=640, height=300),
+            ImagePlaceholder("img_3", "Banner 3", width=560, height=280),
         ],
     )
     match = match_section(section, 0, container_width=640)
     assert match.component_slug == "full-width-image"
     html = ComponentRenderer(container_width=640).render_section(match).html
     caps = [re.findall(r"max-width:\s*(\d+)px", img) for img in re.findall(r"<img\b[^>]*>", html)]
-    assert caps == [["640"], ["640"]]
+    assert caps == [["640"], ["640"], ["560"]]

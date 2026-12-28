@@ -1588,6 +1588,23 @@
       "closes_when": "Every seed the matcher can pick renders inside a 24px-padded band row no wider than the container, checked by a test over those seeds."
     },
     {
+      "id": "ce-17-design-600-loses-margin-in-unpadded-640-section",
+      "phase": "ce-17",
+      "title": "A 600px card or image stack in an unpadded 640 section loses its 20px margins",
+      "status": "deferred",
+      "severity": "speculative",
+      "introduced": "2026-12-28",
+      "introduced_commit": "pending",
+      "summary": "_fit_full_bleed_widths runs after design values are filled in, so a card whose own design width is 600 becomes 100% like a seed's 600. Several images in one frame are placed by width only, because the converter records no alignment for them; the old 600px cap happened to centre 600px ones. Both show only in a 640 section with no recorded padding, and no corpus case has one. Single images are fine: the converter shows their frame.",
+      "code_refs": [
+        "app/design_sync/component_renderer.py (_fit_full_bleed_widths)",
+        "app/design_sync/component_matcher.py (render_card_table)",
+        "app/design_sync/component_matcher.py (_stacked_image_row)"
+      ],
+      "symptom_if_broken": "In a 640 email a 600px card fills the full width, or two stacked 600px images sit against the left edge instead of 20px in.",
+      "closes_when": "A section with no recorded padding places a card or an image stack at its design x and width, checked by a test at container 640."
+    },
+    {
       "id": "ce-8-caption-gap-assumes-one-line",
       "phase": "ce-8",
       "title": "Image-to-caption gap assumes each caption is one line",
