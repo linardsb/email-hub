@@ -9,6 +9,8 @@ from dataclasses import dataclass
 
 import nh3
 
+from app.shared.html import find_doctype, find_html_open
+
 # ── HTML extraction from LLM responses ──
 
 # ── Confidence extraction from LLM output ──
@@ -276,10 +278,6 @@ PROFILES: dict[str, SanitizationProfile] = {
 }
 
 # Regex to extract document structure — nh3 is a fragment sanitizer and strips these
-# DOCTYPE must appear at (or near) the document start; anchor with ^ and apply via
-# re.match on a bounded prefix so CodeQL's polynomial-redos concern (repeated
-# "<!doctype" tokens at every offset) can't trigger.
-_DOCTYPE_RE = re.compile(r"^\s*(<!DOCTYPE[^>]*>)\s*", re.IGNORECASE)
 _HTML_OPEN_RE = re.compile(r"(<html\b[^>]*>)", re.IGNORECASE)
 _HEAD_RE = re.compile(r"(<head\b[^>]*>)(.*?)(</head\s*>)", re.DOTALL | re.IGNORECASE)
 _BODY_OPEN_RE = re.compile(r"(<body\b[^>]*>)", re.IGNORECASE)
@@ -380,6 +378,14 @@ def sanitize_html_xss(html: str, profile: str = "default") -> str:
     Preserves document structure (DOCTYPE, html, head, body) since nh3 is a
     fragment sanitizer that strips document-level tags.
 
+    A doctype is kept when it stands before ``<html>`` (comments may precede it,
+    and an ``<html>`` written inside a comment does not count), or at the start of
+    a document that has no ``<html>``. Text around the document tags (before
+    ``<html>``, between ``<html>`` and ``<head>``, and so on) is dropped, comments
+    included: an Outlook conditional may open in one gap and close in another, so
+    keeping some of it would leave half a pair. Content after a doctype with none
+    of these tags is cleaned and kept.
+
     Args:
         html: HTML string to sanitize.
         profile: Sanitization profile name (matches agent_name). Defaults to "default".
@@ -413,11 +419,23 @@ def sanitize_html_xss(html: str, profile: str = "default") -> str:
     # nh3 is a fragment sanitizer — it strips <!DOCTYPE>, <html>, <head>, <body>.
     # Email templates are full documents, so we extract the document shell,
     # sanitize head and body content separately, then reassemble.
-    doctype_m = _DOCTYPE_RE.search(html)
     html_open_m = _HTML_OPEN_RE.search(html)
     head_m = _HEAD_RE.search(html)
     body_open_m = _BODY_OPEN_RE.search(html)
     body_close_m = _BODY_CLOSE_RE.search(html)
+    doctype_m = find_doctype(html)
+    if doctype_m:
+        # Keep a doctype before <html>, or at the start when there is no <html>.
+        # An <html> written in a comment is not the document's.
+        real_html_open_m = find_html_open(html)
+        if (
+            real_html_open_m.start() < doctype_m.start()
+            if real_html_open_m
+            else html[: doctype_m.start()].strip()
+        ):
+            doctype_m = None
+        else:
+            html_open_m = real_html_open_m
 
     is_full_document = doctype_m or (html_open_m and body_open_m)
 
@@ -430,8 +448,13 @@ def sanitize_html_xss(html: str, profile: str = "default") -> str:
     # Reassemble document from parts
     parts: list[str] = []
     if doctype_m:
-        parts.append(doctype_m.group(1))
+        # Emit raw only what a browser parses as the doctype (up to its first ">"):
+        # an "[...]" entity part may hold markup.
+        doctype_end = html.index(">", doctype_m.start()) + 1
+        parts.append(html[doctype_m.start() : doctype_end])
         parts.append("\n")
+        if not (html_open_m or head_m or body_open_m):
+            parts.append(_nh3_clean(html[doctype_end:], profile=p).lstrip())
     if html_open_m:
         parts.append(html_open_m.group(1))
         parts.append("\n")
