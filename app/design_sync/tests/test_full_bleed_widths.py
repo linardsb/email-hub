@@ -13,9 +13,13 @@ import re
 
 import pytest
 
-from app.design_sync.component_matcher import ComponentMatch, SlotFill
+from app.design_sync.component_matcher import ComponentMatch, SlotFill, match_section
 from app.design_sync.component_renderer import _OUTLOOK_ONLY_BLOCK_RE, ComponentRenderer
-from app.design_sync.figma.layout_analyzer import EmailSection, EmailSectionType
+from app.design_sync.figma.layout_analyzer import (
+    EmailSection,
+    EmailSectionType,
+    ImagePlaceholder,
+)
 from app.design_sync.sibling_detector import RepeatingGroup
 
 # ``width`` as an attribute or a style; the lookbehind leaves ``max-width`` out.
@@ -77,3 +81,20 @@ def test_image_keeps_its_design_width() -> None:
     img = re.search(r"<img\b[^>]*>", html)
     assert img is not None
     assert "max-width: 640px" in img.group(0)
+
+
+def test_stacked_image_lines_up_with_the_primary() -> None:
+    section = EmailSection(
+        section_type=EmailSectionType.HERO,
+        node_id="sec_0",
+        node_name="Two banners",
+        images=[
+            ImagePlaceholder("img_1", "Banner 1", width=640, height=320),
+            ImagePlaceholder("img_2", "Banner 2", width=640, height=320),
+        ],
+    )
+    match = match_section(section, 0, container_width=640)
+    assert match.component_slug == "full-width-image"
+    html = ComponentRenderer(container_width=640).render_section(match).html
+    caps = [re.findall(r"max-width:\s*(\d+)px", img) for img in re.findall(r"<img\b[^>]*>", html)]
+    assert caps == [["640"], ["640"]]

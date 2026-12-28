@@ -2326,10 +2326,10 @@ class ComponentRenderer:
           Outlook ignores ``max-width`` and honours the fixed width, so a 640
           declaration inside a narrower container overflows (Mode D).
         - Visible ``<table>`` tags, outside every Outlook-only block: a fixed
-          width becomes ``100%``, which fits whatever padded cell holds the
-          table (the document shell caps it at the container width), and
-          ``max-width`` becomes the container ``width``. ``<img>`` widths belong
-          to ``_fill_image_slot``.
+          width becomes ``100%``, so the table takes the width of the padded cell
+          that holds it unless fixed columns inside hold it open (the document
+          shell caps it at the container width), and ``max-width`` becomes the
+          container ``width``. ``<img>`` widths belong to ``_fill_image_slot``.
         """
 
         def _fit(match: re.Match[str]) -> str:

@@ -1731,22 +1731,27 @@ def _select_primary_image(images: list[ImagePlaceholder]) -> tuple[int, ImagePla
     return best_idx, images[best_idx]
 
 
+def _stacked_image_size_css(width: int | None) -> str:
+    """Inline width rule for a stacked or card image, capped at its design width."""
+    if width is None:
+        return "width:100%;"
+    fluid = "100%" if width >= _STACK_NATURAL_WIDTH_MAX else f"{width}px"
+    return f"width:{fluid};max-width:{width}px;"
+
+
 def _stacked_image_row(img: ImagePlaceholder, image_urls: dict[str, str] | None) -> str:
     """Render one extra section image as a stacked ``<tr><td><img>`` row (F1).
 
     A full-width-style row (its own ``<tr>``) so multiple section images stack
     vertically. The inline width rule keeps genuinely full-width images
     responsive (``width:100%``) but pins sub-threshold images — icons, thin
-    strips — to their natural size so they don't stretch to 600px. ``alt`` via
+    strips — to their natural size so they don't stretch to full width. ``alt`` via
     :func:`_derive_image_alt`; ``data-node-id`` stamped for parity with the
     primary slot.
     """
     url = _resolve_image_url(img.node_id, image_urls)
     width = int(img.width) if img.width else None
-    if width is not None and width < _STACK_NATURAL_WIDTH_MAX:
-        size_css = f"width:{width}px;max-width:{width}px;"
-    else:
-        size_css = "width:100%;max-width:600px;"
+    size_css = _stacked_image_size_css(width)
     width_attr = f' width="{width}"' if width is not None else ""
     tag = (
         f'<img src="{html.escape(url)}" '
@@ -1803,10 +1808,7 @@ def _card_image_row(img: ImagePlaceholder, image_urls: dict[str, str] | None, pa
     """
     url = _resolve_image_url(img.node_id, image_urls)
     width = int(img.width) if img.width else None
-    if width is not None and width < _STACK_NATURAL_WIDTH_MAX:
-        size_css = f"width:{width}px;max-width:{width}px;"
-    else:
-        size_css = "width:100%;max-width:600px;"
+    size_css = _stacked_image_size_css(width)
     width_attr = f' width="{width}"' if width is not None else ""
     tag = (
         f'<img src="{html.escape(url)}" '
