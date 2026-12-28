@@ -2,11 +2,12 @@
 
 :func:`run_jev_shadow` reads the normalised design tree and the
 ``ComponentMatch`` list the converter used and asks the O1/O2/O3 questions per
-section (one fan-out request each). :func:`run_boundary_shadow` reads the same
-tree and the bands the converter rendered and asks the O5 section-boundary
-questions (one request each). Both compare every answer with the heuristic's
-and append one record per decision to ``traces/jev_shadow.jsonl``. They never
-change the conversion and never mutate their inputs.
+section (one fan-out request each). :func:`run_o4_shadow` asks O3 on its own and
+the O4 role questions (one request each per section). :func:`run_boundary_shadow`
+reads the same tree and the bands the converter rendered and asks the O5
+section-boundary questions (one request each). All compare every answer with the
+heuristic's and append one record per decision to ``traces/jev_shadow.jsonl``.
+They never change the conversion and never mutate their inputs.
 
 Records go to their own file, not ``converter_traces.jsonl``:
 ``traces/regression.py`` reads every line of that file and defaults missing
@@ -24,6 +25,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from typing import cast
 
 import httpx
 
@@ -49,6 +51,7 @@ from app.design_sync.jev_shadow.questions import (
     o1_questions,
     o2_questions,
     o3_questions,
+    o4_questions,
     o5_pair_question,
     o5_split_question,
     resolve_slots,
@@ -56,8 +59,10 @@ from app.design_sync.jev_shadow.questions import (
 from app.design_sync.jev_shadow.state import (
     SectionState,
     build_pair_state,
+    build_role_state,
     build_section_state,
     build_split_state,
+    candidate_descriptions,
     child_groups,
 )
 from app.design_sync.protocol import DesignFileStructure, DesignNode, DesignNodeType
@@ -81,6 +86,9 @@ NOT_EXTRACTED = "not_extracted"
 UNMAPPED = "unmapped"
 MULTI_NODE = "multi_node"
 
+O4_TEXT = "o4_text_role"
+O4_SURFACE = "o4_surface_role"
+
 BOUNDARY_SPLIT = "o5_boundary_split"
 BOUNDARY_PAIR = "o5_boundary_pair"
 # (answer when Jev says yes, answer when it says no)
@@ -94,10 +102,11 @@ class ShadowRecord:
     run_label: str
     section_index: int
     section_node_id: str
-    # o1_type | o1_template | o2_button_icon | o3_slot | o5_boundary_split | o5_boundary_pair
+    # o1_type | o1_template | o2_button_icon | o3_slot | o4_text_role | o4_surface_role
+    # | o5_boundary_split | o5_boundary_pair
     decision_point: str
-    # section node id (O1), candidate node id (O2), slot id (O3), the candidate (O5 split),
-    # the lower candidate (O5 pair, whose ``section_node_id`` is the upper one)
+    # section node id (O1), candidate node id (O2), slot id (O3), the text or frame (O4),
+    # the candidate (O5 split), the lower candidate (O5 pair, whose ``section_node_id`` is the upper one)
     subject: str
     heuristic_answer: str | None
     jev_answer: str | None
@@ -131,6 +140,17 @@ class SectionPlan:
     questions: dict[str, dict[str, object]]
     o2_candidates: tuple[str, ...]  # Figma node ids
     o3_slots: tuple[O3Slot, ...]
+    o3_candidates: tuple[str, ...]  # short ids
+
+
+@dataclass(frozen=True)
+class RolePlan:
+    """The O4 questions about one section and the converter's own answers to them."""
+
+    match: ComponentMatch
+    state: dict[str, object]
+    questions: dict[str, dict[str, object]]
+    heuristics: dict[str, str]  # Figma node id -> answer, in the order of ``questions``
 
 
 @dataclass(frozen=True)
@@ -209,16 +229,17 @@ def plan_section(match: ComponentMatch, node: DesignNode, index: int, total: int
         for f in match.slot_fills
         if o3_eligible(f)
     )
-    candidate_ids = [t.node_id for t in section.texts]
-    candidate_ids += [i.node_id for i in section.images]
-    candidate_ids += [b.node_id for b in section.buttons]
-    candidate_shorts = list(dict.fromkeys(reverse[c] for c in candidate_ids if c in reverse))
+    candidates = {
+        reverse[fid]: description
+        for fid, description in candidate_descriptions(section, node).items()
+        if fid in reverse
+    }
     asked = [(s.slot_id, s.slot_type) for s in o3_slots if len(s.sources) == 1]
 
     questions = o1_questions()
     questions.update(o2_questions([reverse[fid] for fid in o2_candidates]))
-    questions.update(o3_questions(asked, candidate_shorts, match.component_slug))
-    return SectionPlan(match, sstate, questions, o2_candidates, o3_slots)
+    questions.update(o3_questions(asked, candidates, match.component_slug))
+    return SectionPlan(match, sstate, questions, o2_candidates, o3_slots, tuple(candidates))
 
 
 def _o2_heuristic(node_id: str, section: EmailSection) -> str:
@@ -299,17 +320,49 @@ def _records_for(
             )
         )
 
+    return records + _o3_records(plan, run_label, response, error)
+
+
+def _o3_records(
+    plan: SectionPlan,
+    run_label: str,
+    response: SystemOneResponse | None,
+    error: str | None,
+) -> list[ShadowRecord]:
+    """One record per eligible slot: the empty Noul first, then one node per slot."""
+    ids = plan.section_state.ids
+    answers = response.answers if response else {}
+    record = functools.partial(
+        ShadowRecord,
+        run_label=run_label,
+        section_index=plan.match.section_idx,
+        section_node_id=plan.match.section.node_id,
+        decision_point="o3_slot",
+        model=response.model if response else JEV_MODEL,
+        error=error,
+    )
+
+    empty: dict[str, float] = {}
     slot_probs: dict[str, dict[str, float]] = {}
     for slot in plan.o3_slots:
-        ans = answers.get(f"o3_{slot.slot_id}")
-        if isinstance(ans, ChoiceAnswer):
-            slot_probs[slot.slot_id] = dict(ans.probabilities)
-    resolved = resolve_slots(slot_probs)
+        noul = answers.get(f"o3_{slot.slot_id}_empty")
+        choice = answers.get(f"o3_{slot.slot_id}")
+        if not isinstance(noul, NoulAnswer):
+            continue
+        if isinstance(choice, ChoiceAnswer):
+            slot_probs[slot.slot_id] = dict(choice.probabilities)
+        elif len(plan.o3_candidates) == 1:  # no Choice was asked: one node to choose from
+            slot_probs[slot.slot_id] = {plan.o3_candidates[0]: 1.0}
+        else:
+            continue
+        empty[slot.slot_id] = noul.noul
+    resolved = resolve_slots({s: p for s, p in slot_probs.items() if empty[s] < 0.5})
+
+    records: list[ShadowRecord] = []
     for slot in plan.o3_slots:
         if len(slot.sources) != 1:
             records.append(
                 record(
-                    decision_point="o3_slot",
                     subject=slot.slot_id,
                     heuristic_answer=UNMAPPED if not slot.sources else MULTI_NODE,
                     jev_answer=None,
@@ -323,24 +376,25 @@ def _records_for(
         heuristic = slot.sources[0]
         probs = slot_probs.get(slot.slot_id)
         jev_answer: str | None = None
-        confidence = None
+        confidence: float | None = None
+        probabilities: dict[str, float] | None = None
         if probs is not None:
-            # Confidence is the resolved option's probability, not Jev's raw top
-            # pick: a slot displaced by the uniqueness rule must not carry the
-            # confidence of the node it lost.
-            option = resolved.get(slot.slot_id) or NONE_OPTION
-            jev_answer = ids.get(option, NONE_OPTION)
-            confidence = probs.get(option, 0.0)
+            p_empty = empty[slot.slot_id]
+            # Confidence is the resolved option's, not Jev's raw top pick: a slot
+            # displaced by the uniqueness rule must not carry the confidence of
+            # the node it lost.
+            option = resolved.get(slot.slot_id)
+            jev_answer = ids[option] if option else NONE_OPTION
+            confidence = (1 - p_empty) * probs[option] if option else p_empty
+            # Two answers side by side: the Choice sums to 1, P(empty) is the Noul's.
+            probabilities = {ids[k]: v for k, v in probs.items()} | {NONE_OPTION: p_empty}
         records.append(
             record(
-                decision_point="o3_slot",
                 subject=slot.slot_id,
                 heuristic_answer=heuristic,
                 jev_answer=jev_answer,
                 jev_confidence=confidence,
-                probabilities=(
-                    {ids.get(k, k): v for k, v in probs.items()} if probs is not None else None
-                ),
+                probabilities=probabilities,
                 agree=None if jev_answer is None else jev_answer == heuristic,
             )
         )
@@ -492,6 +546,118 @@ async def run_jev_shadow(
 
         for i, match in enumerate(matches):
             yield _Item(match.section_idx, functools.partial(build, i, match))
+
+    return await _run_requests(items(), run_label=run_label, client=client)
+
+
+# ── Text and surface roles (O4), with O3 on its own ──────────────
+
+
+def plan_roles(
+    match: ComponentMatch, node: DesignNode, index: int, total: int, email_width: float
+) -> RolePlan:
+    """Every O4 question for one section, with the answers its shipped match implies.
+
+    A text of ``section.texts`` is a heading or body, as ``is_heading`` says. A
+    filled frame is a button the converter extracted, or the section's own frame
+    (a card when ``inner_bg`` is set, else a band). The fill of any other frame is
+    never read: ``none``. The state also shows the texts the converter moved into
+    a button; they are not asked.
+    """
+    section = match.section
+    texts = {t.node_id: "heading" if t.is_heading else "body" for t in section.texts}
+    buttons = {b.node_id for b in section.buttons}
+    role_state = build_role_state(node, section.container_bg, index, total, email_width)
+
+    heuristics: dict[str, str] = {}
+    asked: list[dict[str, object]] = []
+    for item in cast("list[dict[str, object]]", role_state.state["items"]):
+        fid = role_state.ids[str(item["id"])]
+        if item["type"] == "text":
+            if fid not in texts:
+                continue
+            heuristics[fid] = texts[fid]
+        elif fid in buttons:
+            heuristics[fid] = "button_fill"
+        elif fid == section.node_id:
+            heuristics[fid] = "card_surface" if section.inner_bg else "section_band"
+        else:
+            heuristics[fid] = "none"
+        asked.append(item)
+    return RolePlan(match, role_state.state, o4_questions(asked), heuristics)
+
+
+def _role_records(
+    plan: RolePlan, run_label: str, response: SystemOneResponse | None, error: str | None
+) -> list[ShadowRecord]:
+    section = plan.match.section
+    records: list[ShadowRecord] = []
+    for qid, (fid, heuristic) in zip(plan.questions, plan.heuristics.items(), strict=True):
+        answer = response.answers.get(qid) if response else None
+        choice = answer if isinstance(answer, ChoiceAnswer) else None
+        records.append(
+            ShadowRecord(
+                run_label=run_label,
+                section_index=plan.match.section_idx,
+                section_node_id=section.node_id,
+                decision_point=O4_TEXT if qid.startswith("o4_text_") else O4_SURFACE,
+                subject=fid,
+                heuristic_answer=heuristic,
+                jev_answer=choice.choice if choice else None,
+                jev_confidence=choice.confidence if choice else None,
+                probabilities=dict(choice.probabilities) if choice else None,
+                agree=(choice.choice == heuristic) if choice else None,
+                model=response.model if response else JEV_MODEL,
+                error=error,
+            )
+        )
+    return records
+
+
+def plan_o4(
+    structure: DesignFileStructure, matches: list[ComponentMatch]
+) -> list[SectionPlan | RolePlan]:
+    """Every ``--o4`` request of one design: per section O3 alone, then the roles.
+
+    O3 keeps the section state it always had; its plan carries no O1 or O2 question.
+    """
+    nodes = index_nodes(structure)
+    candidates = _get_section_candidates(_find_primary_page(structure.pages))
+    email_width = max(c.width for c in candidates if c.width is not None)
+    plans: list[SectionPlan | RolePlan] = []
+    for i, match in enumerate(matches):
+        node = nodes[match.section.node_id]
+        slots = plan_section(match, node, i, len(matches))
+        o3 = {qid: q for qid, q in slots.questions.items() if qid.startswith("o3_")}
+        if o3:
+            plans.append(replace(slots, questions=o3))
+        roles = plan_roles(match, node, i, len(matches), email_width)
+        if roles.questions:
+            plans.append(roles)
+    return plans
+
+
+async def run_o4_shadow(
+    structure: DesignFileStructure,
+    matches: list[ComponentMatch],
+    *,
+    run_label: str,
+    client: JevClient | None = None,
+) -> list[ShadowRecord]:
+    """Ask Jev the slot and role questions of one design; never mutate."""
+
+    def items() -> Iterable[_Item]:
+        for plan in plan_o4(structure, matches):
+            if isinstance(plan, RolePlan):
+                state = plan.state
+                records = functools.partial(_role_records, plan, run_label)
+            else:
+                state = plan.section_state.state
+                records = functools.partial(_o3_records, plan, run_label)
+            yield _Item(
+                plan.match.section_idx,
+                functools.partial(_Request, state, plan.questions, records),
+            )
 
     return await _run_requests(items(), run_label=run_label, client=client)
 

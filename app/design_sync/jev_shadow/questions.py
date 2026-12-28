@@ -1,9 +1,13 @@
 """Jev question builders for the shadow decision points.
 
 O1 section type + template (Choice), O2 button icon vs content image (one Noul
-per candidate node), O3 which node fills each slot (Choice over short ids).
-All O1-O3 questions for a section go in one fan-out request, so they cannot see
-each other: slot uniqueness is enforced here in code (:func:`resolve_slots`).
+per candidate node), O3 which node fills each slot (Choice over described nodes,
+plus a Noul that asks whether the slot should stay empty). Questions in one
+fan-out request cannot see each other: slot uniqueness is enforced here in code
+(:func:`resolve_slots`).
+
+O4 roles (one Choice per item of a section): which role a text plays, and what a
+filled frame is.
 
 O5 section boundaries (one Noul per request): does one candidate hold more than
 one section, and do two neighbouring candidates belong to one section.
@@ -121,6 +125,42 @@ SECTION_DEFINITION = (
 )
 
 
+TEXT_ROLE_OPTIONS: dict[str, str] = {
+    "heading": (
+        "The headline of its block: the line that names or announces what follows, set larger or "
+        "bolder than the text around it."
+    ),
+    "body": (
+        "Body copy: sentences or lines that carry the block's message under or beside a heading."
+    ),
+    "label_eyebrow": (
+        "A short label: a kicker, tag or category line above a heading, or a line naming an item; "
+        "not the headline itself."
+    ),
+    "legal": "Small print: terms, copyright, company address, unsubscribe or preference wording.",
+}
+
+SURFACE_ROLE_OPTIONS: dict[str, str] = {
+    "section_band": "The background of a whole full-width section.",
+    "card_surface": (
+        "A card: a filled box drawn on a different background that holds a block of content."
+    ),
+    "button_fill": "The filled shape of a button.",
+    "none": (
+        "None of these: a divider, a spacer, a backdrop hidden behind a picture, or other "
+        "decoration."
+    ),
+}
+
+
+# When a slot stays empty. The O4 labelling rules carry this text word for word.
+EMPTY_SLOT_RULE = (
+    "A general text slot such as `body` or `description` takes the best text available. A slot "
+    "stays empty only when no node could plausibly fill it, such as a `date` slot when no node "
+    "gives a date."
+)
+
+
 def o1_questions() -> dict[str, dict[str, object]]:
     """Section type and template, over the full option lists."""
     type_criteria: dict[str, object] = {t.value: d for t, d in SECTION_TYPE_OPTIONS.items()}
@@ -157,27 +197,66 @@ def o2_questions(candidate_short_ids: list[str]) -> dict[str, dict[str, object]]
 
 def o3_questions(
     slots: list[tuple[str, str]],
-    candidate_short_ids: list[str],
+    candidates: dict[str, str],
     template_slug: str,
 ) -> dict[str, dict[str, object]]:
-    """One Choice per ``(slot_id, slot_type)`` over candidate node ids."""
-    if not candidate_short_ids:
+    """Per ``(slot_id, slot_type)``: a Choice over the candidates, and a Noul for "leave it empty".
+
+    ``candidates`` maps short ids to descriptions. A single candidate gets no
+    Choice: there is nothing to choose, only whether it belongs there.
+    """
+    if not candidates:
         return {}
-    criteria: dict[str, object] = {}
-    criteria.update(dict.fromkeys(candidate_short_ids))  # ids take null descriptions
-    criteria[NONE_OPTION] = "No listed node should fill this slot."
-    template_desc = SLUG_DESCRIPTIONS.get(template_slug, template_slug)
-    return {
-        f"o3_{slot_id}": {
-            "type": "choice",
+    template = f"`{template_slug}` template ({SLUG_DESCRIPTIONS.get(template_slug, template_slug)})"
+    questions: dict[str, dict[str, object]] = {}
+    for slot_id, slot_type in slots:
+        if len(candidates) > 1:
+            questions[f"o3_{slot_id}"] = {
+                "type": "choice",
+                "instructions": (
+                    f"The section is rendered with the {template}. Which node should fill its "
+                    f"`{slot_id}` slot, a {slot_type} slot? Each option is the id of a node in "
+                    "`nodes`, with its content."
+                ),
+                "criteria": dict(candidates),
+            }
+        questions[f"o3_{slot_id}_empty"] = {
+            "type": "noul",
             "instructions": (
-                f"The section is rendered with the `{template_slug}` template ({template_desc}). "
-                f"Which node (by id in `nodes`) should fill its `{slot_id}` slot, a {slot_type} slot?"
+                f"Should the `{slot_id}` slot (a {slot_type} slot) of the {template} be left "
+                f"empty, because no node in the section could plausibly fill it? {EMPTY_SLOT_RULE}"
             ),
-            "criteria": dict(criteria),
+            "criteria": {
+                "true": "No node could plausibly fill it; the slot stays empty.",
+                "false": "A node in the section can fill it.",
+            },
         }
-        for slot_id, slot_type in slots
-    }
+    return questions
+
+
+def o4_questions(items: list[dict[str, object]]) -> dict[str, dict[str, object]]:
+    """One Choice per given item of a role state (``state.build_role_state``)."""
+    questions: dict[str, dict[str, object]] = {}
+    for item in items:
+        rid = item["id"]
+        if item["type"] == "text":
+            questions[f"o4_text_{rid}"] = {
+                "type": "choice",
+                "instructions": (
+                    f'Which role does the text "{item["text"]}" (item `{rid}`) play in this section?'
+                ),
+                "criteria": dict(TEXT_ROLE_OPTIONS),
+            }
+        else:
+            questions[f"o4_surface_{rid}"] = {
+                "type": "choice",
+                "instructions": (
+                    f"What is the filled frame `{rid}` ({item['width']}, {item['height']}, "
+                    f"holds {item['holds']}) in this section?"
+                ),
+                "criteria": dict(SURFACE_ROLE_OPTIONS),
+            }
+    return questions
 
 
 def o5_split_question() -> dict[str, dict[str, object]]:
@@ -221,8 +300,8 @@ def resolve_slots(answers: dict[str, dict[str, float]]) -> dict[str, str | None]
     """Greedy one-node-per-slot assignment from per-slot probabilities.
 
     ``answers`` maps slot id -> {option: probability}. Pairs are taken in
-    descending probability; each node fills at most one slot. A slot whose best
-    remaining option is ``none_of_the_above`` (or has none left) maps to None.
+    descending probability; each node fills at most one slot. A slot with no
+    option left maps to None.
     """
     pairs = sorted(
         ((p, slot, opt) for slot, probs in answers.items() for opt, p in probs.items()),
@@ -231,11 +310,7 @@ def resolve_slots(answers: dict[str, dict[str, float]]) -> dict[str, str | None]
     resolved: dict[str, str | None] = {}
     used: set[str] = set()
     for _p, slot, opt in pairs:
-        if slot in resolved:
-            continue
-        if opt == NONE_OPTION:
-            resolved[slot] = None
-        elif opt not in used:
+        if slot not in resolved and opt not in used:
             resolved[slot] = opt
             used.add(opt)
     for slot in answers:

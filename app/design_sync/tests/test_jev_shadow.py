@@ -16,13 +16,16 @@ import importlib.util
 import inspect
 import json
 import re
+import sys
 import textwrap
+from collections import Counter
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+import yaml
 from pydantic import SecretStr
 
 from app.core.config import get_settings
@@ -31,22 +34,30 @@ from app.design_sync.figma.layout_analyzer import EmailSectionType
 from app.design_sync.jev_shadow import shadow as shadow_mod
 from app.design_sync.jev_shadow.client import JevClient, JevError
 from app.design_sync.jev_shadow.questions import (
+    EMPTY_SLOT_RULE,
     NONE_OPTION,
     SECTION_DEFINITION,
     SECTION_TYPE_OPTIONS,
     SLUG_DESCRIPTIONS,
+    SURFACE_ROLE_OPTIONS,
+    TEXT_ROLE_OPTIONS,
     resolve_slots,
 )
 from app.design_sync.jev_shadow.shadow import (
     BOUNDARY_PAIR,
     BOUNDARY_SPLIT,
+    O4_SURFACE,
+    O4_TEXT,
+    RolePlan,
     SectionPlan,
     ShadowRecord,
     index_nodes,
     plan_boundaries,
+    plan_o4,
     plan_section,
     run_boundary_shadow,
     run_jev_shadow,
+    run_o4_shadow,
 )
 from app.design_sync.tests.jev_shadow_capture import CapturedCase, capture_case
 from app.design_sync.tests.ladder_harness import load_target_sections
@@ -115,6 +126,10 @@ def _plans(case: CapturedCase) -> dict[str, SectionPlan]:
     return out
 
 
+def _is_o3_choice(qid: str) -> bool:
+    return qid.startswith("o3_") and not qid.endswith("_empty")
+
+
 def _position(request: httpx.Request) -> str:
     return str(json.loads(request.content)["state"]["section"]["position"])
 
@@ -148,18 +163,14 @@ def test_mapping_slugs_equal_builder_keys_plus_column_slugs() -> None:
 
 def test_resolve_two_slots_prefer_same_node() -> None:
     answers = {
-        "heading": {"n1": 0.9, "n2": 0.1, NONE_OPTION: 0.0},
-        "body": {"n1": 0.6, "n2": 0.3, NONE_OPTION: 0.1},
+        "heading": {"n1": 0.9, "n2": 0.1},
+        "body": {"n1": 0.6, "n2": 0.4},
     }
     assert resolve_slots(answers) == {"heading": "n1", "body": "n2"}
 
 
-def test_resolve_none_option_and_exhausted_candidates() -> None:
-    answers = {
-        "a": {"n1": 0.95, NONE_OPTION: 0.05},
-        "b": {"n1": 0.7, NONE_OPTION: 0.3},
-        "c": {"n1": 0.8},
-    }
+def test_resolve_exhausted_candidates() -> None:
+    answers = {"a": {"n1": 0.95}, "b": {"n1": 0.7}, "c": {"n1": 0.8}}
     assert resolve_slots(answers) == {"a": "n1", "b": None, "c": None}
 
 
@@ -225,6 +236,8 @@ async def test_flag_off_makes_no_request(
         case.structure, case.bands, run_label="t", client=_client(handler)
     )
     assert out == []
+    out = await run_o4_shadow(case.structure, case.matches, run_label="t", client=_client(handler))
+    assert out == []
 
 
 async def test_no_key_makes_no_request(
@@ -242,6 +255,8 @@ async def test_no_key_makes_no_request(
     out = await run_boundary_shadow(
         case.structure, case.bands, run_label="t", client=_client(handler)
     )
+    assert out == []
+    out = await run_o4_shadow(case.structure, case.matches, run_label="t", client=_client(handler))
     assert out == []
 
 
@@ -335,7 +350,7 @@ async def test_o3_container_fills_are_skipped_not_asked(
         assert r.skipped is True
         assert r.heuristic_answer in {"unmapped", "multi_node"}
         assert r.jev_answer is None
-        assert f"o3_{r.subject}" not in asked
+        assert not {f"o3_{r.subject}", f"o3_{r.subject}_empty"} & asked
 
 
 async def test_o3_displaced_slot_carries_resolved_option_confidence(
@@ -343,35 +358,37 @@ async def test_o3_displaced_slot_carries_resolved_option_confidence(
 ) -> None:
     """Two slots top-rank the same node: the loser's confidence is its resolved option's."""
     case = cases["5"]
-    plans = _plans(case)
-    target = next(
-        p for p in plans.values() if len([q for q in p.questions if q.startswith("o3_")]) >= 2
+    asked, target = next(
+        (choices, p)
+        for p in _plans(case).values()
+        if len(choices := [q for q in p.questions if _is_o3_choice(q)]) >= 2
     )
-    asked = [q for q in target.questions if q.startswith("o3_")]
     winner, loser = asked[0], asked[1]
+    shared, second = target.o3_candidates[:2]
 
     def handler(request: httpx.Request) -> httpx.Response:
         questions = json.loads(request.content)["questions"]
         answers = _default_answers(questions)
         options = list(questions[winner]["criteria"])
-        shared, second = options[0], options[1]
         answers[winner] = _choice(shared, options, confidence=0.9)
         answers[loser] = {
             "type": "choice",
             "choice": shared,
-            "probabilities": dict.fromkeys(options, 0.0)
-            | {shared: 0.8, second: 0.15, NONE_OPTION: 0.05},
+            "probabilities": dict.fromkeys(options, 0.0) | {shared: 0.8, second: 0.15},
             "confidence": 0.8,
         }
+        answers[f"{winner}_empty"] = answers[f"{loser}_empty"] = {"type": "noul", "noul": 0.0}
         return httpx.Response(200, json=_body(answers))
 
     records = await run_jev_shadow(
         case.structure, [target.match], run_label="disp", client=_client(handler)
     )
     by_slot = {r.subject: r for r in records if r.decision_point == "o3_slot"}
-    lost = by_slot[loser.removeprefix("o3_")]
+    won, lost = by_slot[winner.removeprefix("o3_")], by_slot[loser.removeprefix("o3_")]
+    assert won.jev_answer == target.section_state.ids[shared]
+    assert won.jev_confidence == pytest.approx(0.9)
+    assert lost.jev_answer == target.section_state.ids[second]
     assert lost.jev_confidence == pytest.approx(0.15)
-    assert by_slot[winner.removeprefix("o3_")].jev_confidence == pytest.approx(0.9)
 
 
 async def test_all_agree_when_jev_echoes_heuristics(
@@ -672,7 +689,7 @@ def test_run_fails_when_a_request_leaves_no_record(
         "run_boundary_shadow",
         functools.partial(run_boundary_shadow, client=_client(handler)),
     )
-    assert script._run(["9"], o5=True) == 1
+    assert script._run(["9"], mode="o5") == 1
     assert "10 of 11 requests recorded" in capsys.readouterr().err
 
 
@@ -873,7 +890,7 @@ def test_boundary_label_template_is_blind_and_keeps_labels(
     script = _report_script()
     monkeypatch.setattr(script, "capture_case", cases.__getitem__)
     path = tmp_path / "labels.yaml"
-    assert script._emit_label_template(path, ["6"], o5=True) == 0
+    assert script._emit_label_template(path, ["6"], mode="o5") == 0
     rows = script._load_labels(path)
     assert len(rows) == 8
     fields = {(key[2], *entry) for key, entry in rows.items()}
@@ -885,7 +902,7 @@ def test_boundary_label_template_is_blind_and_keeps_labels(
 
     path.write_text(path.read_text().replace("sections: null", "sections: 2", 1))
     labelled = path.read_text()
-    assert script._emit_label_template(path, ["6"], o5=True) == 1
+    assert script._emit_label_template(path, ["6"], mode="o5") == 1
     assert path.read_text() == labelled
 
 
@@ -943,7 +960,7 @@ def _summarise_boundaries(
 
 def test_mammut_target_is_the_count_its_labels_imply() -> None:
     script = _report_script()
-    implied = script.implied_sections(script._load_labels(script.DEFAULT_LABELS_O5))
+    implied = script.implied_sections(script._load_labels(script.DEFAULT_LABELS["o5"]))
     assert load_target_sections()["10"] == implied["10"]
 
 
@@ -974,3 +991,356 @@ def test_boundary_summary_fails_when_a_row_has_no_answer(
 ) -> None:
     _script, code = _summarise_boundaries(None, tmp_path, monkeypatch)
     assert code == 1
+
+
+# ── Text and surface roles (O4), with O3 on its own ──────────────
+
+_O4_CASES = ("5", "6", "7", "9", "10", "reframe")
+
+
+def _roles(case: CapturedCase) -> list[RolePlan]:
+    return [p for p in plan_o4(case.structure, case.matches) if isinstance(p, RolePlan)]
+
+
+def _slots(case: CapturedCase) -> list[SectionPlan]:
+    return [p for p in plan_o4(case.structure, case.matches) if isinstance(p, SectionPlan)]
+
+
+def _echo(case: CapturedCase) -> Handler:
+    """Jev repeats the converter's answer to every O4-run question."""
+    answers: dict[str, dict[str, Any]] = {}
+    for plan in plan_o4(case.structure, case.matches):
+        if isinstance(plan, RolePlan):
+            state = plan.state
+            chosen = dict(zip(plan.questions, plan.heuristics.values(), strict=True))
+        else:
+            state = plan.section_state.state
+            short = {fid: s for s, fid in plan.section_state.ids.items()}
+            chosen = {f"o3_{s.slot_id}": short[s.sources[0]] for s in plan.o3_slots if s.sources}
+        answers[json.dumps(state)] = chosen
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        chosen = answers[json.dumps(body["state"])]
+        out = _default_answers(body["questions"])
+        for qid, question in body["questions"].items():
+            if question["type"] == "choice":
+                out[qid] = _choice(chosen[qid], list(question["criteria"]))
+        return httpx.Response(200, json=_body(out))
+
+    return handler
+
+
+def test_o4_subjects_are_every_text_and_filled_frame(cases: dict[str, CapturedCase]) -> None:
+    counts = {}
+    for case_id in _O4_CASES:
+        plans = _roles(cases[case_id])
+        texts = [
+            fid
+            for p in plans
+            for qid, fid in zip(p.questions, p.heuristics, strict=True)
+            if qid.startswith("o4_text_")
+        ]
+        assert sorted(texts) == sorted(
+            t.node_id for m in cases[case_id].matches for t in m.section.texts
+        )
+        counts[case_id] = (len(texts), sum(len(p.questions) for p in plans) - len(texts))
+    assert counts == {
+        "5": (14, 19),
+        "6": (9, 4),
+        "7": (27, 21),
+        "9": (10, 8),
+        "10": (27, 9),
+        "reframe": (20, 19),
+    }
+
+
+def test_o4_baselines_are_what_the_converter_shipped(cases: dict[str, CapturedCase]) -> None:
+    counts: Counter[str] = Counter()
+    for plan in (p for c in _O4_CASES for p in _roles(cases[c])):
+        section = plan.match.section
+        baseline = plan.heuristics
+        counts.update(baseline.values())
+        # Each answer sits on its own subject, not only in the right total.
+        assert {f for f, h in baseline.items() if h == "heading"} == {
+            t.node_id for t in section.texts if t.is_heading
+        }
+        assert {f for f, h in baseline.items() if h == "button_fill"} <= {
+            b.node_id for b in section.buttons
+        }
+        assert {f for f, h in baseline.items() if h in {"section_band", "card_surface"}} <= {
+            section.node_id
+        }
+    assert counts == {
+        "heading": 26,
+        "body": 81,
+        "section_band": 37,
+        "button_fill": 23,
+        "card_surface": 12,
+        "none": 8,
+    }
+
+
+def test_o3_asks_described_nodes_and_an_empty_question_per_slot(
+    cases: dict[str, CapturedCase],
+) -> None:
+    slots = {}
+    for case_id in _O4_CASES:
+        plans = _slots(cases[case_id])
+        slots[case_id] = sum(q.endswith("_empty") for p in plans for q in p.questions)
+        for plan in plans:
+            asked = [s.slot_id for s in plan.o3_slots if len(s.sources) == 1]
+            expected = {f"o3_{s}_empty": "noul" for s in asked}
+            if len(plan.o3_candidates) > 1:  # one candidate: nothing to choose
+                expected |= {f"o3_{s}": "choice" for s in asked}
+            assert {qid: q["type"] for qid, q in plan.questions.items()} == expected
+            for question in plan.questions.values():
+                if question["type"] == "choice":
+                    options: Any = question["criteria"]
+                    assert tuple(options) == plan.o3_candidates
+                    assert NONE_OPTION not in options
+                    # Text sizes in neutral words: "body" or "small-print" would name a role.
+                    size = r"\((very small|small|medium|large)\)"
+                    described = re.compile(
+                        rf'text: ".+" {size}|image: [\w-]+|button: ".+"', re.DOTALL
+                    )
+                    assert all(described.fullmatch(d) for d in options.values())
+                else:
+                    assert EMPTY_SLOT_RULE in str(question["instructions"])
+    assert slots == {"5": 3, "6": 5, "7": 9, "9": 7, "10": 8, "reframe": 8}
+    single = [p for c in _O4_CASES for p in _slots(cases[c]) if len(p.o3_candidates) == 1]
+    assert sum(len(p.questions) for p in single) == 7
+
+
+@pytest.mark.parametrize(
+    ("section_id", "p_empty", "chosen", "confidence"),
+    [
+        ("2833:2132", 0.7, None, 0.7),
+        ("2833:2132", 0.5, None, 0.5),
+        ("2833:2132", 0.2, 1, 0.72),  # (1 - 0.2) x 0.9
+        ("2833:2085", 0.1, 0, 0.9),  # one candidate: no Choice, p(option) = 1
+    ],
+    ids=["empty", "empty-at-half", "node", "single-candidate"],
+)
+async def test_o3_answer_joins_the_empty_question_and_the_choice(
+    cases: dict[str, CapturedCase],
+    shadow_on: Path,
+    section_id: str,
+    p_empty: float,
+    chosen: int | None,
+    confidence: float,
+) -> None:
+    case = cases["9"]
+    plan = next(p for p in _slots(case) if p.match.section.node_id == section_id)
+    node = None if chosen is None else plan.section_state.ids[plan.o3_candidates[chosen]]
+    wanted = plan.o3_candidates[chosen or 0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        questions = json.loads(request.content)["questions"]
+        answers = _default_answers(questions)
+        if "o3_heading_empty" in questions:
+            answers["o3_heading_empty"] = {"type": "noul", "noul": p_empty}
+        if "o3_heading" in questions:
+            # The API's confidence is not the option's probability; only the latter counts.
+            options = list(questions["o3_heading"]["criteria"])
+            answers["o3_heading"] = _choice(wanted, options, confidence=0.9) | {"confidence": 0.5}
+        return httpx.Response(200, json=_body(answers))
+
+    records = await run_o4_shadow(
+        case.structure, [plan.match], run_label="9", client=_client(handler)
+    )
+    [heading] = [r for r in records if (r.decision_point, r.subject) == ("o3_slot", "heading")]
+    assert heading.jev_answer == (node or NONE_OPTION)
+    assert heading.jev_confidence == pytest.approx(confidence)
+
+
+async def test_o3_empty_slot_leaves_its_node_to_the_other_slot(
+    cases: dict[str, CapturedCase], shadow_on: Path
+) -> None:
+    case = cases["9"]
+    plan = next(p for p in _slots(case) if p.match.section.node_id == "2833:2132")
+    node = plan.o3_candidates[1]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        questions = json.loads(request.content)["questions"]
+        answers = _default_answers(questions)
+        if "o3_heading" in questions:
+            for slot, p, p_empty in (("heading", 0.9, 0.7), ("cta_text", 0.8, 0.0)):
+                answers[f"o3_{slot}"] = _choice(node, list(plan.o3_candidates), confidence=p)
+                answers[f"o3_{slot}_empty"] = {"type": "noul", "noul": p_empty}
+        return httpx.Response(200, json=_body(answers))
+
+    records = await run_o4_shadow(
+        case.structure, [plan.match], run_label="9", client=_client(handler)
+    )
+    answers = {r.subject: r.jev_answer for r in records if r.decision_point == "o3_slot"}
+    assert answers["heading"] == NONE_OPTION
+    assert answers["cta_text"] == plan.section_state.ids[node]
+
+
+@pytest.mark.parametrize("case_id", _O4_CASES)
+async def test_o4_pass_agrees_when_jev_echoes_the_converter(
+    cases: dict[str, CapturedCase], shadow_on: Path, case_id: str
+) -> None:
+    case = cases[case_id]
+    before = copy.deepcopy(case.matches)
+    records = await run_o4_shadow(
+        case.structure, case.matches, run_label=case_id, client=_client(_echo(case))
+    )
+    assert case.matches == before
+    assert {r.decision_point for r in records} == {"o3_slot", O4_TEXT, O4_SURFACE}
+    compared = [r for r in records if not r.skipped]
+    assert len(compared) == sum(len(p.questions) for p in _roles(case)) + sum(
+        q.endswith("_empty") for p in _slots(case) for q in p.questions
+    )
+    assert all(r.agree is True and r.error is None for r in compared)
+    assert len(shadow_on.read_text().splitlines()) == len(records)
+
+
+def _o4_script(case: CapturedCase, handler: Handler, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The report script with ``case`` captured already and Jev answered by ``handler``."""
+    script = _report_script()
+    monkeypatch.setattr(script, "capture_case", {case.case_id: case}.__getitem__)
+    monkeypatch.setattr(
+        script, "run_o4_shadow", functools.partial(run_o4_shadow, client=_client(handler))
+    )
+    return script
+
+
+def test_o4_run_records_a_failed_request_and_answers_the_others(
+    cases: dict[str, CapturedCase],
+    shadow_on: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    case = cases["6"]
+    echo = _echo(case)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "o3_event_name" in json.loads(request.content)["questions"]:
+            return httpx.Response(500)
+        return echo(request)
+
+    script = _o4_script(case, handler, monkeypatch)
+    assert script._run(["6"], mode="o4") == 0
+    assert "case 6: requests=10 " in capsys.readouterr().out  # 8 role requests, 2 slot requests
+    records = [json.loads(line) for line in shadow_on.read_text().splitlines()]
+    failed = {(r["section_node_id"], r["decision_point"]) for r in records if r["error"]}
+    assert failed == {("2833:1445", "o3_slot")}  # the section's role request is not affected
+    for r in (r for r in records if not r["skipped"]):
+        assert (r["jev_answer"] is None) is bool(r["error"])
+
+
+def test_o4_label_template_is_blind_and_keeps_labels(
+    cases: dict[str, CapturedCase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = _report_script()
+    monkeypatch.setattr(script, "capture_case", cases.__getitem__)
+    path = tmp_path / "labels.yaml"
+    assert script._emit_label_template(path, list(_O4_CASES), mode="o4") == 0
+    rows = script._load_labels(path)
+    assert Counter(key[2] for key in rows) == {"o3_slot": 40, O4_TEXT: 107, O4_SURFACE: 80}
+    role_fields = ("where", "hint", "label", "source")
+    assert {(key[2], *entry) for key, entry in rows.items()} == {
+        ("o3_slot", "where", "template", "slot_type", "candidates", "label", "source"),
+        (O4_TEXT, *role_fields),
+        (O4_SURFACE, *role_fields),
+    }
+    assert all(entry["label"] is None and entry["source"] is None for entry in rows.values())
+
+    path.write_text(path.read_text().replace("label: null", "label: body", 1))
+    labelled = path.read_text()
+    assert script._emit_label_template(path, ["6"], mode="o4") == 1
+    assert path.read_text() == labelled
+
+
+def _main(script: Any, monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
+    monkeypatch.setattr(sys, "argv", ["jev_shadow_report.py", *args])
+    return int(script.main())
+
+
+def test_o4_summary_prints_every_row_and_needs_every_o3_label(
+    cases: dict[str, CapturedCase],
+    shadow_on: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Template, run and summary on case 6: 5 slots, 9 texts, 4 frames, Jev agrees on all."""
+    script = _o4_script(cases["6"], _echo(cases["6"]), monkeypatch)
+    path = shadow_on.parent / "labels.yaml"
+    assert script._emit_label_template(path, ["6"], mode="o4") == 0
+    assert script._run(["6"], mode="o4") == 0
+    records = script._load_records()
+    labels = yaml.safe_load(path.read_text())
+    entries = {
+        (section, point, subject): entry
+        for section, points in labels["6"].items()
+        for point, subjects in points.items()
+        for subject, entry in subjects.items()
+    }
+    for key, entry in entries.items():
+        entry["label"] = records["6", *key]["heuristic_answer"]
+    path.write_text(yaml.safe_dump(labels))
+    capsys.readouterr()
+
+    assert _main(script, monkeypatch, "--o4", "--summary", "--labels", str(path)) == 0
+    out = capsys.readouterr().out
+    assert f"labels sha256: {hashlib.sha256(path.read_bytes()).hexdigest()}" in out
+    assert "model: jev-1.13.0" in out
+    assert re.findall(r"^## (\w+) \(n=(\d+)\)", out, re.MULTILINE) == [
+        ("o3_slot", "5"),
+        (O4_TEXT, "9"),
+        (O4_SURFACE, "4"),
+    ]
+    assert out.count("\nRule result: ") == 3
+    for (section, _point, subject), entry in entries.items():
+        answer = entry["label"]
+        assert f"| 6 | {section} | {subject} | {answer} | {answer} | " in out
+
+    next(e for (_s, point, _subj), e in entries.items() if point == "o3_slot")["label"] = None
+    path.write_text(yaml.safe_dump(labels))
+    assert script._summary(path, script.O4_POINTS) == 1
+    assert _main(script, monkeypatch, "--o4", "--summary", "--labels", str(path)) == 1
+    assert capsys.readouterr().err.count("1 required labels still null") == 2
+
+
+def test_default_summary_still_accepts_the_o1_o3_label_file(
+    shadow_on: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The records are rebuilt from the answers the first run left in its label file."""
+    script = _report_script()
+    labels = script._load_labels(script.DEFAULT_LABELS["o1-o3"])
+    assert any(k[2] == "o3_slot" and e["label"] is None for k, e in labels.items())
+    shadow_on.write_text(
+        "".join(
+            _boundary_line(
+                point,
+                section,
+                subject,
+                e["heuristic"],
+                e["jev"],
+                case=case,
+                confidence=e["jev_confidence"],
+            )
+            + "\n"
+            for (case, section, point, subject), e in labels.items()
+        )
+    )
+    assert _main(script, monkeypatch, "--summary") == 0
+    out = capsys.readouterr().out
+    assert "\n## o3_slot (n=20)\n" in out
+    assert "sha256" not in out  # its tables keep the shape the first report was written from
+
+
+@pytest.mark.parametrize(
+    ("document", "line"),
+    [
+        ("jev_shadow_o4_labeling_rules.md", "- `{name}`: {description}\n"),
+        ("jev_shadow_o4_preregistration.md", '- `{name}`: "{description}"\n'),
+    ],
+)
+def test_o4_documents_state_the_options_and_rule_jev_gets(document: str, line: str) -> None:
+    text = (Path(__file__).resolve().parents[3] / "data" / "debug" / document).read_text()
+    for name, description in (TEXT_ROLE_OPTIONS | SURFACE_ROLE_OPTIONS).items():
+        assert line.format(name=name, description=description) in text
+    assert EMPTY_SLOT_RULE in text
