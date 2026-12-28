@@ -21,6 +21,7 @@ Check and re-stamp both run in `mcr.microsoft.com/playwright/python:v<version>-n
 - `make fidelity-gate`: the check. Runs as a step of the CI `backend` job and as a prerequisite of `make check-full`. Writes `.tmpscratch/fidelity-gate/scores.json` (uploaded by CI as the `fidelity-gate-scores` artifact).
 - `make fidelity-restamp REASON="..."`: rewrites the baseline. `CASES="5 6"` limits it to some cases; `FROM=path/scores.json` stamps from a scores file written by another pinned run (e.g. a CI artifact) instead of rendering locally. A blank reason and any run outside the pinned image are refused.
 - The pytest test `test_fidelity_gate_holds_baseline` (marker `fidelity_gate`) is skipped everywhere except inside the image.
+- `make fidelity-gate` also runs `test_render_has_no_sideways_scroll`: every gated case's full-page render must be exactly as wide as its root frame. A wider one means the email scrolls sideways at its own width, which section scores alone do not fail on.
 
 ## The rule
 
@@ -167,3 +168,5 @@ A row in `sections` has `section`, `node_id` (Figma), `template` (matched compon
 ## Fixture preparation
 
 `scripts/prepare-fidelity-fixtures.py` (one-shot, needs the untracked design exports) wrote the six references and downscaled the 71 referenced assets of cases 6–10 to ≤ 600px. The full-resolution originals stay at `data/debug/<case>/assets_fullres/` (gitignored); A3 now renders the downscaled copies; for a full-resolution A3 comparison, copy the originals over `assets/` for that run and restore the committed files afterwards with `git checkout -- data/debug`.
+
+**Exception: case 9's `2833_2078.png` is 1120px wide.** It is slate's logo on its design frame (`2833:2077`, 560x30) at double scale, because the converter shows the frame, not the bare 218x30 logo. `scripts/export-case-assets.py` renders the image id, not its frame, so running it on case 9 brings the stretched logo back. `scripts/prepare-fidelity-fixtures.py` also overwrites the picture.
