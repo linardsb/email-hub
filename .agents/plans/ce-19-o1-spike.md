@@ -65,6 +65,18 @@ About 1,900 changed lines (`expected`): code 1,000, tests 800, schema and config
 | B5 | `build_body` takes `container_width` and `button_name_hints` | a connection setting may override both; without them widths would not sum and buttons could differ from the analyser's |
 | B6 | `DslWarning` lives in `dsl/nodes.py` | the builder and the compiler both emit it |
 
+## Review round 1 (PR #650, fixes to the eight findings)
+
+| Code | Fix | Test line |
+|---|---|---|
+| review F1 | `import_service.py`: compiled MJML skips the web-tag clean-up and only loses heading tags; Scaffolder output still gets it. The contrast step no longer reads `background-color:` as text colour, and judges an Outlook button by its `fillcolor` | `run_conversion`, MJML: column classes and dark fills reach `_create_template`; on a failed conversion the fallback is cleaned |
+| review F2 | `builder.py` `_sections_of`: dissolve a nested band only when a section root is below it | FR4: a section that is a VERTICAL or no-layout frame in a nested band keeps its id |
+| review F3 | `mjml_template_engine.py`: no `position="head"` on `mj-raw` | `test_complete_document` |
+| review F4 | none in the code | one tree with every style value, compared with hand-written values |
+| review F5, F6 | one duplicate test and one repeated parameter removed | none |
+| review F7 | footer links' drift in the report and the ledger | none |
+| review F8 | how to start the sidecar: runner, `make help`, report; a readable error without it | none: developer script, run by hand |
+
 ## Deferred Items Touching This Plan
 
 | id | match | decision | why |

@@ -57,7 +57,8 @@ The expected tree for maap was written to `app/design_sync/dsl/tests/golden/maap
 ## Scores
 
 maap against the committed template-path baseline, margin 0.005. All `observed`: `make dsl-spike-compile` on the host, then
-`make dsl-spike-score` in the pinned image (`playwright/python:v1.66.1-noble`). The baseline was stamped with Playwright
+`make dsl-spike-score` in the pinned image (`playwright/python:v1.66.1-noble`). The compile step needs the MJML sidecar:
+`cd services/maizzle-builder && npm install && npm start` (port 3001, or set `MAIZZLE_BUILDER_URL`). The baseline was stamped with Playwright
 1.63.0. The template path rendered in 1.66.1 gives the same 15 scores (observed).
 
 | Section | Baseline | DSL | Change | Result |
@@ -86,6 +87,15 @@ maap against the committed template-path baseline, margin 0.005. All `observed`:
 - The page is 2,518.5px tall against the design's 2,517.86px (observed). The hero image file accounts for 0.25px (800.5px
   tall at 600px wide, where Figma says 800.25px) and the product row for 0.39px.
 
+**Which output was scored:** the HTML as compiled, before the import's last step, as the baseline's is. That step fixes
+the contrast of dark text on dark fills. An import would store the same HTML for five of the seven cases. In case 9 it
+recolours two table cells, whose text carries its own light colour. In maap it turns the footer's `#222222` "unsubscribe
+here." on black to white (observed: the step run on all seven outputs). Scored as stored, `2833:1738` gets 0.9776 instead
+of 0.9799, still improved, and the other 14 scores are the same (observed).
+
+Until the review of this change, the import did not store that layout. Its web-tag clean-up turned MJML's column `<div>`s
+into tables, so columns stacked, and its contrast step painted black fills white. Both are fixed.
+
 ### Scoring runs
 
 | Run | What changed before it | Result |
@@ -94,13 +104,14 @@ maap against the committed template-path baseline, margin 0.005. All `observed`:
 | 2 | a divider's line moved one pixel up | fail, 2 sections, as in the table |
 | 3 | fixes for faults the tests found | the same scores as run 2 |
 | 4 | fixes from the code review, and one unused setting removed | the same scores as run 2 |
+| 5 | fixes from the pull request's checks | the same scores as run 2 |
 
 **Run 1's drop prompted the change before run 2**, which turned `2833:1655` from a drop into a pass. It corrects a wrong
 reading of Figma: the builder put a line's stroke below its y position. On all seven lines of cases 5, 8, 9 and 10, the
 reference images show it above (observed: pixel rows read from each `reference_1x.png`). The rule keys on a line node,
 not on a design. It changed two entries of the golden tree, after run 1, and it does not change the verdict. No other
 change was made because of a score. The fixes before run 3 left case 5's scores and all seven byte counts the same, and
-the fixes before run 4 left the HTML of all seven cases byte-identical (observed: the runner's output, and `cmp`).
+the fixes before runs 4 and 5 left the HTML of all seven cases byte-identical (observed: the runner's output, and `cmp`).
 
 ### Why two sections fail
 
@@ -128,7 +139,7 @@ Neither was worked around, because the order was not to add rules to win. The ga
 | 1 Surfaces | pass | FR3 and FR6 fire 0 times, on maap and on the six other cases (observed) |
 | 2 Size | pass | 61,799 bytes, `ok`. mammut, compiled and not scored: 78,757, `ok` (observed) |
 | 3 Outlook buttons | pass, inferred | all 8 buttons carry `v:roundrect` with `arcsize="50%"`. "Discover", the only outlined one, has `strokecolor="#000000"` and no fill (markup observed, Outlook not rendered) |
-| 4 New Outlook | pass, inferred | the widths of all 4 multi-column rows are repeated in the body (markup observed, Outlook not rendered) |
+| 4 New Outlook | pass, inferred | the widths of all 4 multi-column rows are repeated in the body (markup observed, Outlook not rendered). It holds on the compiled HTML and on what an import stores: all 20 column `<div>`s keep their class through the import's last step (observed) |
 
 Classic Outlook ignores a radius on sections and columns. maap has no such surface.
 
@@ -187,14 +198,22 @@ closed, and neither supports a model making the call.
 
 At 600px wide, maap's DSL output was viewed beside the design and the hand build,
 `email-templates/training_HTML/for_converter_engine/maap/manual_component_build.html`. By eye, the DSL output matches the
-design apart from the substituted fonts. The hand build does not follow the design's spacing: with its images loaded from
+design apart from the substituted fonts and the spacing of the footer links. Those are separated by non-breaking and
+plain spaces, and HTML joins neighbouring plain spaces into one. The links start at x = 44, 145, 238 and 331 in the design
+and at 44, 140, 230 and 319 in the DSL render, so "Strava" sits 12px to the left (observed: `reference_1x.png`, and a
+render in the pinned image). The template output holds the same mix of spaces (`data/debug/5/expected.html`), so this is not
+a loss against today's path. The hand build does not follow the design's spacing: with its images loaded from
 `data/debug/5/assets/` it is 2,358px tall against 2,518px (observed), so it says little about fidelity.
 
 ## Default path
 
-The new flag is `DESIGN_SYNC__DSL_COMPILER_ENABLED`, off by default, with removal date 2027-03-28. With it off, the default
-HTML and the template MJML are byte-identical to `main` at `8b0b92ec` for all seven cases (observed: `diff -r` of both
-outputs), so the full-corpus A3 scores cannot move (derived). A3 after the change, on the default path: maap 0.927 full
+The new flag is `DESIGN_SYNC__DSL_COMPILER_ENABLED`, off by default, with removal date 2027-03-28. With it off, the
+converter's default HTML is byte-identical to `main` at `8b0b92ec` for all seven cases. The template MJML differs by one
+attribute, `position="head"` on `mj-raw`, which MJML rejects and which raised a warning on every conversion (observed:
+`diff -r` of both outputs). What an import stores does change, because of the two import fixes above: on the default path,
+seven of maap's buttons and its footer keep their dark fill, and one Outlook button label each in cases 7 and 9 stays black
+(observed: the old and new contrast step on all seven outputs). The full-corpus A3 scores read the converter's
+HTML, so they cannot move (derived). A3 after the change, on the default path: maap 0.927 full
 image, 0.773 lowest section, 0.888 median (observed: `scripts/score-fidelity-cases.py`). The other six have no local
 reference image, and no separate "before" run was made.
 

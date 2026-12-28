@@ -29,10 +29,10 @@ the first score: 657 field comparisons, 0 mismatches (reported by that session, 
 
 | File | New tests |
 |---|---|
-| `app/design_sync/dsl/tests/test_builder.py` | 80 |
+| `app/design_sync/dsl/tests/test_builder.py` | 81 |
 | `app/design_sync/dsl/tests/test_compiler.py` | 73 |
 | `app/design_sync/tests/test_convert_document_dsl.py` | 6 |
-| `app/design_sync/tests/test_import_service.py` | 2 |
+| `app/design_sync/tests/test_import_service.py` | 5 |
 | `app/design_sync/tests/test_column_text_styling.py` | 1 |
 | `services/maizzle-builder/mjml-compile.test.js` | 1 |
 
@@ -40,7 +40,8 @@ the first score: 657 field comparisons, 0 mismatches (reported by that session, 
 
 - `make check-full`: the result is in the pull request, stamped with the commit it ran on.
 
-- Default HTML and template MJML, all seven cases, against `8b0b92ec`: byte-identical (observed: `diff -r`).
+- All seven cases against `8b0b92ec` (observed: `diff -r`): default HTML byte-identical; template MJML differs only by the
+  `position="head"` attribute removed in review.
 - `make fidelity-gate`: 22 passed, no re-stamp (observed).
 - `npm test` in `services/maizzle-builder`: 54 passed (observed).
 - A3 (`scripts/score-fidelity-cases.py`): maap 0.927 full image, 0.773 lowest section, 0.888 median (observed, after the
@@ -49,10 +50,10 @@ the first score: 657 field comparisons, 0 mismatches (reported by that session, 
 
 ## Deviations from the plan
 
-- **Size.** 3,883 changed lines against the plan's 1,900: 1,904 of code, schema and config, and 1,979 of tests against 800
-  (observed: `git diff --numstat`). The two reviews account for part of both. Docs, plan and golden are not counted.
+- **Size.** 4,098 changed lines against the plan's 1,900: 1,953 of code, schema and config, and 2,145 of tests against 800
+  (observed: `git diff --numstat`). The reviews account for part of both. Docs, plan and golden are not counted.
 - **The golden tree changed after the first score**, for its two dividers only (`padding` 2/0/0/0 to 1/0/1/0). The builder
-  had a line's stroke below its y position, and Figma draws it above. `docs/o1-spike.md` logs all four runs.
+  had a line's stroke below its y position, and Figma draws it above. `docs/o1-spike.md` logs all five runs.
 - **One unused setting removed.** `test_design_sync_field_count_bounded` caps `DesignSyncConfig` at 60 fields and the new
   flag made 61. The cap was not raised. `regression_strict` was removed instead: no code or test reads it (observed:
   `git grep`), and `tech-debt-19-design-sync-flag-cull-deeper` listed it for retirement until this change.
@@ -67,11 +68,8 @@ the first score: 657 field comparisons, 0 mismatches (reported by that session, 
 
 - **The gate can move a section by more than its margin with no visible change** (ledger:
   `ce-19-fidelity-gate-crop-rounding`). Both sections that fail condition 1 are affected.
-- **Every MJML conversion reports one validation issue** on both MJML paths: the shared shell writes
-  `mj-raw position="head"`, and MJML 4.18.0 accepts only `file-start`. It predates this change and the template path's
-  output must stay the same here, so it is not fixed.
 - **Double spaces collapse.** maap's footer separates its links with non-breaking and plain spaces, and HTML joins the
-  plain ones, so later links sit a few pixels left. Not corrected.
+  plain ones, so later links sit 5 to 12px left. The template path does the same. Not corrected; in the ledger.
 - **A painted column inside a painted card on a painted band loses its fill** (FR3 counts the band as a surface). MJML could
   carry it. No case has the shape; the spec should settle it if the DSL goes ahead.
 
@@ -79,5 +77,6 @@ the first score: 657 field comparisons, 0 mismatches (reported by that session, 
 
 - Added `ce-19-fidelity-gate-crop-rounding`, `ce-19-dsl-path-container-strokes-and-button-icons` and
   `ce-19-dsl-path-shapes-not-carried`.
+- Review of PR #650: `pr-650-review-fixes.md`.
 - Carried forward: `ce-26-whole-file-documents-exceed-v1-caps`, `ce-17-stacked-image-alignment-not-recorded`,
   `ce-10-cta-icon-not-rendered`, `tech-debt-19-design-sync-flag-cull-deeper`.
