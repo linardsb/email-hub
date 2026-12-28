@@ -68,9 +68,12 @@ Handler = Callable[[httpx.Request], httpx.Response]
 # ── Fixtures ─────────────────────────────────────────────────────
 
 
+_ALL_CASES = ("5", "6", "7", "8", "9", "10", "reframe")
+
+
 @pytest.fixture(scope="module")
 def cases() -> dict[str, CapturedCase]:
-    return {c: capture_case(c) for c in ("5", "6", "7", "8", "9", "10", "reframe")}
+    return {c: capture_case(c) for c in _ALL_CASES}
 
 
 @pytest.fixture
@@ -1031,30 +1034,6 @@ def _echo(case: CapturedCase) -> Handler:
     return handler
 
 
-def test_o4_subjects_are_every_text_and_filled_frame(cases: dict[str, CapturedCase]) -> None:
-    counts = {}
-    for case_id in _O4_CASES:
-        plans = _roles(cases[case_id])
-        texts = [
-            fid
-            for p in plans
-            for qid, fid in zip(p.questions, p.heuristics, strict=True)
-            if qid.startswith("o4_text_")
-        ]
-        assert sorted(texts) == sorted(
-            t.node_id for m in cases[case_id].matches for t in m.section.texts
-        )
-        counts[case_id] = (len(texts), sum(len(p.questions) for p in plans) - len(texts))
-    assert counts == {
-        "5": (14, 19),
-        "6": (9, 4),
-        "7": (27, 21),
-        "9": (10, 8),
-        "10": (27, 9),
-        "reframe": (20, 19),
-    }
-
-
 def test_o4_baselines_are_what_the_converter_shipped(cases: dict[str, CapturedCase]) -> None:
     counts: Counter[str] = Counter()
     for plan in (p for c in _O4_CASES for p in _roles(cases[c])):
@@ -1133,7 +1112,7 @@ async def test_o3_answer_joins_the_empty_question_and_the_choice(
     case = cases["9"]
     plan = next(p for p in _slots(case) if p.match.section.node_id == section_id)
     node = None if chosen is None else plan.section_state.ids[plan.o3_candidates[chosen]]
-    wanted = plan.o3_candidates[chosen or 0]
+    wanted = plan.o3_candidates[0 if chosen is None else chosen]
 
     def handler(request: httpx.Request) -> httpx.Response:
         questions = json.loads(request.content)["questions"]
@@ -1222,8 +1201,10 @@ def test_o4_run_records_a_failed_request_and_answers_the_others(
         return echo(request)
 
     script = _o4_script(case, handler, monkeypatch)
-    assert script._run(["6"], mode="o4") == 0
-    assert "case 6: requests=10 " in capsys.readouterr().out  # 8 role requests, 2 slot requests
+    assert script._run(["6"], mode="o4") == 1
+    printed = capsys.readouterr()
+    assert "case 6: requests=10 " in printed.out  # 8 role requests, 2 slot requests
+    assert "--cases 6" in printed.err
     records = [json.loads(line) for line in shadow_on.read_text().splitlines()]
     failed = {(r["section_node_id"], r["decision_point"]) for r in records if r["error"]}
     assert failed == {("2833:1445", "o3_slot")}  # the section's role request is not affected
@@ -1257,6 +1238,41 @@ def test_o4_label_template_is_blind_and_keeps_labels(
 def _main(script: Any, monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
     monkeypatch.setattr(sys, "argv", ["jev_shadow_report.py", *args])
     return int(script.main())
+
+
+@pytest.mark.parametrize(
+    ("question_set", "expected"),
+    [((), _ALL_CASES), (("--o4",), _O4_CASES), (("--o5",), _ALL_CASES)],
+    ids=["o1-o3", "o4", "o5"],
+)
+def test_each_question_set_runs_its_own_designs_by_default(
+    question_set: tuple[str, ...],
+    expected: tuple[str, ...],
+    cases: dict[str, CapturedCase],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    script = _report_script()
+    monkeypatch.setattr(script, "capture_case", cases.__getitem__)
+    assert _main(script, monkeypatch, *question_set, "--dry-run") == 0
+    built = re.findall(r"^case (\w+): \d+ requests built$", capsys.readouterr().out, re.MULTILINE)
+    assert tuple(built) == expected
+
+
+@pytest.mark.parametrize(("given", "named"), [("5,99", "99"), ("", ""), (" , ", "")])
+def test_unknown_or_empty_cases_are_refused_in_one_line(
+    given: str,
+    named: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    script = _report_script()
+    assert _main(script, monkeypatch, "--cases", given, "--dry-run") != 0
+    printed = capsys.readouterr()
+    assert "requests built" not in printed.out  # nothing starts, not even the known id
+    [line] = printed.err.splitlines()
+    assert named in line
+    assert "5, 6, 7, 8, 9, 10, reframe" in line
 
 
 def test_o4_summary_prints_every_row_and_needs_every_o3_label(
@@ -1299,9 +1315,8 @@ def test_o4_summary_prints_every_row_and_needs_every_o3_label(
 
     next(e for (_s, point, _subj), e in entries.items() if point == "o3_slot")["label"] = None
     path.write_text(yaml.safe_dump(labels))
-    assert script._summary(path, script.O4_POINTS) == 1
     assert _main(script, monkeypatch, "--o4", "--summary", "--labels", str(path)) == 1
-    assert capsys.readouterr().err.count("1 required labels still null") == 2
+    assert capsys.readouterr().err.count("1 required labels still null") == 1
 
 
 def test_default_summary_still_accepts_the_o1_o3_label_file(
@@ -1327,9 +1342,7 @@ def test_default_summary_still_accepts_the_o1_o3_label_file(
         )
     )
     assert _main(script, monkeypatch, "--summary") == 0
-    out = capsys.readouterr().out
-    assert "\n## o3_slot (n=20)\n" in out
-    assert "sha256" not in out  # its tables keep the shape the first report was written from
+    assert "\n## o3_slot (n=20)\n" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

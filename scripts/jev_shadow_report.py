@@ -14,9 +14,8 @@ Usage (from repo root):
     DESIGN_SYNC__JEV_SHADOW_ENABLED=true uv run python scripts/jev_shadow_report.py
     uv run python scripts/jev_shadow_report.py --emit-label-template
     uv run python scripts/jev_shadow_report.py --summary
-    uv run python scripts/jev_shadow_report.py --o4 --cases 5,6,7,9,10,reframe --dry-run
-    DESIGN_SYNC__JEV_SHADOW_ENABLED=true uv run python scripts/jev_shadow_report.py \
-        --o4 --cases 5,6,7,9,10,reframe
+    uv run python scripts/jev_shadow_report.py --o4 --dry-run
+    DESIGN_SYNC__JEV_SHADOW_ENABLED=true uv run python scripts/jev_shadow_report.py --o4
     uv run python scripts/jev_shadow_report.py --o4 --summary
     uv run python scripts/jev_shadow_report.py --o5 --dry-run
     DESIGN_SYNC__JEV_SHADOW_ENABLED=true uv run python scripts/jev_shadow_report.py --o5
@@ -72,6 +71,7 @@ from app.design_sync.tests.ladder_harness import load_target_sections  # noqa: E
 from app.design_sync.tests.test_snapshot_regression import _normalize_html  # noqa: E402
 
 ALL_CASES = ("5", "6", "7", "8", "9", "10", "reframe")
+O4_CASES = tuple(c for c in ALL_CASES if c != "8")  # no hand build of case 8 to label from
 DEFAULT_LABELS = REPO / "data" / "debug" / "jev_shadow_labels.yaml"
 THRESHOLDS = (0.5, 0.6, 0.7, 0.8, 0.9)
 DEFAULT_LABELS_O4 = REPO / "data" / "debug" / "jev_shadow_labels_o4.yaml"
@@ -149,6 +149,10 @@ def _run(cases: list[str], *, mode: str = "o1-o3") -> int:
             f"latency_ms median={statistics.median(latencies):.0f} max={max(latencies):.0f}"
         )
     print(f"records appended to {shadow.SHADOW_PATH}")
+    failed = list(dict.fromkeys(r.run_label for r in all_records if r.error))
+    if failed:
+        print(f"requests failed; run again with --cases {','.join(failed)}", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -622,7 +626,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--cases", default=",".join(ALL_CASES), help="comma-separated case ids")
+    parser.add_argument(
+        "--cases",
+        help=f"comma-separated ids from {', '.join(ALL_CASES)}; default: all, or all but 8 with --o4",
+    )
     parser.add_argument("--labels", type=Path, help="default: the label file of the question set")
     question_set = parser.add_mutually_exclusive_group()
     question_set.add_argument(
@@ -649,7 +656,14 @@ def main() -> int:
         "--check-key", action="store_true", help="one smoke request; never prints the key"
     )
     args = parser.parse_args()
-    cases = [c.strip() for c in args.cases.split(",") if c.strip()]
+    default_cases = O4_CASES if args.mode == "o4" else ALL_CASES
+    given = default_cases if args.cases is None else args.cases.split(",")
+    cases = [c.strip() for c in given if c.strip()]
+    unknown = [c for c in cases if c not in ALL_CASES]
+    if unknown or not cases:
+        problem = f"unknown case {', '.join(unknown)}" if unknown else "no case given"
+        print(f"--cases: {problem}; valid ids are {', '.join(ALL_CASES)}", file=sys.stderr)
+        return 1
 
     defaults = {"o1-o3": DEFAULT_LABELS, "o4": DEFAULT_LABELS_O4, "o5": DEFAULT_LABELS_O5}
     labels = args.labels or defaults[args.mode]
