@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import re
 import statistics
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -1440,16 +1441,26 @@ def _build_column_groups(frame_children: list[DesignNode]) -> list[ColumnGroup]:
     return groups
 
 
+def resolved_column_widths(widths: Sequence[float], sizings: Sequence[str | None]) -> list[float]:
+    """Column widths of one row after Figma's horizontal sizing.
+
+    CE-16: when every column carries its sizing and at least one is FILL, FIXED
+    and HUG columns keep their measured width and the FILL columns share the
+    rest of the row equally. Otherwise the measured widths are used as they are.
+    """
+    if "FILL" not in sizings or not all(s in ("FIXED", "HUG", "FILL") for s in sizings):
+        return list(widths)
+    fill_widths = [w for w, s in zip(widths, sizings, strict=True) if s == "FILL"]
+    fill_share = sum(fill_widths) / len(fill_widths)
+    return [fill_share if s == "FILL" else w for w, s in zip(widths, sizings, strict=True)]
+
+
 def compute_column_width_fractions(groups: list[ColumnGroup]) -> tuple[float, ...]:
     """Normalize column widths into fractions summing to 1.0.
 
     A8 (Phase 53 D2): returns ``()`` unless every column has a positive
     measured width — missing data falls back to the seed's equal widths.
-
-    CE-16: when every column carries its Figma horizontal sizing and at least
-    one is FILL, FIXED and HUG columns keep their measured width and the FILL
-    columns share the rest of the row equally. Otherwise the measured widths
-    are used as they are.
+    :func:`resolved_column_widths` applies the Figma sizing.
     """
     if len(groups) < 2:
         return ()
@@ -1459,12 +1470,8 @@ def compute_column_width_fractions(groups: list[ColumnGroup]) -> tuple[float, ..
             return ()
         widths.append(group.width)
     total = sum(widths)
-    sizings = [g.sizing_horizontal for g in groups]
-    if "FILL" in sizings and all(s in ("FIXED", "HUG", "FILL") for s in sizings):
-        fill_widths = [w for w, s in zip(widths, sizings, strict=True) if s == "FILL"]
-        fill_share = sum(fill_widths) / len(fill_widths)
-        widths = [fill_share if s == "FILL" else w for w, s in zip(widths, sizings, strict=True)]
-    return tuple(w / total for w in widths)
+    resolved = resolved_column_widths(widths, [g.sizing_horizontal for g in groups])
+    return tuple(w / total for w in resolved)
 
 
 def _detect_position_columns(node: DesignNode) -> list[ColumnGroup]:

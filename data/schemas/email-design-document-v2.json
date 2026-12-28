@@ -1787,6 +1787,11 @@
         "style": {
           "$ref": "#/$defs/container_style"
         },
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Resolved px width; a section's column widths sum to its inner width."
+        },
         "children": {
           "type": "array",
           "maxItems": 100,
@@ -1952,6 +1957,9 @@
           },
           "minItems": 1,
           "maxItems": 20
+        },
+        "padding": {
+          "$ref": "#/$defs/container_style/properties/padding"
         }
       }
     },
@@ -1991,6 +1999,9 @@
         },
         "sizing": {
           "$ref": "#/$defs/sizing"
+        },
+        "padding": {
+          "$ref": "#/$defs/container_style/properties/padding"
         }
       }
     },
@@ -2028,6 +2039,9 @@
         },
         "sizing": {
           "$ref": "#/$defs/sizing"
+        },
+        "padding": {
+          "$ref": "#/$defs/container_style/properties/padding"
         }
       }
     },
@@ -2072,6 +2086,9 @@
         "width": {
           "type": "integer",
           "minimum": 0
+        },
+        "padding": {
+          "$ref": "#/$defs/container_style/properties/padding"
         }
       }
     },
@@ -2137,6 +2154,9 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9_.]*$",
           "maxLength": 64
+        },
+        "padding": {
+          "$ref": "#/$defs/container_style/properties/padding"
         }
       }
     }

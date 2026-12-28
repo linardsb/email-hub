@@ -11,6 +11,7 @@ from app.auth.models import User
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.core.scoped_db import get_scoped_db_context
+from app.design_sync.assets import fill_image_urls
 from app.design_sync.exceptions import SyncFailedError
 from app.design_sync.models import DesignConnection
 from app.design_sync.protocol import (
@@ -363,7 +364,7 @@ class DesignImportService:
                     _ctx_urls if isinstance(_ctx_urls, dict) else {}
                 )
                 if initial_html and converter_image_urls:
-                    initial_html = self._fill_image_urls(initial_html, converter_image_urls)
+                    initial_html = fill_image_urls(initial_html, converter_image_urls)
 
                 # 5.7 Attach image metadata to conversion result
                 if converter_image_urls and asset_response is not None:
@@ -685,27 +686,6 @@ class DesignImportService:
             "design_tokens": design_tokens,
             "source_file": layout.file_name,
         }
-
-    @staticmethod
-    def _fill_image_urls(html_str: str, image_urls: dict[str, str]) -> str:
-        """Fill image src attributes in converter HTML using data-node-id → URL mapping.
-
-        The Penpot converter emits ``<img src="" ... data-node-id="X">`` tags.
-        This method matches each tag's node ID against the downloaded asset URLs
-        and fills in the ``src`` attribute so the Scaffolder receives HTML with
-        real image references instead of empty placeholders.
-        """
-        for node_id, url in image_urls.items():
-            escaped_id = re.escape(node_id)
-            # Match entire <img> tag containing this data-node-id, then replace src=""
-            # Handle both self-closing (/>) and non-self-closing (>) img tags
-            pattern = rf'(<img\s[^>]*data-node-id="{escaped_id}"[^>]*/?>)'
-
-            def _replace_src(m: re.Match[str], _url: str = url) -> str:
-                return m.group(0).replace('src=""', f'src="{_url}"', 1)
-
-            html_str = re.sub(pattern, _replace_src, html_str)
-        return html_str
 
     @staticmethod
     def _inject_asset_urls(

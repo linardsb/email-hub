@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.agents.scaffolder.prompt import build_design_context_section
 from app.ai.agents.scaffolder.schemas import ScaffolderRequest, ScaffolderResponse
+from app.design_sync.assets import fill_image_urls
 from app.design_sync.exceptions import ImportNotFoundError, ImportStateError
 from app.design_sync.import_service import DesignImportService
 from app.design_sync.protocol import DesignNodeType
@@ -384,9 +385,7 @@ class TestDesignImportServiceOrchestrator:
 
     def test_fill_image_urls_single(self) -> None:
         html = '<img src="" alt="Logo" data-node-id="1:2" width="200" style="display:block;" />'
-        filled = DesignImportService._fill_image_urls(
-            html, {"1:2": "/api/v1/design-sync/assets/5/1_2.png"}
-        )
+        filled = fill_image_urls(html, {"1:2": "/api/v1/design-sync/assets/5/1_2.png"})
         assert 'src="/api/v1/design-sync/assets/5/1_2.png"' in filled
         assert 'src=""' not in filled
 
@@ -396,7 +395,7 @@ class TestDesignImportServiceOrchestrator:
             '<img src="" alt="Hero" data-node-id="3:4" width="600" />'
         )
         urls = {"1:2": "/assets/1_2.png", "3:4": "/assets/3_4.png"}
-        filled = DesignImportService._fill_image_urls(html, urls)
+        filled = fill_image_urls(html, urls)
         assert 'src="/assets/1_2.png"' in filled
         assert 'src="/assets/3_4.png"' in filled
         assert 'src=""' not in filled
@@ -404,21 +403,19 @@ class TestDesignImportServiceOrchestrator:
     def test_fill_image_urls_unmatched_preserved(self) -> None:
         """Images without a matching node_id in the map keep src=""."""
         html = '<img src="" alt="Unknown" data-node-id="9:9" width="100" />'
-        filled = DesignImportService._fill_image_urls(html, {"1:2": "/assets/1_2.png"})
+        filled = fill_image_urls(html, {"1:2": "/assets/1_2.png"})
         assert 'src=""' in filled
 
     def test_fill_image_urls_non_self_closing(self) -> None:
         """img tags without trailing slash should also be matched."""
         html = '<img src="" alt="Logo" data-node-id="1:2" width="200">'
-        filled = DesignImportService._fill_image_urls(
-            html, {"1:2": "/api/v1/design-sync/assets/5/1_2.png"}
-        )
+        filled = fill_image_urls(html, {"1:2": "/api/v1/design-sync/assets/5/1_2.png"})
         assert 'src="/api/v1/design-sync/assets/5/1_2.png"' in filled
         assert 'src=""' not in filled
 
     def test_fill_image_urls_empty_map(self) -> None:
         html = '<img src="" alt="Logo" data-node-id="1:2" width="200" />'
-        filled = DesignImportService._fill_image_urls(html, {})
+        filled = fill_image_urls(html, {})
         assert filled == html
 
     def test_fix_orphaned_footer_moves_content_inside(self) -> None:
