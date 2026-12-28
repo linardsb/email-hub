@@ -4,7 +4,29 @@ Tests vectors that regex-based sanitization missed: SVG, encoded entities,
 nested scripts, mixed-case tags. Also verifies email HTML preservation.
 """
 
+import re
+from pathlib import Path
+
+import pytest
+
 from app.ai.shared import sanitize_html_xss
+from app.email_engine.css_compiler.compiler import EmailCSSCompiler
+
+_COMPONENTS = Path(__file__).resolve().parents[2] / "email-templates" / "components"
+_DOCUMENTS = [
+    *sorted((_COMPONENTS / "golden-references").glob("*.html")),
+    _COMPONENTS / "email-shell.html",
+]
+_GOLDEN = _COMPONENTS / "golden-references" / "nested-mso-conditionals.html"
+_FRAGMENT = _COMPONENTS / "button.html"  # no doctype, <html> or <body>
+
+
+def _split_doctype(path: Path) -> tuple[str, str, str]:
+    """Split a real document into (text before its doctype, doctype, rest)."""
+    src = path.read_text(encoding="utf-8")
+    m = re.search(r"<!doctype[^>]*>", src, re.IGNORECASE)
+    assert m, path
+    return src[: m.start()], m.group(), src[m.end() :]
 
 
 class TestXssVectorRemoval:
@@ -144,3 +166,94 @@ class TestEmailHtmlPreserved:
         assert 'cellpadding="0"' in result
         assert 'bgcolor="#ffffff"' in result
         assert 'width="600"' in result
+
+
+class TestDocumentDoctype:
+    """A doctype before <html> survives; issue #603."""
+
+    @pytest.mark.parametrize("path", _DOCUMENTS, ids=lambda p: p.name)
+    def test_doctype_kept_and_leading_comments_dropped(self, path: Path) -> None:
+        before, doctype, rest = _split_doctype(path)
+        assert "<!--" in before, "fixture no longer has a comment before its doctype"
+
+        result = sanitize_html_xss(before + doctype + rest)
+
+        assert result == doctype + "\n" + sanitize_html_xss(before + rest)
+
+    @pytest.mark.parametrize(
+        "wrapped",
+        [
+            "{doctype}<!--[if mso]>{html}<![endif]--><!--[if !mso]><!-->{html}<!--<![endif]-->",
+            "<!--[if !mso]><!-->{doctype}<!--<![endif]-->{html}",
+            "<!--[if !mso]><!-->{doctype}{html}<!--<![endif]-->",
+        ],
+        ids=["around-html", "around-doctype", "around-doctype-and-html"],
+    )
+    def test_conditional_pair_around_document_tags_not_halved(self, wrapped: str) -> None:
+        before, doctype, rest = _split_doctype(_GOLDEN)
+        gap, html_tag, content = re.split(r"(<html\b[^>]*>)", rest, maxsplit=1)
+        src = before + wrapped.format(doctype=doctype, html=gap + html_tag) + content
+
+        result = sanitize_html_xss(src)
+
+        assert result.startswith(doctype)
+        # The golden's body has pairs of its own, so count both halves.
+        assert result.count("<!--[if !mso]><!-->") == result.count("<!--<![endif]-->")
+        assert result == sanitize_html_xss(before + doctype + rest)
+
+    def test_css_compiler_keeps_doctype(self) -> None:
+        result = EmailCSSCompiler().compile(_GOLDEN.read_text(encoding="utf-8"))
+        assert result.html.lstrip().startswith("<!DOCTYPE html>")
+
+    def test_html_tag_in_leading_comment_keeps_doctype(self) -> None:
+        golden = _GOLDEN.read_text(encoding="utf-8")
+        result = sanitize_html_xss("<!-- wrap in <html> later -->" + golden)
+        assert result.startswith("<!DOCTYPE html>")
+        assert result == sanitize_html_xss(golden)
+
+    def test_lone_doctype_keeps_fragment(self) -> None:
+        fragment = _FRAGMENT.read_text(encoding="utf-8")
+        result = sanitize_html_xss("<!DOCTYPE html>\n" + fragment)
+        assert result == "<!DOCTYPE html>\n" + sanitize_html_xss(fragment).strip() + "\n"
+
+    @pytest.mark.parametrize(
+        "edit",
+        [
+            "<!DOCTYPE x [ ><img src=x onerror=alert(1)> ]>",
+            "<!--><img src=x onerror=alert(1)>-->{doctype}",
+        ],
+        ids=["markup-in-doctype", "markup-after-empty-comment"],
+    )
+    def test_markup_around_doctype_dropped_or_cleaned(self, edit: str) -> None:
+        before, doctype, rest = _split_doctype(_GOLDEN)
+        edit = edit.replace("{doctype}", doctype)
+
+        document = sanitize_html_xss(before + edit + rest)
+        assert "<img" not in document
+        assert "onerror" not in document
+
+        # Without <html>, <head> or <body> the markup is content: cleaned and kept.
+        fragment = sanitize_html_xss(edit + _FRAGMENT.read_text(encoding="utf-8"))
+        assert '<img src="x">' in fragment
+        assert "onerror" not in fragment
+
+    def test_doctype_inside_comment_not_promoted(self) -> None:
+        before, _, rest = _split_doctype(_GOLDEN)
+        src = "<!-- old: <!DOCTYPE html> -->" + before + rest
+        assert "<!doctype" not in sanitize_html_xss(src).lower()
+
+    # Pinned by property, not by a base-derived value: on e90ffc24 and on the fix
+    # alike, a document without a doctype loses the text before <html>, and a
+    # fragment is cleaned as a fragment.
+    @pytest.mark.parametrize(
+        ("src", "expected_start"),
+        [
+            ("".join(_split_doctype(_GOLDEN)[::2]), "<html"),
+            (_FRAGMENT.read_text(encoding="utf-8"), "<!-- Component: button -->"),
+        ],
+        ids=["golden-without-doctype", "fragment"],
+    )
+    def test_no_doctype_unchanged(self, src: str, expected_start: str) -> None:
+        result = sanitize_html_xss(src)
+        assert result.startswith(expected_start)
+        assert "<!doctype" not in result.lower()
