@@ -25,8 +25,8 @@ async def judge_functional_equivalence(memory_a: str, memory_b: str) -> bool:
     prompt = (
         "You are comparing two agent memory entries. Determine if they encode "
         "the same knowledge or intent, even if worded differently.\n\n"
-        f"Memory A: {memory_a[:500]}\n\n"
-        f"Memory B: {memory_b[:500]}\n\n"
+        f"Memory A: {memory_a}\n\n"
+        f"Memory B: {memory_b}\n\n"
         "Are these functionally equivalent (same knowledge/intent)? "
         "Reply with exactly 'YES' or 'NO'."
     )
