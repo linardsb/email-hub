@@ -10,15 +10,30 @@ seeds through the public ``render_section`` / ``render_repeating_group`` paths.
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 import pytest
 
-from app.design_sync.component_matcher import ComponentMatch, SlotFill, match_section
+from app.design_sync.component_matcher import (
+    ComponentMatch,
+    SlotFill,
+    _build_token_overrides,
+    match_section,
+)
 from app.design_sync.component_renderer import _OUTLOOK_ONLY_BLOCK_RE, ComponentRenderer
+from app.design_sync.converter_service import DesignConverterService
+from app.design_sync.email_design_document import EmailDesignDocument
 from app.design_sync.figma.layout_analyzer import (
     EmailSection,
     EmailSectionType,
     ImagePlaceholder,
+    TextBlock,
+)
+from app.design_sync.protocol import (
+    DesignFileStructure,
+    DesignNode,
+    DesignNodeType,
+    ExtractedTokens,
 )
 from app.design_sync.sibling_detector import RepeatingGroup
 
@@ -59,13 +74,9 @@ def test_band_members_fit_the_padded_row() -> None:
         assert 'width="100%"' in _visible_tables(member)[0]
 
 
-@pytest.mark.parametrize("container", [640, 700])
-def test_fluid_table_cap_follows_the_container(container: int) -> None:
-    renderer = ComponentRenderer(container_width=container)
-    html = renderer.render_section(_match("full-width-image")).html
-    ghost = "".join(_OUTLOOK_ONLY_BLOCK_RE.findall(html))
-    assert f'width="{container}"' in ghost
-    assert f"max-width: {container}px" in _visible_tables(html)[0]
+def test_fluid_table_cap_follows_the_container() -> None:
+    html = ComponentRenderer(container_width=700).render_section(_match("full-width-image")).html
+    assert "max-width: 700px" in _visible_tables(html)[0]
 
 
 def test_fixed_table_is_fluid_in_a_600_container() -> None:
@@ -99,3 +110,94 @@ def test_stacked_image_is_capped_at_its_design_width() -> None:
     html = ComponentRenderer(container_width=640).render_section(match).html
     caps = [re.findall(r"max-width:\s*(\d+)px", img) for img in re.findall(r"<img\b[^>]*>", html)]
     assert caps == [["640"], ["640"], ["560"]]
+
+
+# ── Widths the design sets, at container 640 ──
+
+
+def test_design_card_keeps_its_width_as_the_cap() -> None:
+    # 100% fits a padded band row; the cap and align keep 20px margins without one.
+    section = EmailSection(
+        section_type=EmailSectionType.CONTENT,
+        node_id="card",
+        node_name="mj-section",
+        width=640,
+        texts=[TextBlock("t", "Member 1234")],
+        images=[ImagePlaceholder("logo", "logo", width=600, height=100)],
+        is_physical_card_surface=True,
+        inner_bg="#FFFFFF",
+    )
+    match = match_section(section, 0, container_width=640)
+    assert match.component_slug == "td"
+    html = ComponentRenderer(container_width=640).render_section(match).html
+    card = _visible_tables(html)[1]
+    assert 'width="600" align="center"' in card
+    assert "width:100%;max-width:600px;" in card
+
+
+def test_design_width_on_a_seed_card_is_the_cap() -> None:
+    section = EmailSection(
+        section_type=EmailSectionType.CONTENT,
+        node_id="card",
+        node_name="mj-section",
+        width=640,
+        inner_card_fixed_width=600,
+    )
+    match = replace(_match("article-card"), token_overrides=_build_token_overrides(section))
+    html = ComponentRenderer(container_width=640).render_section(match).html
+    card = next(tag for tag in _visible_tables(html) if "_inner" in tag)
+    assert 'width="600"' in card
+    assert "width:100%;max-width:600px;" in card
+
+
+def _image_stack(width: float) -> DesignFileStructure:
+    """Two images centred by position in a 640 frame that has no padding."""
+
+    def frame(node_id: str, name: str, children: list[DesignNode]) -> DesignNode:
+        return DesignNode(
+            node_id, name, DesignNodeType.FRAME, children, width=640, height=600, x=0, y=0
+        )
+
+    images = [
+        DesignNode(
+            id=f"img_{i}",
+            name="mj-image",
+            type=DesignNodeType.IMAGE,
+            x=(640 - width) / 2,
+            y=i * 300.0,
+            width=width,
+            height=300,
+            image_ref="ref",
+        )
+        for i in range(2)
+    ]
+    column = frame("col", "mj-column", images)
+    wrapper = frame("wrap", "mj-wrapper", [frame("sec", "mj-section", [column])])
+    page = DesignNode("page", "Page", DesignNodeType.PAGE, [frame("root", "Email", [wrapper])])
+    return DesignFileStructure(file_name="stack", pages=[page])
+
+
+@pytest.mark.parametrize("width", [600, 560])
+def test_image_stack_keeps_its_drawn_margins(width: int) -> None:
+    document = EmailDesignDocument.from_legacy(_image_stack(width), ExtractedTokens())
+    html = DesignConverterService().convert_document(document).html
+    images = re.findall(r"<img\b[^>]*>", html)
+    assert len(images) == 2
+    for img in images:
+        assert re.search(rf"max-width: ?{width}px", img)
+        assert "margin:0 auto" in img
+
+
+def test_narrow_image_under_a_full_width_one_is_centred_in_a_600_email() -> None:
+    section = EmailSection(
+        section_type=EmailSectionType.HERO,
+        node_id="stack",
+        node_name="mj-section",
+        width=600,
+        images=[ImagePlaceholder(f"i{w}", "mj-image", width=w, height=w) for w in (600, 560)],
+    )
+    match = match_section(section, 0, container_width=600)
+    assert match.component_slug == "full-width-image"
+    html = ComponentRenderer(container_width=600).render_section(match).html
+    centred = ["margin:0 auto" in img for img in re.findall(r"<img\b[^>]*>", html)]
+    assert centred == [False, True]

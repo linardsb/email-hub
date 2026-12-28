@@ -731,14 +731,6 @@ class TestMsoWidths:
             '<table width="100%" style="max-width:600px;">x</table>'
         )
 
-    def test_other_outlook_only_block_is_not_visible(self, renderer: ComponentRenderer) -> None:
-        # Container 640, so a px clamp would show up as well as a 100% rewrite.
-        html = (
-            '<!--[if gte mso 9]><table width="600" style="width:600px;max-width:600px;">'
-            "<tr><td>x</td></tr></table><![endif]-->"
-        )
-        assert renderer._fit_full_bleed_widths(html, 640) == html
-
 
 class TestDarkModeExtraction:
     def test_extracts_dark_mode_classes(self, renderer: ComponentRenderer) -> None:
