@@ -293,6 +293,10 @@ _VML_CTA_ANCHOR_RE = re.compile(
 _COMMENT_SPAN_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _TABLE_TAG_RE = re.compile(r"<(/?)table\b[^>]*>")
 _OUTLOOK_ONLY_BLOCK_RE = re.compile(r"<!--\[if (?!!)[^\]]*mso[^\]]*\]>.*?<!\[endif\]-->", re.DOTALL)
+# An Outlook-only block matches whole, so a ``<table>`` match is a visible one.
+_OUTLOOK_ONLY_BLOCK_OR_TABLE_RE = re.compile(
+    rf"{_OUTLOOK_ONLY_BLOCK_RE.pattern}|<table\b[^>]*>", re.DOTALL
+)
 _NON_MSO_MARKER_RE = re.compile(r"<!--\[if !mso\]><!-->|<!--<!\[endif\]-->")
 _NON_MSO_SPAN_RE = re.compile(r"<!--\[if !mso\]><!-->.*?<!--<!\[endif\]-->", re.DOTALL)
 _TWIN_TEXT_COLOR_RE = re.compile(r"(?<!-)color:\s*(#[0-9a-fA-F]{3,6})\b")
@@ -810,7 +814,7 @@ class ComponentRenderer:
         # 2a. CE-11: a design-driven VML twin for every surviving template CTA.
         result_html = self._apply_vml_buttons(result_html, match)
 
-        # 3. Update MSO table widths to match container width
+        # 3. Fit full-bleed table widths to the container and the box they sit in
         result_html = self._fit_full_bleed_widths(result_html, self._container_width)
 
         # 3b. A8 (Phase 53 D2): per-column widths from measured design fractions
@@ -2312,22 +2316,30 @@ class ComponentRenderer:
         return self._PLACEHOLDER_HREF_RE.sub(r'\1=""', result)
 
     def _fit_full_bleed_widths(self, html_str: str, width: int) -> str:
-        """Clamp MSO conditional table widths to the container width.
+        """Fit a seed's full-bleed (600/640) table widths to where it renders.
 
-        Ghost tables and some seeds hardcode a full-bleed width of 600/640
-        — as a ``width="…"`` attribute or a ``[max-]width:…px`` style. Outlook
-        ignores ``max-width`` and honours the fixed width, so a 640 declaration
-        inside a narrower container overflows (Mode D). Rewrite both forms to
-        the container ``width``; only the full-bleed values 600/640 are touched
-        (never column sub-widths, ``height``, or URL digits). Scoped to
-        ``<!--[if mso]> … <![endif]-->`` blocks.
+        Seeds hardcode a full-bleed width of 600/640 as a ``width="…"``
+        attribute or a ``[max-]width:…px`` style. Only those two values are
+        touched (never column sub-widths, ``height``, or URL digits).
+
+        - ``<!--[if mso]>`` blocks: both forms become the container ``width``.
+          Outlook ignores ``max-width`` and honours the fixed width, so a 640
+          declaration inside a narrower container overflows (Mode D).
+        - Visible ``<table>`` tags, outside every Outlook-only block: a fixed
+          width becomes ``100%``, which fits whatever padded cell holds the
+          table (the document shell caps it at the container width), and
+          ``max-width`` becomes the container ``width``. ``<img>`` widths belong
+          to ``_fill_image_slot``.
         """
 
-        # Only rewrite within <!--[if mso]> ... <![endif]--> blocks.
-        def _replace_mso_width(match: re.Match[str]) -> str:
+        def _fit(match: re.Match[str]) -> str:
             block = match.group(0)
+            if block.startswith("<table"):
+                tag = re.sub(r'\bwidth="(?:600|640)"', 'width="100%"', block)
+                tag = re.sub(r"(?<![-\w])width:(\s*)(?:600|640)px", r"width:\g<1>100%", tag)
+                return re.sub(r"max-width:(\s*)(?:600|640)px", rf"max-width:\g<1>{width}px", tag)
             # A VML button's width is the design's, already clamped (CE-11).
-            if "<v:roundrect" in block:
+            if not block.startswith("<!--[if mso]>") or "<v:roundrect" in block:
                 return block
             # Attribute form: width="600" / width="640".
             block = re.sub(r'width="(?:600|640)"', f'width="{width}"', block)
@@ -2340,12 +2352,7 @@ class ComponentRenderer:
             )
             return block
 
-        return re.sub(
-            r"<!--\[if mso\]>.*?<!\[endif\]-->",
-            _replace_mso_width,
-            html_str,
-            flags=re.DOTALL,
-        )
+        return _OUTLOOK_ONLY_BLOCK_OR_TABLE_RE.sub(_fit, html_str)
 
     def _apply_column_width_fractions(self, html_str: str, match: ComponentMatch) -> str:
         """Rewrite column seed widths from measured design fractions (A8, 53 D2).
