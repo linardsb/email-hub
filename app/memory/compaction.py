@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
-
+from app.ai.protocols import Message
+from app.ai.registry import get_registry
+from app.ai.routing import resolve_model
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.core.poller import DataPoller
@@ -24,29 +25,20 @@ async def judge_functional_equivalence(memory_a: str, memory_b: str) -> bool:
     prompt = (
         "You are comparing two agent memory entries. Determine if they encode "
         "the same knowledge or intent, even if worded differently.\n\n"
-        f"Memory A: {memory_a[:500]}\n\n"
-        f"Memory B: {memory_b[:500]}\n\n"
+        f"Memory A: {memory_a}\n\n"
+        f"Memory B: {memory_b}\n\n"
         "Are these functionally equivalent (same knowledge/intent)? "
         "Reply with exactly 'YES' or 'NO'."
     )
 
     try:
-        from app.ai.providers.registry import get_registry  # type: ignore[import-not-found]
-        from app.ai.providers.types import Message  # type: ignore[import-not-found]
-        from app.ai.utils import resolve_model  # type: ignore[import-not-found]
-
-        ai_settings = get_settings()
-        registry: Any = get_registry()  # pyright: ignore[reportUnknownVariableType]
-        provider: Any = registry.get_llm(ai_settings.ai.provider)  # pyright: ignore[reportUnknownVariableType,reportUnknownMemberType]
-        model: Any = resolve_model("lightweight")  # pyright: ignore[reportUnknownVariableType]
-
-        response: Any = await provider.complete(  # pyright: ignore[reportUnknownVariableType,reportUnknownMemberType]
+        provider = get_registry().get_llm(get_settings().ai.provider)
+        response = await provider.complete(
             [Message(role="user", content=prompt)],
             temperature=0.0,
-            model=model,
+            model_override=resolve_model("lightweight"),
         )
-        answer: str = str(response.content).strip().upper()  # pyright: ignore[reportUnknownMemberType,reportUnknownArgumentType]
-        return bool(answer.startswith("YES"))
+        return response.content.strip().upper().startswith("YES")
     except Exception:
         logger.warning(
             "memory.intent_judge_failed",
@@ -58,7 +50,7 @@ async def judge_functional_equivalence(memory_a: str, memory_b: str) -> bool:
 
 
 class MemoryCompactionPoller(DataPoller):
-    """Periodically applies decay weights and compacts redundant memories."""
+    """Periodically ages memories and, when switched on, merges duplicates."""
 
     def __init__(self) -> None:
         super().__init__(

@@ -153,7 +153,7 @@ class MemoryService:
         return rates.get(phase, s.memory.default_decay_half_life_days)
 
     async def run_compaction(self) -> CompactionStats:
-        """Apply phase-aware decay and intent-aware merging."""
+        """Apply phase-aware decay and, when switched on, intent-aware merging."""
         start = time.monotonic()
 
         # Phase 1: Phase-aware decay
@@ -165,8 +165,10 @@ class MemoryService:
         )
         await self.db.commit()
 
-        # Phase 2: Intent-aware merging
-        intent_merged = await self._run_intent_merging()
+        # Phase 2: Intent-aware merging (opt-in)
+        intent_merged = 0
+        if settings.memory.intent_merging_enabled:
+            intent_merged = await self._run_intent_merging()
         if intent_merged > 0:
             await self.db.commit()
 
