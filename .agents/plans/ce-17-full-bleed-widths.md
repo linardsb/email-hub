@@ -44,11 +44,13 @@ Slate (case 9) renders 648px wide in a 640 viewport. `email-templates/components
 | # | Seam | Expected |
 |---|---|---|
 | T1 | `render_repeating_group`, container 640, two `col-icon` members | no fixed 600/640 on a visible table; each member's first table is `width="100%"` |
-| T2 | `render_section` `full-width-image`, container 640 and 700 | visible `max-width` and the Outlook ghost follow the container |
+| T2 | `render_section` `full-width-image`, container 700 | visible `max-width` follows the container |
 | T3 | `render_section` `col-icon`, container 600 | first visible table is `width="100%"` |
 | T4 | `render_section` `full-width-image`, image width override | image `max-width` equals the override |
 | T5 | `render_case`, every gated case, pinned image | PNG width equals the frame width |
-| T6 | `_fit_full_bleed_widths` on a `[if gte mso 9]` block | unchanged |
+| T6 | `render_section`, a 600px card in an unpadded 640 section, by both card routes | `width="600"`, `width:100%;max-width:600px` |
+| T7 | full converter, a pair of 600px and a pair of 560px images in an unpadded 640 frame | each image keeps its width as `max-width` and is centred |
+| T8 | `render_section`, a 560px image under a 600px one, container 600 | only the 560px image is centred |
 
 `test_640_outside_mso_block_untouched` pinned the opposite of Linards's first decision above; `test_visible_640_table_fits_its_box` replaces it.
 
@@ -65,6 +67,7 @@ Slate (case 9) renders 648px wide in a 640 viewport. `email-templates/components
 - Re-stamping the fidelity baseline.
 
 ## Amendments (2026-12-28, build)
-- **Stacked images.** Review found that a second full-width image in a section kept a 600px cap from `_stacked_image_row` (`component_matcher.py`) while the first now fills 640, so the two no longer lined up. The cap is now the image's own design width, as the primary image already had. `_card_image_row` shared the same rule and shares the fix.
+- **Stacked images.** Review found that a second full-width image in a section kept a 600px cap from `_stacked_image_row` (`component_matcher.py`) while the first now fills 640, so the two no longer lined up. The cap is now the image's own design width, as the primary image already had. `_card_image_row` keeps its own rule: a card's picture fills the card, so its 600px cap is simply dropped.
 - **Two-column article seeds.** `article-2`, `article-reverse` and `editorial-1` to `editorial-4` hold fixed 300px columns, so they still render 648 wide in a padded band (observed, before and after). New ledger entry: `ce-17-fixed-inner-columns-hold-band-table-open`.
-- **Design-set 600.** The pass runs after design values are filled in, so a card whose own design width is 600 also becomes 100%. In a padded band that removes a 648px scroll; in a 640 section with no recorded padding the card fills 640 instead of 600 (observed). 600px images there lose their 20px offset too, unless the image is alone in a full-width frame. New ledger entry: `ce-17-design-600-loses-margin-in-unpadded-640-section`. Running the pass before the fills was tried and dropped: it moves slate's section background onto the `col-icon` table, under dark text.
+- **Design-set widths (product review and review, fixed).** The pass runs after design values are filled in, so it also turned a card the design makes 600 wide into 100%: in an unpadded 640 section the card filled 640, and image stacks lost their 20px offset. Now a card the design sized (Rule 11: `align="center"` plus class `wf`, which no seed's full-bleed table has) keeps its width as `max-width` and still shrinks in a padded band. Images narrower than their section are centred (`_centre_narrow_images`). Two limits: cells of a split row are skipped, and in a 600 email pictures under 540px stay at the left, because case 8 must not change. Ledger: `ce-17-design-600-loses-margin-in-unpadded-640-section` is closed; `ce-17-stacked-image-alignment-not-recorded` holds what is left. Running the pass before the fills was tried and dropped: it moves slate's section background onto the `col-icon` table, under dark text.
+- **Tests trimmed (test check, fixed).** The `[if gte mso 9]` test is removed, and T2 renders once, at 700, without the Outlook ghost.
