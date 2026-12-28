@@ -1,12 +1,13 @@
 "use client";
 
-import { signIn } from "next-auth/react";
+import { getProviders, signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition } from "react";
 import { Loader2 } from "../../components/icons";
 import { z } from "zod";
 
 const subscribeNever = () => () => {};
+const requestFailed = { error: "RequestFailed", url: null };
 
 export default function LoginPage() {
   const router = useRouter();
@@ -50,13 +51,16 @@ export default function LoginPage() {
     const redirectTo = new URLSearchParams(window.location.search).get("callbackUrl") ?? "/";
 
     startTransition(async () => {
-      const result = await signIn("credentials", {
-        username,
-        password,
-        redirect: false,
-        redirectTo,
-        // Rejects when the connection drops; uncaught, that replaces this page with the error screen.
-      }).catch(() => ({ error: "RequestFailed", url: null }));
+      // signIn() reads the providers first and, when that read fails, leaves for Auth.js's error
+      // page itself. Reading them here keeps this page. A failed sign-in POST rejects instead.
+      const result = (await getProviders())
+        ? await signIn("credentials", {
+            username,
+            password,
+            redirect: false,
+            redirectTo,
+          }).catch(() => requestFailed)
+        : requestFailed;
 
       if (result?.error) {
         setError(

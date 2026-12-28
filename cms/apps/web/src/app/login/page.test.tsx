@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
-import { signIn } from "next-auth/react";
+import { getProviders, signIn } from "next-auth/react";
 import LoginPage from "./page";
 
 const push = vi.hoisted(() => vi.fn());
@@ -9,7 +9,7 @@ const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, refresh: vi.fn() }),
 }));
-vi.mock("next-auth/react", () => ({ signIn: vi.fn() }));
+vi.mock("next-auth/react", () => ({ getProviders: vi.fn(), signIn: vi.fn() }));
 
 describe("LoginPage before its scripts load", () => {
   it("the server-rendered login form never submits credentials in the URL", () => {
@@ -37,6 +37,9 @@ function submitLogin() {
 describe("LoginPage sign-in", () => {
   beforeEach(() => {
     push.mockClear();
+    vi.mocked(getProviders).mockResolvedValue(
+      {} as NonNullable<Awaited<ReturnType<typeof getProviders>>>,
+    );
   });
 
   // Auth.js limits redirectTo to this site and returns it on its own origin (AUTH_URL),
@@ -79,12 +82,24 @@ describe("LoginPage sign-in", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("keeps the form and says to try again when signIn rejects", async () => {
+  it("says to try again when signIn rejects", async () => {
     vi.mocked(signIn).mockRejectedValue(new TypeError("Failed to fetch"));
     submitLogin();
 
     expect(await screen.findByText("Sign-in failed. Please try again.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign In" })).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  // signIn() would leave for Auth.js's error page itself; here it never settles.
+  it("stays on the page and says to try again when the providers cannot be read", async () => {
+    vi.mocked(getProviders).mockResolvedValue(null);
+    vi.mocked(signIn)
+      .mockClear()
+      .mockReturnValue(new Promise(() => {}));
+    submitLogin();
+
+    expect(await screen.findByText("Sign-in failed. Please try again.")).toBeInTheDocument();
+    expect(signIn).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
   });
 });

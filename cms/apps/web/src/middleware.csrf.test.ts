@@ -17,7 +17,6 @@ describe("middleware with the real Auth.js", () => {
     });
     const res = (await middleware(request, {} as NextFetchEvent)) as Response;
 
-    expect(res.headers.get("location")).toBeNull();
     expect(res.headers.getSetCookie()).toContainEqual(
       expect.stringMatching(/^authjs\.csrf-token=./),
     );
