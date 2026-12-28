@@ -9,6 +9,8 @@ from dataclasses import dataclass
 
 import nh3
 
+from app.shared.html import find_doctype
+
 # ── HTML extraction from LLM responses ──
 
 # ── Confidence extraction from LLM output ──
@@ -276,10 +278,6 @@ PROFILES: dict[str, SanitizationProfile] = {
 }
 
 # Regex to extract document structure — nh3 is a fragment sanitizer and strips these
-# DOCTYPE must appear at (or near) the document start; anchor with ^ and apply via
-# re.match on a bounded prefix so CodeQL's polynomial-redos concern (repeated
-# "<!doctype" tokens at every offset) can't trigger.
-_DOCTYPE_RE = re.compile(r"^\s*(<!DOCTYPE[^>]*>)\s*", re.IGNORECASE)
 _HTML_OPEN_RE = re.compile(r"(<html\b[^>]*>)", re.IGNORECASE)
 _HEAD_RE = re.compile(r"(<head\b[^>]*>)(.*?)(</head\s*>)", re.DOTALL | re.IGNORECASE)
 _BODY_OPEN_RE = re.compile(r"(<body\b[^>]*>)", re.IGNORECASE)
@@ -380,6 +378,11 @@ def sanitize_html_xss(html: str, profile: str = "default") -> str:
     Preserves document structure (DOCTYPE, html, head, body) since nh3 is a
     fragment sanitizer that strips document-level tags.
 
+    A doctype is kept when it stands before ``<html>`` (comments may precede it),
+    or at the start of a document that has no ``<html>``. A kept doctype is emitted
+    first; everything else before ``<html>``, leading comments included, is cleaned
+    by nh3 and emitted after it. Without a doctype that text is dropped.
+
     Args:
         html: HTML string to sanitize.
         profile: Sanitization profile name (matches agent_name). Defaults to "default".
@@ -413,11 +416,18 @@ def sanitize_html_xss(html: str, profile: str = "default") -> str:
     # nh3 is a fragment sanitizer — it strips <!DOCTYPE>, <html>, <head>, <body>.
     # Email templates are full documents, so we extract the document shell,
     # sanitize head and body content separately, then reassemble.
-    doctype_m = _DOCTYPE_RE.search(html)
     html_open_m = _HTML_OPEN_RE.search(html)
     head_m = _HEAD_RE.search(html)
     body_open_m = _BODY_OPEN_RE.search(html)
     body_close_m = _BODY_CLOSE_RE.search(html)
+    doctype_m = find_doctype(html)
+    # Keep a doctype before <html>, or at the start when there is no <html>.
+    if doctype_m and (
+        html_open_m.start() < doctype_m.start()
+        if html_open_m
+        else html[: doctype_m.start()].strip()
+    ):
+        doctype_m = None
 
     is_full_document = doctype_m or (html_open_m and body_open_m)
 
@@ -430,8 +440,20 @@ def sanitize_html_xss(html: str, profile: str = "default") -> str:
     # Reassemble document from parts
     parts: list[str] = []
     if doctype_m:
-        parts.append(doctype_m.group(1))
+        # Emit raw only what a browser parses as the doctype (up to its first ">"):
+        # an "[...]" entity part may hold markup.
+        doctype_end = html.index(">", doctype_m.start()) + 1
+        parts.append(html[doctype_m.start() : doctype_end])
         parts.append("\n")
+        if html_open_m:
+            prologue_end = html_open_m.start()
+        else:
+            prologue_end = min((m.start() for m in (head_m, body_open_m) if m), default=len(html))
+        prologue = html[: doctype_m.start()] + html[doctype_end:prologue_end]
+        prologue = _nh3_clean(prologue, profile=p).strip()
+        if prologue:
+            parts.append(prologue)
+            parts.append("\n")
     if html_open_m:
         parts.append(html_open_m.group(1))
         parts.append("\n")
