@@ -10,6 +10,7 @@ from typing import Any
 
 from app.core.logging import get_logger
 from app.design_sync.component_matcher import (
+    _STACK_NATURAL_WIDTH_MAX,
     ComponentMatch,
     SlotFill,
     TokenOverride,
@@ -189,6 +190,24 @@ _TEXT_SLOT_HB_STYLE_RE = re.compile(
 _PADDING_SHORTHAND_VALUE_RE = re.compile(r"padding\s*:\s*([^;\"]+)")
 
 
+def _images_fill_section(section: EmailSection, container_width: int) -> bool:
+    """Whether every image spans the section's content box, so its place is known.
+
+    The converter records no x for an image, so one with room beside it could sit
+    anywhere. In a 600 email, a stack with an image below the stacked-image pin
+    keeps its output. ``render_peel_row`` sizes the cells of a split row, so the
+    container says nothing about them.
+    """
+    widths = [img.width for img in section.images if img.width]
+    if container_width <= 600 and len(widths) > 1 and min(widths) < _STACK_NATURAL_WIDTH_MAX:
+        return False
+    if section.peel_row_id is not None:
+        return True
+    left = 0 if section.padding_left is None else section.padding_left
+    right = 0 if section.padding_right is None else section.padding_right
+    return all(width > container_width - left - right - 1 for width in widths)
+
+
 def _section_has_explicit_h_padding(section: EmailSection) -> bool:
     """True when the design supplied left/right padding for the section (G2, M9).
 
@@ -293,6 +312,16 @@ _VML_CTA_ANCHOR_RE = re.compile(
 _COMMENT_SPAN_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _TABLE_TAG_RE = re.compile(r"<(/?)table\b[^>]*>")
 _OUTLOOK_ONLY_BLOCK_RE = re.compile(r"<!--\[if (?!!)[^\]]*mso[^\]]*\]>.*?<!\[endif\]-->", re.DOTALL)
+# An Outlook-only block matches whole, so a ``<table>`` match is a visible one.
+_OUTLOOK_ONLY_BLOCK_OR_TABLE_RE = re.compile(
+    rf"{_OUTLOOK_ONLY_BLOCK_RE.pattern}|<table\b[^>]*>", re.DOTALL
+)
+# Rule 11 sizes a card from the design and marks it ``align`` + ``wf``; no seed the
+# matcher picks has a full-bleed table with both.
+_DESIGN_CARD_RE = re.compile(
+    r'(?=[^>]*\balign="center")(?=[^>]*\bclass="(?:[^"]*\s)?wf[\s"])'
+    r'[^>]*(?:\bwidth="|[\s";]width:\s*)(600|640)(?!\d)'
+)
 _NON_MSO_MARKER_RE = re.compile(r"<!--\[if !mso\]><!-->|<!--<!\[endif\]-->")
 _NON_MSO_SPAN_RE = re.compile(r"<!--\[if !mso\]><!-->.*?<!--<!\[endif\]-->", re.DOTALL)
 _TWIN_TEXT_COLOR_RE = re.compile(r"(?<!-)color:\s*(#[0-9a-fA-F]{3,6})\b")
@@ -810,8 +839,15 @@ class ComponentRenderer:
         # 2a. CE-11: a design-driven VML twin for every surviving template CTA.
         result_html = self._apply_vml_buttons(result_html, match)
 
-        # 3. Update MSO table widths to match container width
-        result_html = self._update_mso_widths(result_html, self._container_width)
+        # 3. Fit full-bleed table widths to the container and the box they sit in.
+        # Images that leave room beside them keep the seed's centred 600 box.
+        stacks_images = match.component_slug in ("full-width-image", "logo-header")
+        images_fill = _images_fill_section(match.section, self._container_width)
+        result_html = self._fit_full_bleed_widths(
+            result_html, self._container_width, keep_cap=stacks_images and not images_fill
+        )
+        if stacks_images and images_fill and len(match.section.images) > 1:
+            result_html = self._pad_stacked_image_cells(result_html, match.section)
 
         # 3b. A8 (Phase 53 D2): per-column widths from measured design fractions
         result_html = self._apply_column_width_fractions(result_html, match)
@@ -2311,23 +2347,39 @@ class ComponentRenderer:
         result = self._PLACEHOLDER_IMG_RE.sub("", result)
         return self._PLACEHOLDER_HREF_RE.sub(r'\1=""', result)
 
-    def _update_mso_widths(self, html_str: str, width: int) -> str:
-        """Clamp MSO conditional table widths to the container width.
+    def _fit_full_bleed_widths(self, html_str: str, width: int, *, keep_cap: bool = False) -> str:
+        """Fit a seed's full-bleed (600/640) table widths to where it renders.
 
-        Ghost tables and some seeds hardcode a full-bleed width of 600/640
-        — as a ``width="…"`` attribute or a ``[max-]width:…px`` style. Outlook
-        ignores ``max-width`` and honours the fixed width, so a 640 declaration
-        inside a narrower container overflows (Mode D). Rewrite both forms to
-        the container ``width``; only the full-bleed values 600/640 are touched
-        (never column sub-widths, ``height``, or URL digits). Scoped to
-        ``<!--[if mso]> … <![endif]-->`` blocks.
+        Seeds hardcode a full-bleed width of 600/640 as a ``width="…"``
+        attribute or a ``[max-]width:…px`` style. Only those two values are
+        touched (never column sub-widths, ``height``, or URL digits).
+
+        - ``<!--[if mso]>`` blocks: both forms become the container ``width``.
+          Outlook ignores ``max-width`` and honours the fixed width, so a 640
+          declaration inside a narrower container overflows (Mode D).
+        - Visible ``<table>`` tags, outside every Outlook-only block: a fixed
+          width becomes ``100%``, so the table takes the width of the padded cell
+          that holds it unless fixed columns inside hold it open (the document
+          shell caps it at the container width), and ``max-width`` becomes the
+          container ``width`` unless ``keep_cap``. ``<img>`` widths belong to ``_fill_image_slot``.
+        - A card the design sized (Rule 11) keeps that width as its cap.
         """
 
-        # Only rewrite within <!--[if mso]> ... <![endif]--> blocks.
-        def _replace_mso_width(match: re.Match[str]) -> str:
+        def _fit(match: re.Match[str]) -> str:
             block = match.group(0)
+            if block.startswith("<table"):
+                if card := _DESIGN_CARD_RE.search(block):
+                    cap = card.group(1)
+                    tag = re.sub(r'\bwidth="[^"]*"', f'width="{cap}"', block)
+                    tag = re.sub(r"(?<![-\w])width:\s*(?:600|640)px;?", "", tag)
+                    return tag.replace('style="', f'style="width:100%;max-width:{cap}px;', 1)
+                tag = re.sub(r'\bwidth="(?:600|640)"', 'width="100%"', block)
+                tag = re.sub(r"(?<![-\w])width:(\s*)(?:600|640)px", r"width:\g<1>100%", tag)
+                if keep_cap:
+                    return tag
+                return re.sub(r"max-width:(\s*)(?:600|640)px", rf"max-width:\g<1>{width}px", tag)
             # A VML button's width is the design's, already clamped (CE-11).
-            if "<v:roundrect" in block:
+            if not block.startswith("<!--[if mso]>") or "<v:roundrect" in block:
                 return block
             # Attribute form: width="600" / width="640".
             block = re.sub(r'width="(?:600|640)"', f'width="{width}"', block)
@@ -2340,12 +2392,26 @@ class ComponentRenderer:
             )
             return block
 
-        return re.sub(
-            r"<!--\[if mso\]>.*?<!\[endif\]-->",
-            _replace_mso_width,
-            html_str,
-            flags=re.DOTALL,
-        )
+        return _OUTLOOK_ONLY_BLOCK_OR_TABLE_RE.sub(_fit, html_str)
+
+    def _pad_stacked_image_cells(self, html_str: str, section: EmailSection) -> str:
+        """Give every image cell the section's side padding.
+
+        The ``_cell`` override reaches the first ``<td>`` only. In the two seeds
+        that stack images full width, every styled ``<td>`` holds an image.
+        """
+
+        def _pad(match: re.Match[str]) -> str:
+            style = match.group(2)
+            for prop in ("padding_right", "padding_left"):
+                value = getattr(section, prop)
+                if value:
+                    style = self._upsert_style_decl(
+                        style, prop.replace("_", "-"), f"{int(value)}px"
+                    )
+            return match.group(1) + style
+
+        return re.sub(r'(<td\b[^>]*\bstyle=")([^"]*)', _pad, html_str)
 
     def _apply_column_width_fractions(self, html_str: str, match: ComponentMatch) -> str:
         """Rewrite column seed widths from measured design fractions (A8, 53 D2).
