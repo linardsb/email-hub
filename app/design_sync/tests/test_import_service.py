@@ -11,9 +11,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.agents.scaffolder.prompt import build_design_context_section
 from app.ai.agents.scaffolder.schemas import ScaffolderRequest, ScaffolderResponse
-from app.design_sync.exceptions import ImportNotFoundError, ImportStateError
+from app.core.config import get_settings
+from app.design_sync.assets import fill_image_urls
+from app.design_sync.converter_service import ConversionResult
+from app.design_sync.dsl.tests.test_builder import image, in_column, structure, text
+from app.design_sync.email_design_document import EmailDesignDocument
+from app.design_sync.exceptions import (
+    ImportNotFoundError,
+    ImportStateError,
+    MjmlCompileError,
+)
 from app.design_sync.import_service import DesignImportService
-from app.design_sync.protocol import DesignNodeType
+from app.design_sync.protocol import DesignNodeType, ExtractedTokens
 from app.design_sync.repository import DesignSyncRepository
 from app.design_sync.schemas import (
     AnalyzedSectionResponse,
@@ -27,6 +36,19 @@ from app.design_sync.schemas import (
 )
 from app.design_sync.services._context import DesignSyncContext
 from app.design_sync.services.import_service import ImportRequestService
+
+# maap's footer as the sidecar returns it, shortened: a black band around one column,
+# with a heading as the MJML templates write one.
+COMPILED_MJML = (
+    '<div  style="background:#000000;background-color:#000000;margin:0px auto;max-width:600px;">'
+    '<table align="center" style="background:#000000;background-color:#000000;width:100%;">'
+    '<tbody><tr><td style="direction:ltr;font-size:0px;text-align:center;">'
+    '<div class="mj-column-px-512 mj-outlook-group-fix" style="font-size:0px;text-align:left;'
+    'display:inline-block;vertical-align:middle;width:100%;">'
+    '<table width="100%"><tbody><tr><td>{heading}'
+    '<a href="#" style="color:{link};">unsubscribe here</a>'
+    "</td></tr></tbody></table></div></td></tr></tbody></table></div>"
+)
 
 
 def _make_user(user_id: int = 1, role: str = "developer") -> MagicMock:
@@ -384,9 +406,7 @@ class TestDesignImportServiceOrchestrator:
 
     def test_fill_image_urls_single(self) -> None:
         html = '<img src="" alt="Logo" data-node-id="1:2" width="200" style="display:block;" />'
-        filled = DesignImportService._fill_image_urls(
-            html, {"1:2": "/api/v1/design-sync/assets/5/1_2.png"}
-        )
+        filled = fill_image_urls(html, {"1:2": "/api/v1/design-sync/assets/5/1_2.png"})
         assert 'src="/api/v1/design-sync/assets/5/1_2.png"' in filled
         assert 'src=""' not in filled
 
@@ -396,7 +416,7 @@ class TestDesignImportServiceOrchestrator:
             '<img src="" alt="Hero" data-node-id="3:4" width="600" />'
         )
         urls = {"1:2": "/assets/1_2.png", "3:4": "/assets/3_4.png"}
-        filled = DesignImportService._fill_image_urls(html, urls)
+        filled = fill_image_urls(html, urls)
         assert 'src="/assets/1_2.png"' in filled
         assert 'src="/assets/3_4.png"' in filled
         assert 'src=""' not in filled
@@ -404,21 +424,19 @@ class TestDesignImportServiceOrchestrator:
     def test_fill_image_urls_unmatched_preserved(self) -> None:
         """Images without a matching node_id in the map keep src=""."""
         html = '<img src="" alt="Unknown" data-node-id="9:9" width="100" />'
-        filled = DesignImportService._fill_image_urls(html, {"1:2": "/assets/1_2.png"})
+        filled = fill_image_urls(html, {"1:2": "/assets/1_2.png"})
         assert 'src=""' in filled
 
     def test_fill_image_urls_non_self_closing(self) -> None:
         """img tags without trailing slash should also be matched."""
         html = '<img src="" alt="Logo" data-node-id="1:2" width="200">'
-        filled = DesignImportService._fill_image_urls(
-            html, {"1:2": "/api/v1/design-sync/assets/5/1_2.png"}
-        )
+        filled = fill_image_urls(html, {"1:2": "/api/v1/design-sync/assets/5/1_2.png"})
         assert 'src="/api/v1/design-sync/assets/5/1_2.png"' in filled
         assert 'src=""' not in filled
 
     def test_fill_image_urls_empty_map(self) -> None:
         html = '<img src="" alt="Logo" data-node-id="1:2" width="200" />'
-        filled = DesignImportService._fill_image_urls(html, {})
+        filled = fill_image_urls(html, {})
         assert filled == html
 
     def test_fix_orphaned_footer_moves_content_inside(self) -> None:
@@ -793,6 +811,138 @@ class TestDesignImportServiceOrchestrator:
         from_json_mock.assert_called_once()
         assert from_json_mock.call_args.args[-1] == snap.document_json
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("flag", "refetched"), [(True, True), (False, False)], ids=["dsl on", "dsl off"]
+    )
+    async def test_run_conversion_mjml_refetches_a_stored_document_for_the_dsl(
+        self,
+        mock_db: AsyncMock,
+        mock_repo: AsyncMock,
+        mock_design_service: AsyncMock,
+        monkeypatch: pytest.MonkeyPatch,
+        flag: bool,
+        refetched: bool,
+    ) -> None:
+        """A stored v1 document has no tree: the DSL flag takes the re-fetch path (CE-19, N2)."""
+        monkeypatch.setattr(get_settings().design_sync, "dsl_compiler_enabled", flag)
+        tree = structure(in_column(image("i", (0, 0, 600, 100)), text("t", (0, 100, 600, 50))))
+        stored = EmailDesignDocument.from_legacy(tree, ExtractedTokens())
+
+        design_import = _make_import(status="converting")
+        design_import.selected_node_ids = []  # whole-file import
+        conn = _make_connection()
+        conn.config_json = None
+        mock_repo.get_import_with_assets.return_value = design_import
+        mock_repo.get_connection.return_value = conn
+        mock_repo.get_import.return_value = design_import
+        mock_repo.get_latest_snapshot.return_value = MagicMock(document_json=stored.to_json())
+
+        section = MagicMock(section_type="content")
+        section.images = [MagicMock(node_id="i", export_node_id=None)]
+        layout = MagicMock(sections=[section], file_name="Design.fig")
+        mock_design_service.analyze_layout.return_value = layout
+        mock_design_service.get_tokens.return_value = MagicMock(colors=[], typography=[])
+        mock_design_service.get_design_structure.return_value = tree
+        assets = MagicMock(assets=[MagicMock(node_id="i", filename="i.png")])
+
+        svc = DesignImportService(user=_make_user())
+        mock_ctx = AsyncMock()
+        mock_ctx.__aenter__ = AsyncMock(return_value=mock_db)
+        mock_ctx.__aexit__ = AsyncMock(return_value=False)
+        module = "app.design_sync.import_service"
+        with (
+            patch(f"{module}.get_scoped_db_context", return_value=mock_ctx),
+            patch(f"{module}.DesignSyncRepository", return_value=mock_repo),
+            patch(f"{module}.TokenConversionService", return_value=mock_design_service),
+            patch(f"{module}.AssetsService", return_value=mock_design_service),
+            patch.object(svc, "_resolve_local_assets", return_value=assets),
+            patch.object(svc, "_create_template", return_value=42),
+            patch(
+                "app.design_sync.converter_service.DesignConverterService.convert_document_mjml",
+                AsyncMock(return_value=ConversionResult(html="<table></table>", sections_count=1)),
+            ) as convert,
+        ):
+            await svc.run_conversion(design_import.id, run_qa=False, output_format="mjml")
+
+        convert.assert_awaited_once()
+        assert convert.await_args is not None
+        converted = convert.await_args.args[0]
+        assert convert.await_args.kwargs["image_urls"] == {
+            "i": "/api/v1/design-sync/assets/1/i.png"
+        }
+        assert mock_design_service.get_design_structure.await_count == int(refetched)
+        assert converted.version == ("2.0" if refetched else "1.0")
+        assert bool(converted.body) is refetched
+        assert mock_repo.update_import_status.call_args_list[-1].args[1] == "completed"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("convert", "stored"),
+        [
+            (
+                AsyncMock(
+                    return_value=ConversionResult(
+                        html=COMPILED_MJML.format(
+                            heading='<h2 style="margin:0;">Hi</h2>', link="#222222"
+                        ),
+                        sections_count=1,
+                    )
+                ),
+                COMPILED_MJML.format(heading="Hi", link="#ffffff"),
+            ),
+            (AsyncMock(side_effect=MjmlCompileError("no sidecar")), '<table><tr><td style="">Hi'),
+        ],
+        ids=["compiled MJML keeps its column divs", "Scaffolder fallback loses its web tags"],
+    )
+    async def test_run_conversion_mjml_sanitises_only_what_mjml_did_not_compile(
+        self,
+        mock_db: AsyncMock,
+        mock_repo: AsyncMock,
+        mock_design_service: AsyncMock,
+        convert: AsyncMock,
+        stored: str,
+    ) -> None:
+        """Column classes and dark fills reach the template; dark text on them is fixed (CE-19)."""
+        tree = structure(in_column(text("t", (0, 0, 600, 50))))
+        document = EmailDesignDocument.from_legacy(tree, ExtractedTokens())
+        design_import = _make_import(status="converting")
+        design_import.selected_node_ids = []  # whole-file import
+        conn = _make_connection()
+        conn.config_json = None
+        mock_repo.get_import_with_assets.return_value = design_import
+        mock_repo.get_connection.return_value = conn
+        mock_repo.get_import.return_value = design_import
+        mock_repo.get_latest_snapshot.return_value = MagicMock(document_json=document.to_json())
+        mock_design_service.analyze_layout.return_value = MagicMock(sections=[], file_name="D")
+        mock_design_service.get_tokens.return_value = MagicMock(colors=[], typography=[])
+        scaffolded = ScaffolderResponse(
+            html='<table><tr><td style=""><p>Hi</p></td></tr></table>', model="t", confidence=0.9
+        )
+
+        svc = DesignImportService(user=_make_user())
+        mock_ctx = AsyncMock()
+        mock_ctx.__aenter__ = AsyncMock(return_value=mock_db)
+        mock_ctx.__aexit__ = AsyncMock(return_value=False)
+        module = "app.design_sync.import_service"
+        with (
+            patch(f"{module}.get_scoped_db_context", return_value=mock_ctx),
+            patch(f"{module}.DesignSyncRepository", return_value=mock_repo),
+            patch(f"{module}.TokenConversionService", return_value=mock_design_service),
+            patch(f"{module}.AssetsService", return_value=mock_design_service),
+            patch.object(svc, "_call_scaffolder", return_value=scaffolded),
+            patch.object(svc, "_create_template", return_value=42) as create,
+            patch(
+                "app.design_sync.converter_service.DesignConverterService.convert_document_mjml",
+                convert,
+            ),
+        ):
+            await svc.run_conversion(design_import.id, run_qa=False, output_format="mjml")
+
+        create.assert_awaited_once()
+        assert create.await_args is not None
+        assert create.await_args.kwargs["html"].startswith(stored)
+
     def test_placeholder_images_replaced_broad(self) -> None:
         """images.placeholder.com URL should be replaced by asset URL."""
         html = '<img src="https://images.placeholder.com/600x400" alt="Hero" />'
@@ -892,6 +1042,15 @@ class TestDesignImportServiceOrchestrator:
         fixed = DesignImportService._fix_text_contrast(html)
         assert "color:#000000;border:2px solid #000000" in fixed
         assert "color:#ffffff;border" not in fixed.lower()
+
+    def test_contrast_fix_outlook_button_judged_by_its_own_fill(self) -> None:
+        """The label of a white Outlook button on a dark band stays dark (case 7)."""
+        html = (
+            '<table style="background-color:#1a1a2e;"><tr><td><!--[if mso]>'
+            '<v:roundrect strokecolor="#000000" fillcolor="#ffffff">'
+            '<center style="color:#000000;">Shop</center></v:roundrect><![endif]--></td></tr></table>'
+        )
+        assert DesignImportService._fix_text_contrast(html) == html
 
     def test_contrast_fix_dark_button_own_bg_still_corrected(self) -> None:
         """Dark-on-dark text inside a button's OWN dark background is fixed."""

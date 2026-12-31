@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -23,6 +24,7 @@ from app.design_sync.mjml_template_engine import (
     build_template_context,
     get_engine,
     inject_section_markers,
+    render_shell,
 )
 from app.design_sync.protocol import (
     DesignFileStructure,
@@ -419,6 +421,7 @@ class DesignConverterService:
         connection_id: str | None = None,
         design_screenshots: dict[str, bytes] | None = None,
         global_design_image: bytes | None = None,
+        image_urls: dict[str, str] | None = None,
     ) -> ConversionResult:
         """Convert an EmailDesignDocument into email HTML via MJML.
 
@@ -427,6 +430,10 @@ class DesignConverterService:
         fall back to the recursive converter on compilation failure —
         callers should use ``convert_mjml()`` (the shim) if they need
         that fallback.
+
+        With ``DESIGN_SYNC__DSL_COMPILER_ENABLED`` and a document that has a
+        ``body`` tree, the MJML comes from the DSL compiler instead of the
+        templates (CE-19). Only that path reads ``image_urls``.
         """
         from app.design_sync.token_transforms import validate_and_transform
 
@@ -441,14 +448,24 @@ class DesignConverterService:
             logger.warning("design_sync.convert_document_mjml_no_sections")
             return ConversionResult(html="", sections_count=0, warnings=["No sections found"])
 
-        result = await self._convert_mjml_from_layout(
-            layout=layout,
-            tokens=tokens,
-            warnings=warnings,
-            container_width=container_width,
-            target_clients=target_clients,
-            connection_id=connection_id,
-        )
+        if get_settings().design_sync.dsl_compiler_enabled and document.body:
+            result = await self._convert_mjml_from_tree(
+                document,
+                layout=layout,
+                tokens=tokens,
+                warnings=warnings,
+                target_clients=target_clients,
+                image_urls=image_urls or {},
+            )
+        else:
+            result = await self._convert_mjml_from_layout(
+                layout=layout,
+                tokens=tokens,
+                warnings=warnings,
+                container_width=container_width,
+                target_clients=target_clients,
+                connection_id=connection_id,
+            )
         return await self._apply_verification(
             result,
             design_screenshots or {},
@@ -509,6 +526,51 @@ class DesignConverterService:
             section_templates=result.section_templates,
         )
 
+    async def _convert_mjml_from_tree(
+        self,
+        document: EmailDesignDocument,
+        *,
+        layout: DesignLayoutDescription,
+        tokens: ExtractedTokens,
+        warnings: list[str],
+        target_clients: list[str] | None,
+        image_urls: dict[str, str],
+    ) -> ConversionResult:
+        """Compile the document's DSL tree to MJML, then to HTML via the sidecar (CE-19).
+
+        No section cache: its key covers what the templates render, not the tree.
+        """
+        from app.design_sync.dsl.compiler import compile_tree
+
+        compiled = compile_tree(document, image_urls=image_urls)
+        ctx = build_template_context(tokens, container_width=document.layout.container_width)
+        mjml = render_shell(compiled.mjml, ctx, preheader=_preheader_text(layout))
+        compile_result = await self.compile_mjml(mjml, target_clients=target_clients)
+        warnings.extend(f"{w.code} {w.node_id}: {w.detail}" for w in compiled.warnings)
+        warnings.extend(_mjml_issues(compile_result))
+        html = link_unsubscribe_text(compile_result.html)
+        section_count = len(compiled.section_node_ids)
+        logger.info(
+            "design_sync.dsl_conversion_completed",
+            sections=section_count,
+            html_bytes=len(html.encode()),
+            build_time_ms=compile_result.build_time_ms,
+            errors=len(compile_result.errors),
+            warnings=dict(Counter(w.code for w in compiled.warnings)),
+        )
+        return ConversionResult(
+            html=html,
+            sections_count=section_count,
+            warnings=warnings,
+            layout=layout,
+            section_node_ids=compiled.section_node_ids,
+            quality_warnings=run_quality_contracts(
+                html,
+                input_section_count=section_count,
+                input_button_count=sum(len(s.buttons) for s in layout.sections),
+            ),
+        )
+
     async def _convert_mjml_from_layout(
         self,
         *,
@@ -558,11 +620,7 @@ class DesignConverterService:
 
         engine = get_engine()
         ctx = build_template_context(tokens, container_width=container_width)
-        preheader = ""
-        for s in layout.sections:
-            if s.section_type == EmailSectionType.PREHEADER and s.texts:
-                preheader = s.texts[0].content
-                break
+        preheader = _preheader_text(layout)
         body_sections = [s for s in layout.sections if s.section_type != EmailSectionType.PREHEADER]
         mjml_str = engine.render_email(
             body_sections,
@@ -572,12 +630,7 @@ class DesignConverterService:
         logger.info("design_sync.mjml_template_rendered", sections=len(body_sections))
         compile_result = await self.compile_mjml(mjml_str, target_clients=target_clients)
 
-        if compile_result.errors:
-            error_msgs = [e.message for e in compile_result.errors]
-            warnings.append(
-                f"MJML had {len(compile_result.errors)} validation issues: "
-                + "; ".join(error_msgs[:3])
-            )
+        warnings.extend(_mjml_issues(compile_result))
 
         compiled_html = link_unsubscribe_text(inject_section_markers(compile_result.html, layout))
 
@@ -1405,6 +1458,22 @@ class DesignConverterService:
                 if fill.get("fill-color"):
                     return str(fill["fill-color"])
         return None
+
+
+def _preheader_text(layout: DesignLayoutDescription) -> str:
+    """The first preheader section's text, or an empty string."""
+    for section in layout.sections:
+        if section.section_type == EmailSectionType.PREHEADER and section.texts:
+            return section.texts[0].content
+    return ""
+
+
+def _mjml_issues(result: MjmlCompileResult) -> list[str]:
+    """The sidecar's validation errors as one warning, or none."""
+    if not result.errors:
+        return []
+    first = "; ".join(e.message for e in result.errors[:3])
+    return [f"MJML had {len(result.errors)} validation issues: {first}"]
 
 
 # Backward-compatible alias

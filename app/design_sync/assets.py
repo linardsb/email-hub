@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,26 @@ _OVERSIZE_WARN_BYTES = 200_000
 def _sanitize_node_id(node_id: str) -> str:
     """Convert Figma node ID (e.g. '1:2') to filesystem-safe string ('1_2')."""
     return node_id.replace(":", "_")
+
+
+def fill_image_urls(html_str: str, image_urls: Mapping[str, str]) -> str:
+    """Fill image src attributes in converter HTML using data-node-id → URL mapping.
+
+    The Penpot converter and the DSL's raw rows emit ``<img src="" ...
+    data-node-id="X">`` tags. This function matches each tag's node ID against the
+    asset URLs and fills in the ``src`` attribute.
+    """
+    for node_id, url in image_urls.items():
+        escaped_id = re.escape(node_id)
+        # Match entire <img> tag containing this data-node-id, then replace src=""
+        # Handle both self-closing (/>) and non-self-closing (>) img tags
+        pattern = rf'(<img\s[^>]*data-node-id="{escaped_id}"[^>]*/?>)'
+
+        def _replace_src(m: re.Match[str], _url: str = url) -> str:
+            return m.group(0).replace('src=""', f'src="{_url}"', 1)
+
+        html_str = re.sub(pattern, _replace_src, html_str)
+    return html_str
 
 
 def _get_storage_dir(connection_id: int) -> Path:

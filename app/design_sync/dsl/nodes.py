@@ -70,8 +70,19 @@ class DividerStyle(StrEnum):
 Padding = tuple[int, int, int, int]
 """(top, right, bottom, left) px."""
 
+
 Radius = int | tuple[int, int, int, int]
 """Scalar px, or per-corner (tl, tr, br, bl) px."""
+
+
+@dataclass(frozen=True)
+class DslWarning:
+    """Something the tree or the MJML could not carry as designed (spec S2 codes)."""
+
+    code: str
+    node_id: str
+    detail: str
+
 
 _GENERIC_FAMILIES = frozenset(c.value for c in FontCategory)
 
@@ -97,6 +108,10 @@ def _four(value: list[object]) -> tuple[int, int, int, int]:
     if len(value) != 4:
         raise ValueError(f"expected 4 values, got {len(value)}")
     return (_px(value[0]), _px(value[1]), _px(value[2]), _px(value[3]))
+
+
+def _opt_four(value: list[object] | None) -> tuple[int, int, int, int] | None:
+    return _four(value) if value is not None else None
 
 
 def _opt_sizing(value: str | None) -> Sizing | None:
@@ -140,13 +155,12 @@ class ContainerStyle:
             radius = (
                 _four(cast("list[object]", radius)) if isinstance(radius, list) else _px(radius)
             )
-        padding = data.get("padding")
         vertical_align = data.get("vertical_align")
         background_image = data.get("background_image")
         return cls(
             background_color=data.get("background_color"),
             radius=radius,
-            padding=_four(padding) if padding is not None else None,
+            padding=_opt_four(data.get("padding")),
             vertical_align=VerticalAlign(vertical_align) if vertical_align is not None else None,
             sizing=_opt_sizing(data.get("sizing")),
             full_width=data.get("full_width", False),
@@ -184,6 +198,7 @@ class TextNode(_Node):
     text: DocumentText
     role: TextRole
     font_stack: tuple[str, ...]
+    padding: Padding | None = None
 
     def __post_init__(self) -> None:
         if not self.font_stack or self.font_stack[-1] not in _GENERIC_FAMILIES:
@@ -196,6 +211,8 @@ class TextNode(_Node):
         d["text"] = self.text.to_json()
         d["role"] = self.role.value
         d["font_stack"] = list(self.font_stack)
+        if self.padding is not None:
+            d["padding"] = list(self.padding)
         return d
 
     @classmethod
@@ -206,6 +223,7 @@ class TextNode(_Node):
             text=DocumentText.from_json(data["text"]),
             role=TextRole(data["role"]),
             font_stack=tuple(data["font_stack"]),
+            padding=_opt_four(data.get("padding")),
         )
 
 
@@ -216,6 +234,7 @@ class ImageNode(_Node):
     alt: str
     href: str | None = None
     sizing: Sizing | None = None
+    padding: Padding | None = None
 
     def to_json(self) -> dict[str, Any]:
         d = self._head()
@@ -225,6 +244,8 @@ class ImageNode(_Node):
             d["href"] = self.href
         if self.sizing is not None:
             d["sizing"] = self.sizing.value
+        if self.padding is not None:
+            d["padding"] = list(self.padding)
         return d
 
     @classmethod
@@ -236,6 +257,7 @@ class ImageNode(_Node):
             alt=data["alt"],
             href=data.get("href"),
             sizing=_opt_sizing(data.get("sizing")),
+            padding=_opt_four(data.get("padding")),
         )
 
 
@@ -245,6 +267,7 @@ class ButtonNode(_Node):
     button: DocumentButton
     align: HorizontalAlign | None = None
     sizing: Sizing | None = None
+    padding: Padding | None = None
 
     def to_json(self) -> dict[str, Any]:
         d = self._head()
@@ -253,6 +276,8 @@ class ButtonNode(_Node):
             d["align"] = self.align.value
         if self.sizing is not None:
             d["sizing"] = self.sizing.value
+        if self.padding is not None:
+            d["padding"] = list(self.padding)
         return d
 
     @classmethod
@@ -264,6 +289,7 @@ class ButtonNode(_Node):
             button=DocumentButton.from_json(data["button"]),
             align=HorizontalAlign(align) if align is not None else None,
             sizing=_opt_sizing(data.get("sizing")),
+            padding=_opt_four(data.get("padding")),
         )
 
 
@@ -274,6 +300,7 @@ class DividerNode(_Node):
     color: str
     style: DividerStyle
     width: int | None = None
+    padding: Padding | None = None
 
     def to_json(self) -> dict[str, Any]:
         d = self._head()
@@ -282,6 +309,8 @@ class DividerNode(_Node):
         d["style"] = self.style.value
         if self.width is not None:
             d["width"] = self.width
+        if self.padding is not None:
+            d["padding"] = list(self.padding)
         return d
 
     @classmethod
@@ -293,6 +322,7 @@ class DividerNode(_Node):
             color=data["color"],
             style=DividerStyle(data["style"]),
             width=_opt_px(data.get("width")),
+            padding=_opt_four(data.get("padding")),
         )
 
 
@@ -326,16 +356,25 @@ class RawNode(_Node):
     type: ClassVar[NodeType] = NodeType.RAW
     html: str
     reason: str
+    padding: Padding | None = None
 
     def to_json(self) -> dict[str, Any]:
         d = self._head()
         d["html"] = self.html
         d["reason"] = self.reason
+        if self.padding is not None:
+            d["padding"] = list(self.padding)
         return d
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> RawNode:
-        return cls(id=data["id"], name=data["name"], html=data["html"], reason=data["reason"])
+        return cls(
+            id=data["id"],
+            name=data["name"],
+            html=data["html"],
+            reason=data["reason"],
+            padding=_opt_four(data.get("padding")),
+        )
 
 
 ColumnChild = TextNode | ImageNode | ButtonNode | DividerNode | SpacerNode | RawNode
@@ -346,12 +385,17 @@ ColumnChild = TextNode | ImageNode | ButtonNode | DividerNode | SpacerNode | Raw
 
 @dataclass(frozen=True)
 class ColumnNode(_Node):
+    """Column; ``width`` is its resolved px width inside the section (spec S3)."""
+
     type: ClassVar[NodeType] = NodeType.COLUMN
     children: tuple[ColumnChild, ...]
     style: ContainerStyle | None = None
+    width: int | None = None
 
     def to_json(self) -> dict[str, Any]:
         d = self._head()
+        if self.width is not None:
+            d["width"] = self.width
         if self.style is not None:
             d["style"] = self.style.to_json()
         d["children"] = [c.to_json() for c in self.children]
@@ -364,6 +408,7 @@ class ColumnNode(_Node):
             name=data["name"],
             children=tuple(_column_child(c) for c in data["children"]),
             style=_opt_style(data),
+            width=_opt_px(data.get("width")),
         )
 
 

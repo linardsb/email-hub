@@ -130,29 +130,24 @@ class MjmlTemplateEngine:
         preheader: str = "",
     ) -> str:
         """Render a complete MJML document from sections."""
-        parts: list[str] = []
-        for section in sections:
-            parts.append(self.render_section(section, ctx))
+        body = "\n".join(self.render_section(section, ctx) for section in sections)
+        return render_shell(body, ctx, preheader=preheader)
 
-        dark_css = _build_dark_mode_css(ctx.dark_colors)
-        body_mjml = "\n".join(parts)
-        body_font = ctx.typography.body_font or "Arial, Helvetica, sans-serif"
-        base_size = ctx.typography.base_size or "16px"
-        body_lh = ctx.typography.body_line_height or "24px"
-        text_color = ctx.palette.text or "#000000"
-        bg_color = ctx.palette.background or "#ffffff"
 
-        return _MJML_DOC.format(
-            container_width=ctx.container_width,
-            body_font=_sanitize_css_value(body_font) or body_font,
-            base_size=base_size,
-            body_lh=body_lh,
-            text_color=text_color,
-            bg_color=bg_color,
-            preheader=html_mod.escape(preheader),
-            dark_css=dark_css,
-            body=body_mjml,
-        )
+def render_shell(body: str, ctx: MjmlTemplateContext, *, preheader: str = "") -> str:
+    """Wrap body MJML in the shared document shell (head, preview, dark-mode CSS)."""
+    body_font = ctx.typography.body_font or "Arial, Helvetica, sans-serif"
+    return _MJML_DOC.format(
+        container_width=ctx.container_width,
+        body_font=_sanitize_css_value(body_font) or body_font,
+        base_size=ctx.typography.base_size or "16px",
+        body_lh=ctx.typography.body_line_height or "24px",
+        text_color=ctx.palette.text or "#000000",
+        bg_color=ctx.palette.background or "#ffffff",
+        preheader=html_mod.escape(preheader),
+        dark_css=_build_dark_mode_css(ctx.dark_colors),
+        body=body,
+    )
 
 
 @functools.lru_cache(maxsize=1)
@@ -217,7 +212,7 @@ _MJML_DOC = """\
       <mj-text font-size="{base_size}" line-height="{body_lh}" color="{text_color}" />
       <mj-body width="{container_width}px" />
     </mj-attributes>
-    <mj-raw position="head"><meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no" /></mj-raw>
+    <mj-raw><meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no" /></mj-raw>
     <mj-preview>{preheader}</mj-preview>
     <mj-style>
       {dark_css}

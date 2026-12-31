@@ -20,11 +20,11 @@ The DSL plan grows only at these points. Each has an owner artefact, so the ques
 
 | Code | Trigger | Why it needs planning, not a ticket fix |
 |---|---|---|
-| T-A | FR5 (row inside a column stacked) fires on any scored section that drops beyond the margin | N4's "stack and count" decision was wrong for real designs; needs the `raw` table row or `mj-group` designed in the spec |
+| T-A | FR5 (row inside a column stacked) fires on any scored section that drops beyond the margin. **Fired at planning (2026-12-28); the spec's FR5 is amended to a `raw` row** | N4's "stack and count" decision was wrong for real designs; needs the `raw` table row or `mj-group` designed in the spec |
 | T-B | FR3/FR6 (surface depth or overlap) fires on any section of either spike design | a fourth nesting level or overlap model is needed; the S2 nesting table changes |
 | T-C | the held-out design fails the verdict while maap passes | the compiler is fitted to Email Love structure; boundary and tree-builder assumptions need a planning pass before slicing |
 | T-D | the tree builder needed data that exists only on `EmailSection`, not on `DesignNode` | approach B's split is wrong; S5's tree-source rule changes |
-| T-E | either design's HTML is over 80KB | size becomes a design constraint (S4 emitter output shape), not a lint |
+| T-E | either design's HTML is over 80KB (81,920 bytes). Deliberately below the 88,780-byte warning line of CE-23 D3: this is a re-plan trigger, not a lint | size becomes a design constraint (S4 emitter output shape), not a lint |
 | T-F | a node type outside the nine was needed to pass | S1 vocabulary changes; schema v2 changes before it is persisted widely |
 | T-G | the Outlook source (CE-4 #422) contradicts the markup-inspection result for kill test 4 | the Outlook paths (DSL-3) need a different technique |
 
@@ -97,5 +97,7 @@ flowchart LR
 | A change to node vocabulary, nesting or value contracts amends `dsl-compiler.md` first (G2) | every DSL ticket |
 
 ## If the verdict is "stay on templates" (G1 lose)
+
+**This is the spike's result (2026-12-28, [`docs/o1-spike.md`](../../docs/o1-spike.md)):** verdict condition 1 fails on two maap sections, both through how the gate crops. The report recommends repairing the gate and scoring the same compiler again before this branch is made final.
 
 Release #426, #430, #431, #435 from hold; keep #425, #427, #432, #436 at their current template scope; CE-20 (#438) is scoped as the T8 residual it was. CE-26 and CE-27 stay merged: the v2 loader is inert without a body, and the runner scores any path.

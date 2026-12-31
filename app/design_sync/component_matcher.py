@@ -27,7 +27,7 @@ from app.design_sync.font_stacks import font_stack
 from app.design_sync.vml_button import VmlButton, render_vml_button
 
 if TYPE_CHECKING:
-    from app.design_sync.protocol import ExtractedGradient
+    from app.design_sync.protocol import ExtractedGradient, StyleRun
     from app.projects.design_system import DesignSystem
 
 logger = get_logger(__name__)
@@ -2625,8 +2625,38 @@ _FOOTER_MULTI_BR_RE = re.compile(r"(?:<br />){2,}")
 _BR = "<br />"
 
 
+def _run_decoration(run: StyleRun) -> str:
+    """CSS ``text-decoration`` value of a run's underline and strikethrough, or ``""``."""
+    lines = [(run.underline, "underline"), (run.strikethrough, "line-through")]
+    return " ".join(name for on, name in lines if on)
+
+
+def _run_font_css(run: StyleRun) -> str:
+    """A run's weight, style and size as CSS declarations, or ``""``."""
+    decls = ["font-weight: bold;"] if run.bold else []
+    if run.italic:
+        decls.append("font-style: italic;")
+    if run.font_size is not None:
+        decls.append(f"font-size: {round(run.font_size)}px;")
+    return " ".join(decls)
+
+
+def _run_span_css(run: StyleRun) -> str:
+    """Every visible property of a run without a link, or ``""`` when it has none."""
+    decls = [_run_font_css(run)]
+    if run.color_hex and _HEX_COLOR_RE.match(run.color_hex):
+        decls.append(f"color: {run.color_hex};")
+    if decoration := _run_decoration(run):
+        decls.append(f"text-decoration: {decoration};")
+    return " ".join(d for d in decls if d)
+
+
 def _render_text_runs(
-    text: TextBlock, *, link_fallback: str = "#0066cc", collapse_breaks: bool = True
+    text: TextBlock,
+    *,
+    link_fallback: str = "#0066cc",
+    collapse_breaks: bool = True,
+    styled: bool = False,
 ) -> str:
     """Render a footer or column TEXT node, emitting ``<a>`` links from its style runs.
 
@@ -2639,6 +2669,9 @@ def _render_text_runs(
     ``collapse_breaks`` is set, and always for a node with no runs. Offsets index
     the raw characters while ``content`` is stripped, so indices are clamped and
     overlapping/backward runs are skipped defensively.
+
+    ``styled`` (the DSL path) also renders a run's bold, italic, underline,
+    strikethrough, colour and size: on the link itself, else on a ``<span>``.
     """
     content = text.content
     runs = text.style_runs
@@ -2670,11 +2703,18 @@ def _render_text_runs(
                 segment = segment[: -len(_BR)]
             color = _safe_color(run.color_hex, default_color)
             decoration = "underline" if run.underline else "none"
+            extra = ""
+            if styled:
+                decoration = _run_decoration(run) or "none"
+                font_css = _run_font_css(run)
+                extra = f" {font_css}" if font_css else ""
             href = html.escape(_safe_url(run.link_url), quote=True)
             parts.append(
                 f'{leading}<a href="{href}" style="color: {color}; '
-                f'text-decoration: {decoration};">{segment}</a>{trailing}'
+                f'text-decoration: {decoration};{extra}">{segment}</a>{trailing}'
             )
+        elif styled and (css := _run_span_css(run)):
+            parts.append(f'<span style="{css}">{segment}</span>')
         else:
             parts.append(segment)
         cursor = end

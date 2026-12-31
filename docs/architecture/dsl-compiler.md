@@ -1,6 +1,6 @@
 # Architecture: DSL node tree compiled to MJML
 
-Status: **proposed** (2026-10-02). Decisions N1–N5 answered by the user 2026-10-02, all as recommended. No code written against it.
+Status: **proposed** (2026-10-02), amended 2026-12-28 for the spike (#437, plan [`ce-19-o1-spike.md`](../../.agents/plans/ce-19-o1-spike.md)) before any score was read through the new path. Amended again after scoring: where a divider's line sits (S1, prompted by the first run), and the wording of FR6, `dsl.columns_scaled`, `dsl.surface_widened` and `dsl.paint_dropped` (S2, from tests and review, no effect on any case). Decisions N1–N5 answered by the user 2026-10-02, all as recommended. First code: the spike, behind a default-off flag; its result is in [`docs/o1-spike.md`](../o1-spike.md).
 Slices: [`.agents/plans/dsl-epic-slices.md`](../../.agents/plans/dsl-epic-slices.md).
 Intent: epic #439 (converter fidelity), sliced in [`.agents/plans/converter-epic-slices.md`](../../.agents/plans/converter-epic-slices.md). This doc is the pre-spike spec for CE-19 (#437) and the input for slicing CE-20 (#438).
 Base: origin/main `35d82942` (observed: `git fetch` 2026-10-02). Code refs are at that SHA.
@@ -35,11 +35,11 @@ flowchart LR
 | CE-1 gate works unchanged | yes | yes: section ids match the baseline | no: new section roots → "lost/new section" failures regardless of fidelity |
 | Variables changed at once | one (emitter) | one (content structure) | two (boundaries and structure) |
 
-**Recommendation: B.** Section roots are the analyser's boundary decision (owned by CE-18 #436, out of this spike). Everything under a section root is built from `DesignNode`. Only one variable changes, so a score move is attributable to it, and the gate's section ids line up with the committed baseline.
+**Recommendation: B.** Section roots are the analyser's boundary decision, held fixed in this spike. No open ticket owns boundaries: Jev was measured on them and failed the rule (`docs/jev-shadow-report-o5.md`). Everything under a section root is built from `DesignNode`. Only one variable changes, so a score move is attributable to it, and the gate's section ids line up with the committed baseline.
 
 ## Recommended approach
 
-`EmailDesignDocument.from_legacy` (`email_design_document.py:1518`) already has the `DesignNode` tree in scope when it runs `analyze_layout`. It gains one more step: for each analysed section, a tree builder walks that section's `DesignNode` subtree and produces typed DSL nodes into a new `body` field. The document is persisted as `email-design-document-v2`. On the MJML path, a flag-gated branch in `convert_document_mjml` (`converter_service.py:408`) calls `compile_tree(doc)`, wraps the result in the existing `_MJML_DOC` shell (`mjml_template_engine.py:212`), and compiles it through `compile_mjml` (`:1355`). That sends it to the sidecar's MJML 4.18.0 (observed: `services/maizzle-builder/package-lock.json:6652`). The result carries gate-format section markers and `section_node_ids`, so CE-1 scores it with no gate changes. New code lives in `app/design_sync/dsl/`. The name `tree_compiler` is taken by `app/components/tree_compiler.py`, a template-slot tree that this does not reuse.
+`EmailDesignDocument.from_legacy` (`email_design_document.py:1518`) already has the `DesignNode` tree in scope when it runs `analyze_layout`. It gains one more, opt-in step (`with_body=True`): a tree builder walks the `DesignNode` subtree below each analysed section and produces typed DSL nodes into the `body` field, which makes the document version 2.0. The v2 document is built on demand and not persisted: stored snapshots stay v1. On the MJML path, a flag-gated branch in `convert_document_mjml` (`converter_service.py:408`) calls `compile_tree(doc)`, wraps the result in the existing `_MJML_DOC` shell (`mjml_template_engine.py:212`), and compiles it through `compile_mjml` (`:1355`). That sends it to the sidecar's MJML 4.18.0 (observed: `services/maizzle-builder/package-lock.json:6652`). The result carries gate-format section markers and `section_node_ids`, so CE-1 scores it with no gate changes. New code lives in `app/design_sync/dsl/`. The name `tree_compiler` is taken by `app/components/tree_compiler.py`, a template-slot tree that this does not reuse.
 
 ## The five spec points
 
@@ -51,10 +51,13 @@ flowchart LR
   - text: required `role` enum (`heading | body | label | cta`) and `font_stack`
   - image: `alt`, `href`, `sizing`
   - button: `align`, `sizing`
-  - `divider`: thickness, colour, style, width
+  - `divider`: thickness, colour, style, width. Figma draws a line's stroke above its y position (observed on all 7
+    lines of cases 5, 8, 9 and 10), so the thickness comes off the space above it, then off the space below
   - `spacer`: height, optional bg
   - `raw`: sanitised table-only payload plus a `reason` code
   - containers: background colour, `radius`, `padding`, `vertical_align`, `sizing`, `full_width`, and optional background image
+  - every column leaf except `spacer`: optional `padding`, so FR2 padding and item spacing have a node to move onto (added 2026-12-28)
+  - `column`: optional `width` in px, the resolved width the S3 invariant checks (added 2026-12-28)
 - **Loader rule.**
   - Today `from_json` (`:1456`) does not check `version` and would silently drop a `body` key. The validator is pinned to the v1 file through a single-entry `lru_cache` (`:46-61`), and the v1 schema has `additionalProperties: false` with `version: {"const": "1.0"}`.
   - v2 therefore needs both to dispatch on `version`. `"1.0"` loads with `body=()` and validates against the unchanged v1 file. `"2.0"` validates against a new `email-design-document-v2.json` (v1 plus `body` and node `$defs`).
@@ -84,11 +87,13 @@ Legal MJML 4.18.0 children, taken from `mjml-preset-core/lib/dependencies.js` (o
 | Code | Figma shape | Rule | Warning |
 |---|---|---|---|
 | FR1 | leaf directly under a section root | wrap it in an implicit full-width column | `dsl.implicit_column` |
-| FR2 | VERTICAL auto-layout frame inside a column, no fill/stroke/radius | hoist its children into the column in order; its padding and item spacing move onto the hoisted leaves | `dsl.frame_hoisted` |
-| FR3 | surface (fill, stroke or radius) at depth 3 or more (surface in column in card) | drop the innermost surface's paint, keep its children | `dsl.surface_depth_exceeded` (kill test 1 counts these) |
+| FR2 | VERTICAL auto-layout frame inside a column, or a HORIZONTAL one with a single visible child | hoist its children into the column in order; its padding and item spacing move onto the hoisted leaves. A frame the analyser exports as an image is itself the leaf: the export holds its padding | `dsl.frame_hoisted` |
+| FR3 | surface at depth 3 or more (surface in column in card). A surface is a stroke, or a fill that differs from the nearest painted ancestor; a radius alone paints nothing | drop the innermost surface's paint, keep its children | `dsl.surface_depth_exceeded` (kill test 1 counts these) |
 | FR4 | band inside band (wrapper in wrapper) | merge them; the outer becomes the wrapper, the inner paint moves to the section | `dsl.wrapper_merged` |
-| FR5 | HORIZONTAL frame inside a column (row in column, e.g. icon + text) | stack its children vertically (N4) | `dsl.row_in_column_stacked` |
-| FR6 | overlapping children or absolute positioning (non-auto-layout GROUP) | emit `raw` if a table-only rendering exists, else drop | `dsl.overlap` (kill test 1 counts these) |
+| FR5 | HORIZONTAL frame inside a column with two or more visible children (row in column, e.g. icon + text) | one `raw` table row, one cell per child (N4's fallback, taken 2026-12-28). A cell is a leaf or a VERTICAL frame of leaves; frames with one child unwrap first. When a cell nests another row, stack the children instead | `dsl.row_in_column_raw`; `dsl.row_in_column_stacked` when stacked |
+| FR6 | overlapping children or absolute positioning (non-auto-layout GROUP) | keep the earlier child, drop the later. A child that is or holds an analyser section is kept, in the flow. Layers over an image that covers the frame follow it instead | `dsl.overlap` (kill test 1 counts these) |
+
+Three more codes mark what the tree cannot carry, so that a loss is not silent: `dsl.paint_dropped` (a container stroke, a background image, a merged band's radius, or a fill on a hoisted frame at depth 1 or 2), `dsl.node_dropped` (a node that is no leaf the analyser extracts, such as an unstroked vector) and `dsl.button_icon_dropped`. `dsl.gap_on_surface` marks item spacing that ends up inside a painted child, `dsl.surface_widened` a painted band or card narrower than its parent, whose side space MJML paints too, and `dsl.columns_scaled` a row whose fixed columns, or a frame whose side space, are wider than the room for them. Known shapes still lost without a warning, against this rule, are in the deferred-items ledger under `ce-19-dsl-path-shapes-not-carried`.
 
 ### S3. Value contracts
 
@@ -102,7 +107,8 @@ All values are normalised by the tree builder. The compiler never sees a Figma v
 | Sizing | enum `FIXED \| FILL \| HUG`, horizontal axis, from Figma `layoutSizingHorizontal` | see below |
 | Padding | 4-tuple `(top, right, bottom, left)` of int px | `"Tpx Rpx Bpx Lpx"` |
 | Radius | `int` or 4-tuple `(tl, tr, br, bl)` of int px (the `DocumentCornerRadiusSpec` shape, `:489`) | `border-radius` on section, column, button, image |
-| Item spacing | int px; becomes `padding-top` on each following child, not a spacer node. `spacer` is only for real empty frames | padding |
+| Item spacing | int px; becomes `padding-top` on each following child, not a spacer node (a following `spacer` grows by it). `spacer` is only for real empty frames | padding |
+| Side insets of a leaf | px between the leaf's box and its column's content box, read from Figma geometry. A HUG leaf with room around it takes `align` and only the inset on that side | padding, `align` |
 
 **Sizing mapping.** The handoff's FIXED → px / FILL → equal % / HUG → auto needs two corrections:
 - `mj-column` width accepts only px or %, so HUG → auto is illegal there.
@@ -115,7 +121,7 @@ The rule:
   - button: HUG → MJML default (auto); FILL → `width="100%"`; FIXED → px.
   - text: always fills the column.
 
-**Prerequisite (M1).** Sizing is not captured today. `DesignNode` (`app/design_sync/protocol.py:111`) has no sizing field, and the committed `structure.json` has none. The gitignored `raw_figma.json` does (observed 2026-10-02 by grep over all seven cases; e.g. case 5 has 72 FILL / 22 FIXED / 28 HUG). Capturing it in `_parse_node` and re-syncing `structure.json` changes committed fixtures, so the ladder and snapshot byte-identity checks apply to that change even though the template path ignores the field.
+**Prerequisite (M1), done.** `DesignNode.layout_sizing_horizontal` and `layout_sizing_vertical` are captured, and the committed `structure.json` files carry them (CE-6 #424).
 
 ### S4. Compiler interface
 
@@ -138,20 +144,21 @@ DslWarning(code: str, node_id: str, detail: str)
   - One marker pair per analyser section: 15 for maap, because the gate counts analysed sections, not the 13 rendered rows of the ladder. When a band wrapper holds several sections, or FR4 merges bands, the pairs sit inside the `mj-wrapper` around each inner section. Before scoring, assert `set(section_node_ids)` equals the baseline's node ids for the case.
   - The CE-1 gate (`fidelity_gate.py:368-394`) only reads paired depth-0 comments `<!-- section:section_<i> -->` … `<!-- /section:section_<i> -->`. It maps `i` to a node id through `ConversionResult.section_node_ids[i]`.
   - The `<!-- section:{id}:{type} -->` form from `mjml_template_engine.py:237` is never read by the gate. It is also stripped by the sidecar (`keepComments:false`, `mjml-compile.js:28`), so `inject_section_markers` does nothing on today's MJML path (observed by compiling with MJML 4.18.0). Its `<div>` wrapper would also break the table-only rule.
-  - The compiler therefore emits the gate's pair format inside `mj-raw` around each top-level body child, and fills `section_node_ids` in marker order.
+  - The compiler therefore emits the gate's pair format inside `mj-raw` around whichever container carries a section id, at wrapper, section or column level, and fills `section_node_ids` in marker order. Column level is needed: 6 of maap's 15 sections are columns (observed 2026-12-28), and the pairs survive around an `mj-column` inside an `mj-section`. Every non-preheader section of the document is marked exactly once and never inside another pair, or the compiler raises `CompilationError`. **Open:** this conflicts with "ids equal the baseline's" (S5) for cases 7, 9 and 10, whose baselines leave out spacers and dividers the template path absorbs. Settle it before scoring them.
   - Observed 2026-10-02: MJML 4.18.0 with the sidecar's options keeps `mj-raw` comments as standalone comment nodes (lxml parse), and the gate's own `_SECTION_BOXES_JS` returned nonzero boxes in both placements: pairs at body level around a section and a wrapper, and pairs inside an `mj-wrapper` around two inner sections. That ran in local Chromium, not the pinned gate image.
   - `inject_section_markers` is left alone, because the template MJML path still owns it.
-- **Shell and compile.** The `_MJML_DOC` head (fonts, dark-mode CSS, `mj-body width`) and `compile_mjml` are reused unchanged.
-- **Image sources (N1).** A pure compiler cannot resolve asset URLs. Decided: `compile_tree(doc, *, image_urls: Mapping[str, str] = {})`, keyed by `export_node_id`, with the caller passing what the asset step resolved. It stays pure, and a missing key emits `dsl.image_unresolved`. Rejected: a placeholder token that a post-compile step rewrites.
+- **Column widths in the body.** MJML writes `width:100%` inline and the px widths only in the head. When a row has two or more columns, the compiler repeats their widths in one `<style>` at the start of the body, inside `@media only screen and (min-width:480px)` so mobile still stacks (kill test 4).
+- **Shell and compile.** The `_MJML_DOC` head (fonts, dark-mode CSS, `mj-body width`) and `compile_mjml` are reused. The import does not run `sanitize_web_tags_for_email()` on compiled MJML: it would turn the column `<div>`s into tables and stack them.
+- **Image sources (N1).** A pure compiler cannot resolve asset URLs. Decided: `compile_tree(doc, *, image_urls: Mapping[str, str] = {})`, keyed by the displayed image node (`DocumentImage.node_id`, as the import service keys its URLs; corrected 2026-12-28 from `export_node_id`), with the caller passing what the asset step resolved. It stays pure, and a missing key emits `dsl.image_unresolved`. An image inside a `raw` row has `src=""` and a `data-node-id`, and the compiler fills it from the same mapping. Rejected: a placeholder token that a post-compile step rewrites.
 - **Selection (N3).** Decided: a registered, default-off feature flag (`dsl_compiler_enabled`) checked inside `convert_document_mjml` when `doc.body` is non-empty. Rejected: a third `output_format` value, which widens the public `Literal["html", "mjml"]` (`import_service.py:92`) and the API schema before the spike has a verdict.
 
 ### S5. Acceptance test
 
-- **Designs.** maap (case 5) plus one held-out design from CE-5 (#423). No held-out case exists yet (observed: `data/debug/` holds 5–10 and reframe only). Under default HD3 the spike runs on maap plus the best available non-Email-Love file, and the boundary claim stays untested. The held-out case gets a template-path baseline stamped through the add-a-case recipe (`docs/fidelity-gate.md`) before any DSL score is read; without it, verdict condition 1 holds on maap only.
+- **Designs.** maap (case 5) plus one held-out design from CE-5 (#423). **For the spike the held-out half is "not evaluated"** (decision on #437, 2026-12-28: start without #422 and #423), so verdict condition 1 holds on maap only. No held-out case exists yet (observed: `data/debug/` holds 5–10 and reframe only). Under default HD3 the spike runs on maap plus the best available non-Email-Love file, and the boundary claim stays untested. The held-out case gets a template-path baseline stamped through the add-a-case recipe (`docs/fidelity-gate.md`) before any DSL score is read; without it, verdict condition 1 holds on maap only.
 - **Tree source.** The tree is built from `DesignNode` below the analyser's section roots (approach B), never from `EmailSection`. The section-identity rule follows from that: section root ids equal the analyser's, so the gate's lost/new-section checks stay meaningful.
 - **Scoring.**
-  - Use the committed CE-1 baseline (`data/debug/fidelity_baseline.json`; for maap, 15 sections, min 0.6528 at node 2833:1643, median 0.9875, stamped 2026-10-02 at 98355b2f; observed by reading the file, not re-run).
-  - The gate's `check` is wired to `run_case_conversion`, which is the template path. The spike therefore adds a DSL runner that feeds `score_rendered_case` (`fidelity_gate.py:184`) with its own `RenderedCase`. No gate code changes.
+  - Use the committed CE-1 baseline (`data/debug/fidelity_baseline.json`; for maap, 15 sections, min 0.8429 at node 2833:1697, median 0.9886; observed 2026-12-28 by reading the file, not re-run).
+  - The gate's `check` is wired to `run_case_conversion`, which is the template path. The spike therefore scores through `fidelity_runner.check_conversion` (CE-27, #467), in two steps: `make dsl-spike-compile` on the host, which has the sidecar, then `make dsl-spike-score` in the pinned image, which has no Node. No gate code changes.
   - Margin is 0.005 (`DEFAULT_MARGIN`, `:60`).
 - **Extra checks.**
   - Byte determinism (S4).
@@ -189,14 +196,14 @@ DslWarning(code: str, node_id: str, detail: str)
   - Persisted v2 documents. Once written, the v2 loader is permanent.
   - Warning codes. The report must count them per case, or FR rules become silent loss.
 - **Delayed feedback.** Outlook (classic and new) behaviour is invisible to the gate, which renders Chromium only. Without a render source (HD2), Outlook regressions surface only from users.
-- **Bottleneck once it works.** Section boundaries (the analyser), which approach B deliberately holds fixed. The next real limit is CE-18 (#436).
+- **Bottleneck once it works.** Section boundaries (the analyser), which approach B deliberately holds fixed. That is the next real limit, and no open ticket owns it (`docs/jev-shadow-report-o5.md`).
 - **Gaming risk.** Tuning flattening rules until maap scores well is the failure the generality rule and the held-out check exist to block. Rules key on Figma structure only, and held-out scores are never used for tuning.
 
 ## Missing pieces
 
 | Code | Piece | Needed by |
 |---|---|---|
-| M1 | Capture `layoutSizingHorizontal`/`Vertical` in `DesignNode` and `_parse_node` (CE-6 #424); re-sync committed `structure.json` (proposed addition to #424; ladder and byte-identity checks apply) | S3, spike |
+| M1 (done) | Capture `layoutSizingHorizontal`/`Vertical` in `DesignNode` and `_parse_node` (CE-6 #424); re-sync committed `structure.json` (proposed addition to #424; ladder and byte-identity checks apply) | S3, spike |
 | M2 | v2 JSON schema; `from_json` and validator dispatch on `version` | S1 |
 | M3 | Tree builder below analyser section roots (FR1–FR6) | S2, S5 |
 | M4 | `app/design_sync/dsl/` compiler and emitters | S4 |
@@ -234,7 +241,7 @@ Decided 2026-10-02 (user, each as recommended):
 | N1 | Image src in a pure compiler | `image_urls` keyword argument |
 | N2 | DSL flag on, v1 document replayed (no tree) | legacy re-fetch path |
 | N3 | How the DSL path is selected | default-off registered flag inside the MJML branch |
-| N4 | HORIZONTAL frame inside a column (FR5) | stack vertically and count it; a `raw` table row is the fallback if the spike's counts are high |
+| N4 | HORIZONTAL frame inside a column (FR5) | stack vertically and count it; a `raw` table row is the fallback if the spike's counts are high. **Fallback taken 2026-12-28:** the shape appears 17 times across all seven cases (observed), see FR5 |
 | N5 | Is M1 (sizing capture + fixture re-sync) part of the spike or its own groundwork ticket | own ticket: CE-6 (#424) plus a `structure.json` re-sync addition, landed before the spike, so the spike's diff is the compiler only |
 
 Related ledger entries: `phase-53.7-typography-maxitems-cap` (the v1 schema's `maxItems: 200` on typography carries into v2 unless M2 lifts it). The tree-bridge known-bugs (`phase-53g-*`, `ce-2-tree-path-drops-footer-text`) do not apply, because the DSL does not use `tree_bridge`. Noted, not fixed: the `docs/fidelity-gate.md` per-case table predates the CE-3 re-stamp and differs from `fidelity_baseline.json` (maap min 0.6556 in the doc vs 0.6528 in the JSON).

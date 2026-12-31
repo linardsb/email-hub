@@ -337,7 +337,7 @@
       "severity": "soft",
       "introduced": "2026-05-13",
       "introduced_commit": "(this PR)",
-      "summary": "Session 19 PR-C cut 4 fields from app/core/config/design_sync.py (66 -> 62: dropped 2 zero-ref fidelity_* fields, promoted opacity_composite_bg + low_match_confidence_threshold to module constants in app/design_sync/tuning.py). The plan target of <=30 requires deeper feature retirement — deleting test-only-gated features (custom_component_*, wrapper_unwrap, vlm_verify_* tuning knobs, sibling_* parameterized tests, regression_strict, vlm_low_confidence_threshold, vlm_verify_client) along with the tests that exercise their gating. Surgical-changes scope on the sweep PR forbade that breadth.",
+      "summary": "Session 19 PR-C cut 4 fields from app/core/config/design_sync.py (66 -> 62: dropped 2 zero-ref fidelity_* fields, promoted opacity_composite_bg + low_match_confidence_threshold to module constants in app/design_sync/tuning.py). The plan target of <=30 requires deeper feature retirement — deleting test-only-gated features (custom_component_*, wrapper_unwrap, vlm_verify_* tuning knobs, sibling_* parameterized tests, vlm_low_confidence_threshold, vlm_verify_client) along with the tests that exercise their gating. Surgical-changes scope on the sweep PR forbade that breadth.",
       "code_refs": [
         "app/core/config/design_sync.py (60 fields remaining as of PR #413)",
         "app/design_sync/tuning.py (target home for further threshold-knob promotions)",
@@ -347,7 +347,7 @@
       "symptom_if_broken": "If future field additions outpace cuts, DESIGN_SYNC__* count climbs back up and the original 'op surface too wide' motivation re-emerges. Indicator: grep -cE '^\\s+[a-z_0-9]+:' app/core/config/design_sync.py > 65.",
       "closes_when": "A dedicated cull PR retires the underlying features (custom_component, wrapper_unwrap, and the VLM verify tuning surface), deletes their test files, and lands a unit test in app/core/tests/test_config_design_sync.py asserting len(DesignSyncConfig.model_fields) <= 30.",
       "fast_closure_path": "Per-feature decision: (a) ship the feature with sensible defaults baked in (constant-ize) and delete the gating tests, (b) delete the feature code, gating tests, and the field together. Pair each cut with a flag-audit.py run.",
-      "notes": "Production env scan during preflight confirmed zero infra/ops/k8s/deploy/helm overrides. Removing fields is safe at the deployment layer; the risk is only at the test layer. 2026-09-29 (PR #413 review F7): count refreshed to 60 = 58 before PR #413 + jev_shadow_enabled + jev_api_key (observed: len(DesignSyncConfig.model_fields) == 60); ceiling in test_design_sync_field_count_bounded raised 58 -> 60, user-ratified."
+      "notes": "Production env scan during preflight confirmed zero infra/ops/k8s/deploy/helm overrides. Removing fields is safe at the deployment layer; the risk is only at the test layer. 2026-09-29 (PR #413 review F7): count refreshed to 60 = 58 before PR #413 + jev_shadow_enabled + jev_api_key (observed: len(DesignSyncConfig.model_fields) == 60); ceiling in test_design_sync_field_count_bounded raised 58 -> 60, user-ratified. 2026-12-28 (CE-19 #437): still 60; dsl_compiler_enabled added, regression_strict removed because nothing read it."
     },
     {
       "id": "tech-debt-19-squash-empty-baseline",
@@ -1706,6 +1706,57 @@
       ],
       "symptom_if_broken": "A stacked list whose arrows sit 8px right of the text, or centred on a 40px line, renders with the arrow touching the text's right edge and aligned to the line's top.",
       "closes_when": "A design with a text-to-icon gap or a vertically centred icon in a stacked list renders with that gap and alignment."
+    },
+    {
+      "id": "ce-19-fidelity-gate-crop-rounding",
+      "phase": "ce-19",
+      "title": "The fidelity gate's crops can move a section's score by more than its margin with no change in the output",
+      "status": "deferred",
+      "severity": "known-bug",
+      "introduced": "2026-12-28",
+      "introduced_commit": "3369f59e",
+      "summary": "render_case_sections rounds box edges with Python round(), which sends 1523.5 up and 1940.5 down, so two identical dividers on half pixels get different crops (case 5 2833:1687: 0.9781 cropped at 1940, 0.9963 at 1941). score_section also resizes a render crop of any height to the design crop, so a section rendered 38px tall against 14px (case 5 2833:1693, template path) scores 0.9875 because the squeeze removes about 62% of its text's ink; a blank crop scores 0.9929 there. Both observed in the pinned image.",
+      "code_refs": [
+        "app/design_sync/fidelity_gate.py:459 (render_case_sections - round() on box edges)",
+        "app/design_sync/fidelity_gate.py:181 (score_section - resize to the design crop)"
+      ],
+      "symptom_if_broken": "A change that moves nothing visible drops a thin section by 0.017, or a section rendered at the wrong height scores better than a correct one.",
+      "closes_when": "Box edges round the same way everywhere, a section's rendered height against its design height is part of the result, and the baseline is re-stamped with that reason."
+    },
+    {
+      "id": "ce-19-dsl-path-container-strokes-and-button-icons",
+      "phase": "ce-19",
+      "title": "The DSL path drops strokes on columns and sections, and icons inside buttons",
+      "status": "deferred",
+      "severity": "soft",
+      "introduced": "2026-12-28",
+      "introduced_commit": "1c9f6b9e",
+      "summary": "ContainerStyle has no stroke and DocumentButton's icon is not rendered, so the tree builder warns (dsl.paint_dropped, dsl.button_icon_dropped) and leaves them out. Seen in cases 6, 7 and 9 (strokes) and 9 and reframe (icons). The path is behind DESIGN_SYNC__DSL_COMPILER_ENABLED, off by default.",
+      "code_refs": [
+        "app/design_sync/dsl/builder.py (_Builder._paint - dsl.paint_dropped)",
+        "app/design_sync/dsl/builder.py (_Builder._button - dsl.button_icon_dropped)"
+      ],
+      "symptom_if_broken": "With the flag on, an outlined card has no outline and a button with an arrow icon shows only its label.",
+      "closes_when": "Schema v2 carries a container stroke and the compiler renders it and button icons, or the DSL path is removed after the verdict in docs/o1-spike.md."
+    },
+    {
+      "id": "ce-19-dsl-path-shapes-not-carried",
+      "phase": "ce-19",
+      "title": "The DSL path has no rule for wrapped rows, spare fixed height, unequal FILL cells in a raw row, links on container frames, rotation, shadow and blur effects, or runs of plain spaces",
+      "status": "deferred",
+      "severity": "speculative",
+      "introduced": "2026-12-28",
+      "introduced_commit": "1c9f6b9e",
+      "summary": "The first six were found by reading the tree builder, and none of the seven cases has them. layout_wrap WRAP is ignored, so a 2x2 grid becomes one row of four. A VERTICAL frame FIXED taller than its content loses the spare height. Two FILL cells of one raw row get no widths, so the client sizes them by content. A hyperlink on a container frame, a rotation and an effect (shadow, blur) are not read. Runs of plain spaces do occur: HTML joins them, so in case 5 (maap) the footer links after the first sit 5 to 12px left of the design (observed). The template path has the same loss. None of the seven raises a warning; the HTML path does warn about effects. The path is behind DESIGN_SYNC__DSL_COMPILER_ENABLED, off by default.",
+      "code_refs": [
+        "app/design_sync/dsl/builder.py (_Builder._columns - layout_wrap)",
+        "app/design_sync/dsl/builder.py (_Builder._container, _Builder._stack - layout_sizing_vertical)",
+        "app/design_sync/dsl/builder.py (_Builder._row - FILL cells)",
+        "app/design_sync/dsl/builder.py (_Builder._image - href)",
+        "app/design_sync/component_matcher.py (_render_text_runs - plain spaces)"
+      ],
+      "symptom_if_broken": "With the flag on, a wrapped product grid shows four thin columns, a 300px coloured band with one line of text shrinks to the line, or a linked card is not clickable.",
+      "closes_when": "Each shape has a rule or a warning code in docs/architecture/dsl-compiler.md S2 with a unit test, or the DSL path is removed after the verdict in docs/o1-spike.md."
     }
   ],
   "tooling_followups": [
