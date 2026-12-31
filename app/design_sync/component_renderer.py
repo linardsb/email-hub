@@ -2185,7 +2185,8 @@ class ComponentRenderer:
         """Upsert one typography declaration into ``<td data-node-id="X">`` (RC-D-prime).
 
         Mirrors the ``_image_<node_id>`` arm: the matcher stamps one per-node
-        ``<td>`` anchor per body text, and each ``_text_<node_id>`` override
+        ``<td>`` anchor per body text, ``_fill_text_slot`` stamps a text slot's
+        cell from its fill's recorded id (#431), and each ``_text_<node_id>`` override
         lands on its own anchor so every text node keeps its own design
         typography. ``<img>`` tags carry the same attribute and are excluded
         by matching ``<td`` only.

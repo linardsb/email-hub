@@ -3373,7 +3373,8 @@ def _text_node_overrides(text: TextBlock) -> list[TokenOverride]:
     """Emit one node's own typography onto its ``_text_<node_id>`` anchor.
 
     RC-D-prime (phase-52.4b): pairs with the per-node ``<td data-node-id>``
-    anchors from ``_per_node_body_html``. Validation and formatting mirror
+    anchors from ``_per_node_body_html`` and the text slot cells the renderer
+    stamps from a fill's recorded id (#431). Validation and formatting mirror
     the shared-target blocks in ``_build_token_overrides`` byte-for-byte so
     the per-node and first-text paths cannot drift.
     """

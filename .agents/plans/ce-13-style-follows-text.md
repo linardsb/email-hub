@@ -60,6 +60,7 @@ The other open entries whose `code_refs` name the two Python files are about ima
 ### 4. `email-templates/components/col-icon.html`
 - Outer table: class `_outer`, `background-color:#ffffff` in the style, no `bgcolor` attribute. Its `<td>` gets `style="padding:0;"`.
 - Delete the hidden mobile copy. The 520px table changes `hide` to `wf`; every `resptab` becomes `wf`. The 32px gutter keeps `hide`.
+- Added in the build: the 520px and 244px tables become `width:100%` with those widths as `max-width`, and the two columns `width="50%"`. With the section padding on the outer cell, the fixed widths held case 9's 552px band open to 564px (612px page at a 600px viewport). Outlook ignores `max-width`, so there the content fills the padded cell. Test T11.
 
 ### 5. Baselines and docs
 - Capture all 7 cases, audit each changed line, then overwrite `expected.html` for 6, 9 and reframe only.
@@ -82,6 +83,7 @@ Seams: `match_section` + `ComponentRenderer.render_section`, and `run_case_conve
 | T8 | cta-pair whose primary button has unequal corners | the corners on the primary table only |
 | T9 | census over all committed cases | the lost rows are exactly the 23 excluded ones |
 | T10 | col-icon output | no `class="show"` block; content tables carry `wf` |
+| T11 | padded col-icon in a 552px container (added in the build) | the section's narrowest width fits the container |
 
 ## Acceptance
 - AC1: `uv run python scripts/style_override_census.py` reports 23 lost: 16 `_column_image_row`, 6 `_card_image_row`, 1 `_card_text_row`.

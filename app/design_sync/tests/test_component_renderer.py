@@ -879,9 +879,8 @@ class TestBlankUnfilledTextSlots:
         assert 'data-slot="cta_url"' in result.html
 
     def test_col_icon_placeholder_imgs_stripped(self, renderer: ComponentRenderer) -> None:
-        # F4b (RC-F4): col-icon's fakeimg placeholders — the desktop unfilled
-        # icon_2 AND the no-data-slot mobile twins — are removed whole, so
-        # neither the src nor the "Feature icon" alt survives.
+        # F4b (RC-F4): col-icon's unfilled fakeimg placeholders are removed
+        # whole, so neither the src nor the "Feature icon" alt survives.
         result = renderer.render_section(_make_match("col-icon"))
         assert "fakeimg" not in result.html
         assert "Feature icon" not in result.html

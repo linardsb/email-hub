@@ -134,10 +134,12 @@ CE-16's gains on case 10 (`2833:1176` +0.0161, `2833:1197` +0.0075) are still no
 |---|---|---|---|---|---|
 | 6 | `2833:1445` | 0.5660 | 0.5658 | 0.8527 | target: the event card takes the band colour and the design's text styles |
 | 6 | `2833:1425` | 0.9910 | 0.9870 | 0.9870 | earlier change, never stamped |
+| 6 | `2833:1442` | 0.8609 | 0.8610 | 0.8610 | earlier change, never stamped |
 | 9 | `2833:2109` | 0.3147 | 0.3147 | 0.9442 | target: col-icon shows its band colour, padding and text style |
 | 9 | `2833:2132` | 0.8738 | 0.8742 | 0.8733 | outline button gains its 2px border |
 | 9 | `2833:2074` | 0.8352 | 0.9988 | 0.9988 | earlier change, never stamped |
 | 9 | `2833:2079` | 0.9964 | 0.9956 | 0.9956 | earlier change, never stamped |
+| 9 | `2833:2085` | 0.9095 | 0.9092 | 0.9092 | earlier change, never stamped |
 | 9 | `2833:2089` | 0.9452 | 0.9447 | 0.9447 | earlier change, never stamped |
 | 9 | `2833:2117` | 0.8798 | 0.8939 | 0.8939 | earlier change, never stamped |
 | reframe | `2833:1566` | 0.9404 | 0.9430 | 0.9323 | accepted drop: text now design-styled on a white card; the #F1F4F9 card fill is #438 |
