@@ -632,10 +632,21 @@ _LETTER_SPACING_VALUE_RE = re.compile(r"^-?\d+(?:\.\d+)?px$")
 _ALLOWED_TEXT_TRANSFORM = frozenset({"uppercase", "lowercase", "capitalize", "none"})
 _ALLOWED_TEXT_DECORATION = frozenset({"underline", "line-through", "none", "overline"})
 
+# Per-corner radius longhands, in the order the matcher emits them (G5).
+_CTA_CORNER_PROPS = (
+    "border-top-left-radius",
+    "border-top-right-radius",
+    "border-bottom-right-radius",
+    "border-bottom-left-radius",
+)
+# Border and corner properties the ``_cta`` step sets on a button's surface (#431).
+_CTA_SHAPE_PROPS = frozenset({"border-color", "border-width", "border-radius", *_CTA_CORNER_PROPS})
+
 # Background container classes on outer <table>
 _BG_CLASSES = (
     "textblock-bg",
     "artcard-bg",
+    "eventcard-bg",
     "col2-bg",
     "col3-bg",
     "col4-bg",
@@ -1421,6 +1432,15 @@ class ComponentRenderer:
         if close_start is None:
             return html_str
         result = html_str[:content_start] + fill.value + html_str[close_start:]
+        # #431: the fill names the design text it holds; the cell holding the
+        # slot (the slot itself, or the cell around a <span> slot) takes the id
+        # so that text's ``_text_<node_id>`` styles land on it.
+        if node_id := fill.attr_overrides.get("data-node-id"):
+            cell_start = result.rfind("<td", 0, content_start)
+            if cell_start != -1:
+                cell_end = result.index(">", cell_start)
+                node = html.escape(node_id, quote=True)
+                result = f'{result[:cell_end]} data-node-id="{node}"{result[cell_end:]}'
         # F6 (RC-F6): a heading fill can carry pre-heading eyebrow rows to splice
         # above its own row (empty for every other text fill).
         if fill.stacked_before:
@@ -1713,12 +1733,8 @@ class ComponentRenderer:
                     result = self._replace_cta_bgcolor_attr(result, val)
                 elif prop == "color":
                     result = self._replace_cta_text_color(result, val)
-                elif prop == "border-radius":
-                    result = self._replace_cta_css_prop(result, "border-radius", val)
-                elif prop == "border-color":
-                    result = self._replace_cta_css_prop(result, "border-color", val)
-                elif prop == "border-width":
-                    result = self._replace_cta_css_prop(result, "border-width", val)
+                elif prop in _CTA_SHAPE_PROPS:
+                    result = self._upsert_cta_shape_prop(result, prop, val)
             elif target in ("_cta_primary", "_cta_secondary"):
                 # phase-53-b8-cta-pair-color-fidelity: per-button overrides
                 # scoped to one cta-pair button block (class cta-primary /
@@ -2214,37 +2230,43 @@ class ComponentRenderer:
         safe = html.escape(color, quote=True)
         return self._CTA_LINK_COLOR_RE.sub(rf"\g<1>color:{safe}\g<2>", html_str)
 
-    # CTA-scoped CSS property replacement.
-    #
-    # Matches a CSS declaration inside the style attribute of either:
-    #   (a) an element carrying class="cta-btn" or "cta-ghost"
-    #       (used by the standalone button / cta-button templates)
-    #   (b) <a data-slot="cta_url"> (used by inline CTAs inside card
-    #       templates like event-card, product-card, pricing-*)
-    #
-    # Both rely on `class`/`data-slot` appearing before `style` on the same
-    # tag — verified across all 150 component templates today. A future
-    # reorder would silently skip the override; the defensive regression
-    # test `test_cta_override_skips_style_before_data_slot_regression`
-    # locks that down.
-    _CTA_CLASS_STYLE_RE_TEMPLATE = (
-        r'(<[^>]*\bclass="(?:[^"]*\s)?cta-(?:btn|ghost)(?:\s[^"]*)?"[^>]*style="[^"]*?)'
-        r'{prop}:\s*[^;"]+(;?)'
+    # A CTA element: a tag with class ``cta-btn``/``cta-ghost`` (the standalone
+    # button seeds) or ``<a data-slot="cta_url">`` (inline CTAs in card seeds).
+    # Both need ``class``/``data-slot`` before ``style`` on the same tag, as in
+    # every component template today; the regression test
+    # ``test_cta_override_skips_style_before_data_slot_regression`` locks that down.
+    _CTA_TAG_RE = re.compile(
+        r'<(?:[^>]*\bclass="(?:[^"]*\s)?cta-(?:btn|ghost)(?:\s[^"]*)?"|a\b[^>]*\bdata-slot="cta_url")'
+        r'[^>]*\bstyle="([^"]*)"[^>]*>'
     )
-    _CTA_LINK_STYLE_RE_TEMPLATE = (
-        r'(<a\b[^>]*data-slot="cta_url"[^>]*style="[^"]*?)'
-        r'{prop}:\s*[^;"]+(;?)'
-    )
+    # The button's visible surface declares a background or a border; a link
+    # inside a ``cta-btn`` table declares neither and is left alone (D5).
+    _CTA_SURFACE_DECL_RE = re.compile(r"(?<![-\w])(?:background-color|border[-a-z]*)\s*:")
+    _CTA_BORDER_DECL_RE = re.compile(r"(?<![-\w])border(?:-style)?\s*:")
 
-    def _replace_cta_css_prop(self, html_str: str, prop: str, value: str) -> str:
-        """Replace a CSS property on CTA elements only (cta-btn/cta-ghost class or data-slot='cta_url')."""
-        safe_prop = re.escape(prop)
-        safe_value = html.escape(value, quote=True)
-        repl = rf"\g<1>{prop}:{safe_value}\g<2>"
-        class_pattern = self._CTA_CLASS_STYLE_RE_TEMPLATE.format(prop=safe_prop)
-        slot_pattern = self._CTA_LINK_STYLE_RE_TEMPLATE.format(prop=safe_prop)
-        result = re.sub(class_pattern, repl, html_str)
-        return re.sub(slot_pattern, repl, result)
+    def _upsert_cta_shape_prop(self, html_str: str, prop: str, value: str) -> str:
+        """Set a border or corner property on each CTA element's visible surface (#431).
+
+        Replaces the declaration when the seed has it and inserts it when not,
+        so a design's corners and stroke reach seeds that declare only the
+        ``border-radius`` shorthand. A border colour on an element with no
+        ``border``/``border-style`` also gets ``border-style:solid``, or it
+        would not show.
+        """
+        safe = html.escape(value, quote=True)
+
+        def _merge(m: re.Match[str]) -> str:
+            body = m.group(1)
+            if not self._CTA_SURFACE_DECL_RE.search(body):
+                return m.group(0)
+            if prop == "border-color" and not self._CTA_BORDER_DECL_RE.search(body):
+                body = self._upsert_style_decl(body, "border-style", "solid")
+            body = self._upsert_style_decl(body, prop, safe)
+            tag = m.group(0)
+            start, end = m.start(1) - m.start(0), m.end(1) - m.start(0)
+            return tag[:start] + body + tag[end:]
+
+        return self._CTA_TAG_RE.sub(_merge, html_str)
 
     _CTA_CLASS_BG_RE = re.compile(
         r'(<[^>]*\bclass="(?:[^"]*\s)?cta-(?:btn|ghost)(?:\s[^"]*)?"[^>]*style="[^"]*?)'
@@ -2297,6 +2319,8 @@ class ComponentRenderer:
           * ``border-color`` / ``border-width`` -> the border shorthand (emitted
             after ``background-color`` so an explicit stroke wins the border).
           * ``border-radius`` -> the ``border-radius`` declaration.
+          * the four corner properties -> upserted into the button table's
+            style, so a design whose corners differ keeps them (#431).
         """
         block_re = re.compile(
             rf'(<table\b[^>]*\bclass="[^"]*\b{re.escape(class_name)}\b[^"]*"[^>]*>)'
@@ -2320,6 +2344,13 @@ class ComponentRenderer:
             open_tag = self._CTA_BORDER_SHORTHAND_WIDTH_RE.sub(rf"\g<1>{safe}\g<2>", open_tag)
         elif prop == "border-radius":
             open_tag = re.sub(r'border-radius:\s*[^;"]+', f"border-radius:{safe}", open_tag)
+        elif prop in _CTA_CORNER_PROPS:
+            open_tag = re.sub(
+                r'(\bstyle=")([^"]*)',
+                lambda sm: sm[1] + self._upsert_style_decl(sm[2], prop, safe),
+                open_tag,
+                count=1,
+            )
 
         return html_str[: m.start()] + open_tag + body + close_tag + html_str[m.end() :]
 
@@ -2330,8 +2361,7 @@ class ComponentRenderer:
     # (fakeimg.pl, via.placeholder.com, …). F4b (RC-F4) drops the whole ``<img>``
     # — and a sole-child wrapping ``<a>`` — rather than blanking the src, so the
     # placeholder's "Feature icon"-class alt is removed with it (blanking src
-    # alone leaks the alt). This also reaches col-icon's no-data-slot mobile
-    # ``<img>`` twins, which no data-slot fill or blank pass can target.
+    # alone leaks the alt).
     _PLACEHOLDER_LINKED_IMG_RE = re.compile(
         r'<a\b[^>]*>\s*<img\b[^>]*\bsrc="https?://[^"]*"[^>]*>\s*</a>', re.IGNORECASE
     )

@@ -116,7 +116,7 @@ def match_section(
     if section.column_layout != ColumnLayout.SINGLE:
         slug = _match_column_layout(section)
         fills = _build_column_fills(section, image_urls=image_urls)
-        overrides = _build_token_overrides(section, gradients=gradients)
+        overrides = _build_token_overrides(section, gradients=gradients, fills=fills)
         return ComponentMatch(
             section_idx=idx,
             section=section,
@@ -129,12 +129,13 @@ def match_section(
     # CE-9: a peeled icon + label column renders as a tile in the generic
     # single-cell seed, whatever type the position fallback gave it.
     if _is_icon_label_tile(section):
+        fills = _fills_icon_label_tile(section, image_urls)
         return ComponentMatch(
             section_idx=idx,
             section=section,
             component_slug="td",
-            slot_fills=_fills_icon_label_tile(section, image_urls),
-            token_overrides=_build_token_overrides(section, gradients=gradients),
+            slot_fills=fills,
+            token_overrides=_build_token_overrides(section, gradients=gradients, fills=fills),
             spacing_after=section.spacing_after,
         )
 
@@ -144,12 +145,13 @@ def match_section(
     # background-image seed renders as an <img> cell in the generic
     # single-cell seed instead; other slugs (article-card, logo-header) stay.
     if slug in _BG_IMAGE_SLUGS and _is_image_caption_column(section):
+        fills = _fills_image_caption_column(section, image_urls)
         return ComponentMatch(
             section_idx=idx,
             section=section,
             component_slug="td",
-            slot_fills=_fills_image_caption_column(section, image_urls),
-            token_overrides=_build_token_overrides(section, gradients=gradients),
+            slot_fills=fills,
+            token_overrides=_build_token_overrides(section, gradients=gradients, fills=fills),
             spacing_after=section.spacing_after,
         )
 
@@ -157,18 +159,19 @@ def match_section(
     # navigation bar (one centred row, hidden on phones); the design's rows
     # say they are a list, so they render as one row per link instead.
     if slug == "navigation-bar" and _is_stacked_link_list(section):
+        fills = _fills_stacked_link_list(section, image_urls)
         return ComponentMatch(
             section_idx=idx,
             section=section,
             component_slug="td",
-            slot_fills=_fills_stacked_link_list(section, image_urls),
-            token_overrides=_build_token_overrides(section, gradients=gradients),
+            slot_fills=fills,
+            token_overrides=_build_token_overrides(section, gradients=gradients, fills=fills),
             spacing_after=section.spacing_after,
         )
     fills = _build_slot_fills(
         slug, section, container_width, image_urls=image_urls, design_system=design_system
     )
-    overrides = _build_token_overrides(section, gradients=gradients)
+    overrides = _build_token_overrides(section, gradients=gradients, fills=fills)
 
     return ComponentMatch(
         section_idx=idx,
@@ -275,7 +278,7 @@ async def match_section_with_vlm_fallback(
     fills = _build_slot_fills(
         new_slug, section, container_width, image_urls=image_urls, design_system=design_system
     )
-    overrides = _build_token_overrides(section, gradients=gradients)
+    overrides = _build_token_overrides(section, gradients=gradients, fills=fills)
 
     return ComponentMatch(
         section_idx=idx,
@@ -1692,6 +1695,36 @@ def _image_node_id_attrs(img: ImagePlaceholder) -> dict[str, str]:
     return {"data-node-id": img.node_id}
 
 
+def _text_node_id_attrs(text: TextBlock | None) -> dict[str, str]:
+    """Record which design text fills a text slot (#431).
+
+    The renderer stamps the id on the cell holding the slot, so the text's
+    own ``_text_<node_id>`` styles land on that cell.
+    """
+    return {"data-node-id": text.node_id} if text is not None else {}
+
+
+_TEXT_ANCHOR_RE = re.compile(r'<td data-node-id="([^"]+)"')
+
+
+def _anchored_text_ids(fills: list[SlotFill]) -> set[str]:
+    """Node ids of the texts that have a cell of their own in the rendered section.
+
+    The fills are the only owner of this: an id recorded on a text fill, or a
+    per-node ``<td data-node-id>`` anchor in its HTML. ``_build_token_overrides``
+    emits ``_text_<node_id>`` styles for these ids only.
+    """
+    ids: set[str] = set()
+    for fill in fills:
+        if fill.slot_type != "text":
+            continue
+        if node_id := fill.attr_overrides.get("data-node-id"):
+            ids.add(node_id)
+        anchors = _TEXT_ANCHOR_RE.findall(fill.stacked_before + fill.value)
+        ids.update(html.unescape(a) for a in anchors)
+    return ids
+
+
 def _resolve_image_url(
     node_id: str,
     image_urls: dict[str, str] | None,
@@ -2022,10 +2055,10 @@ def _fills_full_width_image(
 def _body_slot_texts(section: EmailSection) -> list[TextBlock]:
     """Text nodes destined for the text-block body slot, placeholders excluded.
 
-    Single source of the body-slot membership rule, shared by
-    ``_fills_text_block`` (structure) and ``_build_token_overrides``
-    (per-node typography targets) so anchor emission and ``_text_<node_id>``
-    targeting cannot drift.
+    Single source of the body-slot membership rule for ``_fills_text_block``.
+    ``_build_token_overrides`` reads the anchors that fill emits rather than
+    this rule (#431), so anchor emission and ``_text_<node_id>`` targeting
+    cannot drift.
     """
     groups = section.child_content_groups
     if groups:
@@ -2064,7 +2097,8 @@ def _per_node_body_texts(section: EmailSection) -> list[TextBlock]:
     Only multi-text bodies anchor per node — a single body text keeps the
     plain string fill, where the shared ``_body`` target already carries that
     text's typography. Column layouts render through ``_build_column_fills``
-    and never see these anchors.
+    and never see these anchors. Decides the text-block fill only; the
+    overrides follow the anchors in the fills (``_anchored_text_ids``).
     """
     if section.column_layout != ColumnLayout.SINGLE:
         return []
@@ -2092,21 +2126,24 @@ def _paragraph_gap(text: TextBlock) -> int:
     return 16
 
 
-def _per_node_body_html(texts: list[TextBlock]) -> str:
+def _per_node_body_html(texts: list[TextBlock], *, cell_class: str = "") -> str:
     """Render body texts as one ``<td data-node-id>`` anchor per node (RC-D-prime).
 
     The nested table replaces the ``'<br><br>'.join`` so each node is an
     addressable element for its ``_text_<node_id>`` override target. Inner
     cells carry ``mso-line-height-rule:exactly`` plus an explicit
     inter-paragraph gap; the typography itself arrives via the overrides.
+    ``cell_class`` (e.g. ``dark-text``) goes on every cell when the seed's
+    own slot cell carries one, so the per-node cells keep its dark-mode rule.
     """
     rows: list[str] = []
     last = len(texts) - 1
+    cls = f'class="{cell_class}" ' if cell_class else ""
     for i, text in enumerate(texts):
         pad = f"padding:0 0 {_paragraph_gap(text)}px 0;" if i < last else ""
         node = html.escape(text.node_id, quote=True)
         rows.append(
-            f'<tr><td data-node-id="{node}" '
+            f'<tr><td data-node-id="{node}" {cls}'
             f'style="{pad}mso-line-height-rule:exactly;">'
             f"{_safe_text(text.content)}</td></tr>"
         )
@@ -2451,9 +2488,10 @@ def _fills_col_icon(
     emits ``heading``/``body``) left all four unfilled by construction, so
     slate's grid leaked ``fakeimg.pl`` placeholders + "Feature icon" alts. Fill
     each column's icon (real src + derived alt) and heading from the section's
-    images/texts; unfilled ``icon_N_url`` imgs — and the seed's no-data-slot
-    mobile twins — are dropped by ``_strip_placeholder_urls``, and unfilled
-    ``heading_N`` cells blank via the post-fill text pass.
+    images/texts; unfilled ``icon_N_url`` imgs are dropped by
+    ``_strip_placeholder_urls``, and unfilled ``heading_N`` cells blank via the
+    post-fill text pass. Each heading fill records its text's id, so the text's
+    own style lands on its cell (#431).
     """
     fills: list[SlotFill] = []
     for i, img in enumerate(section.images[:2], start=1):
@@ -2468,7 +2506,11 @@ def _fills_col_icon(
             )
         )
     for i, text in enumerate(section.texts[:2], start=1):
-        fills.append(SlotFill(f"heading_{i}", _safe_text(text.content)))
+        fills.append(
+            SlotFill(
+                f"heading_{i}", _safe_text(text.content), attr_overrides=_text_node_id_attrs(text)
+            )
+        )
     return fills
 
 
@@ -2945,36 +2987,38 @@ def _fills_event_card(
     event_name = _safe_text(name_source.content) if name_source else ""
     if name_source is not None:
         consumed_ids.add(id(name_source))
-    fills.append(SlotFill("event_name", event_name))
+    fills.append(
+        SlotFill("event_name", event_name, attr_overrides=_text_node_id_attrs(name_source))
+    )
 
     body_texts = _body_texts(texts)
 
-    date_value = ""
-    for text in body_texts:
-        if id(text) in consumed_ids:
-            continue
-        if _DATE_PATTERN.search(text.content):
-            date_value = _safe_text(text.content)
-            consumed_ids.add(id(text))
-            break
-    fills.append(SlotFill("date", date_value))
-
-    location_value = ""
-    for text in body_texts:
-        if id(text) in consumed_ids:
-            continue
-        if _LOCATION_KEYWORD_RE.search(text.content):
-            location_value = _safe_text(text.content)
-            consumed_ids.add(id(text))
-            break
-    fills.append(SlotFill("location", location_value))
+    for slot_id, pattern in (("date", _DATE_PATTERN), ("location", _LOCATION_KEYWORD_RE)):
+        found = next(
+            (t for t in body_texts if id(t) not in consumed_ids and pattern.search(t.content)),
+            None,
+        )
+        if found is not None:
+            consumed_ids.add(id(found))
+        value = _safe_text(found.content) if found else ""
+        fills.append(SlotFill(slot_id, value, attr_overrides=_text_node_id_attrs(found)))
 
     description_parts = [
-        _safe_text(text.content)
+        text
         for text in body_texts
         if id(text) not in consumed_ids and not _is_placeholder(text.content)
     ]
-    fills.append(SlotFill("description", "<br><br>".join(description_parts)))
+    if len(description_parts) == 1:
+        [only] = description_parts
+        description = SlotFill(
+            "description", _safe_text(only.content), attr_overrides=_text_node_id_attrs(only)
+        )
+    else:
+        # #431: one cell per text, so each keeps its own style; the seed's
+        # description cell carries ``dark-text``, so the inner cells do too.
+        parts_html = _per_node_body_html(description_parts, cell_class="dark-text")
+        description = SlotFill("description", parts_html if description_parts else "")
+    fills.append(description)
 
     cta_text = ""
     cta_url = "#"
@@ -3373,8 +3417,8 @@ def _cta_overrides(btn: ButtonElement, target: str) -> list[TokenOverride]:
         out.append(TokenOverride("background-color", target, btn.fill_color))
     if btn.text_color and _HEX_COLOR_RE.match(btn.text_color):
         out.append(TokenOverride("color", target, btn.text_color))
-    # Per-corner radius (G5) — mirror the image emitter's 4 longhands; falls back
-    # to the scalar shorthand for the corpus (all buttons carry corner_radii:null).
+    # Per-corner radius (G5) — mirror the image emitter's 4 longhands when the
+    # corners differ (reframe's buttons); otherwise the scalar shorthand.
     spec = getattr(btn, "corner_radius_spec", None)
     if spec is not None and spec.per_corner is not None:
         tl, tr, br, bl = spec.per_corner
@@ -3384,10 +3428,17 @@ def _cta_overrides(btn: ButtonElement, target: str) -> list[TokenOverride]:
         out.append(TokenOverride("border-bottom-left-radius", target, f"{bl:.0f}px"))
     elif btn.border_radius is not None:
         out.append(TokenOverride("border-radius", target, f"{btn.border_radius:.0f}px"))
+    # A stroke needs a colour to show; a colour without a weight is 1px, as in
+    # ``_column_cta_row``.
     if btn.stroke_color and _HEX_COLOR_RE.match(btn.stroke_color):
         out.append(TokenOverride("border-color", target, btn.stroke_color))
-    if btn.stroke_weight is not None:
-        out.append(TokenOverride("border-width", target, f"{btn.stroke_weight:.0f}px"))
+        out.append(
+            TokenOverride(
+                "border-width",
+                target,
+                f"{1 if btn.stroke_weight is None else btn.stroke_weight:.0f}px",
+            )
+        )
     return out
 
 
@@ -3415,8 +3466,13 @@ def _build_token_overrides(
     section: EmailSection,
     *,
     gradients: list[ExtractedGradient] | None = None,
+    fills: list[SlotFill] | None = None,
 ) -> list[TokenOverride]:
-    """Extract token overrides from section properties."""
+    """Extract token overrides from section properties.
+
+    ``fills`` are the section's slot fills: a text with a cell of its own in
+    them gets its own ``_text_<node_id>`` styles (see ``_anchored_text_ids``).
+    """
     overrides: list[TokenOverride] = []
 
     # Outer wrapper background (Phase 50.3 — wrapper-unwrap)
@@ -3549,12 +3605,15 @@ def _build_token_overrides(
     overrides.extend(_typography_overrides(section.texts, is_heading=True, target="_heading"))
     overrides.extend(_typography_overrides(section.texts, is_heading=False, target="_body"))
 
-    # RC-D-prime (phase-52.4b) — per-node typography. _fills_text_block emits one
-    # <td data-node-id> anchor per body text when a section carries >=2; these
-    # overrides give each node its own typography instead of flattening every
-    # run onto the first body's values. The first-match blocks above keep
-    # styling the seed's shared heading/body slots.
-    for text in _per_node_body_texts(section):
+    # RC-D-prime (phase-52.4b), #431 — per-node typography. Every text the fills
+    # give a cell of its own (a per-node <td data-node-id> anchor, or a text slot
+    # whose fill records the text's id) gets its own typography instead of the
+    # first heading's or body's. The first-match blocks above keep styling the
+    # seed's shared heading/body slots.
+    anchored = _anchored_text_ids(fills or [])
+    grouped = [t for group in section.child_content_groups for t in group.texts]
+    by_id = {t.node_id: t for t in (*grouped, *section.texts) if t.node_id in anchored}
+    for text in by_id.values():
         overrides.extend(_text_node_overrides(text))
 
     # Padding overrides — 4-side shorthand when fully specified; per-side

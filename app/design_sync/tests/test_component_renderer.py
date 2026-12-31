@@ -649,7 +649,7 @@ class TestCtaScopedOverrides:
         the ``<a>``, the scoped regex will NOT match and the override is
         silently dropped. That is acceptable today — this test fails only
         if someone removes the assumption without widening the regex.
-        Flip the assertion + widen `_CTA_LINK_STYLE_RE_TEMPLATE` if a real
+        Flip the assertion + widen `_CTA_TAG_RE` if a real
         template ever lands in this shape.
         """
         html_in = '<a style="border-radius: 4px;" data-slot="cta_url" href="#">x</a>'
