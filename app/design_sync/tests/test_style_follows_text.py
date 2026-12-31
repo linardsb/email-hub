@@ -395,3 +395,79 @@ def test_col_icon_has_no_hidden_mobile_copy() -> None:
     for table in tables:
         classes = _classes(table)
         assert "wf" in classes and "hide" not in classes, f"content table class is {classes}"
+
+
+# ── T11: a padded col-icon fits its container ───────────────────
+
+
+def _px(value: str | None) -> int | None:
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)(?:px)?", (value or "").strip())
+    return round(float(m.group(1))) if m else None
+
+
+def _fixed_width(el: HtmlElement) -> int:
+    """A ``width="N"`` attribute or ``width:Npx`` style; 0 for fluid or none."""
+    return max(_px(el.get("width")) or 0, _px(_style(el).get("width")) or 0)
+
+
+def _side_padding(el: HtmlElement) -> int:
+    left = right = 0
+    for prop, value in _decls(el):
+        if prop == "padding":
+            parts = [_px(p) or 0 for p in value.split()]
+            if parts:
+                right = parts[1] if len(parts) > 1 else parts[0]
+                left = parts[3] if len(parts) > 3 else right
+        elif prop == "padding-left":
+            left = _px(value) or 0
+        elif prop == "padding-right":
+            right = _px(value) or 0
+    return left + right
+
+
+def _min_width(el: HtmlElement) -> int:
+    """The narrowest width a table or cell can take: its fixed widths, summed
+    across each row's cells, plus a cell's side padding. Images are left out.
+    """
+    if el.tag == "table":
+        rows = el.xpath("./tr | ./tbody/tr | ./thead/tr")
+        content = max(
+            (sum(_min_width(c) for c in row.xpath("./td | ./th")) for row in rows), default=0
+        )
+    else:
+        nested = [t for t in el.iter("table") if next(t.iterancestors("td", "th"), None) is el]
+        content = max((_min_width(t) for t in nested), default=0) + _side_padding(el)
+    return max(_fixed_width(el), content)
+
+
+def test_padded_col_icon_fits_its_container() -> None:
+    """T11: the section's padding plus its fixed-width content fit the container.
+
+    Case 9's col-icon sits in a 552px band cell (24px sides in a 600px
+    container) with 22px padding: 552 - 2 * 22 = 508 < the seed's 520px
+    content, so the email scrolls sideways at 600px. ``.wf`` only applies
+    under 600px, so at 600px the fixed widths hold.
+    """
+    width = 552
+    section = EmailSection(
+        EmailSectionType.CONTENT,
+        "s-icon",
+        "Icon",
+        texts=[
+            _text("t-one", "Fast setup.", 16, 600, "#f9f9f9"),
+            _text("t-two", "Light pack.", 16, 600, "#f9f9f9"),
+        ],
+        images=[ImagePlaceholder("i-icon", "Icon", width=40, height=40)],
+        container_bg="#2B2B2B",
+        padding_top=22,
+        padding_right=22,
+        padding_bottom=22,
+        padding_left=22,
+    )
+    match = match_section(section, 0, container_width=width)
+    assert match.component_slug == "col-icon", f"precondition: routed to {match.component_slug}"
+    html = ComponentRenderer(container_width=width).render_section(match).html
+    bare = re.sub(r"<!--.*?-->", "", html, flags=re.DOTALL)
+    outer = next(lxml.html.fragment_fromstring(bare, create_parent="div").iter("table"))
+    needed = _min_width(outer)
+    assert needed <= width, f"col-icon needs {needed}px in a {width}px container"
