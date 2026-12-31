@@ -2,8 +2,8 @@
  "schema_version": 1,
  "margin": 0.005,
  "environment": {
-  "image": "mcr.microsoft.com/playwright/python:v1.63.0-noble",
-  "playwright": "1.63.0"
+  "image": "mcr.microsoft.com/playwright/python:v1.66.1-noble",
+  "playwright": "1.66.1"
  },
  "stamps": [
   {
@@ -96,6 +96,16 @@
    "reason": "#598: case 5 2833:1660 0.8871 to 0.9886, one 19.6px hidden link row replaced by six stacked rows with icons",
    "cases": [
     "5"
+   ]
+  },
+  {
+   "date": "2026-12-31",
+   "commit": "7286a1c8",
+   "reason": "#431 CE-13: design text styles reach event-card and col-icon (6 2833:1445 0.5660->0.8527, 9 2833:2109 0.3147->0.9442); reframe 2833:1566 0.9404->0.9323 accepted by Linards 31 Dec 2026 pending #438 card fill; other moved sections listed in docs/fidelity-gate.md; stamped by local render because the baseline named the 1.63.0 image after #625 moved uv.lock to 1.66.1",
+   "cases": [
+    "6",
+    "9",
+    "reframe"
    ]
   }
  ],
@@ -267,7 +277,7 @@
    "sections": {
     "2833:1425": {
      "marker": "section_0",
-     "score": 0.991,
+     "score": 0.987,
      "design_box": [
       0,
       0,
@@ -287,7 +297,7 @@
     },
     "2833:1445": {
      "marker": "section_2",
-     "score": 0.566,
+     "score": 0.8527,
      "design_box": [
       306,
       1015,
@@ -297,7 +307,7 @@
     },
     "2833:1442": {
      "marker": "section_3",
-     "score": 0.8609,
+     "score": 0.861,
      "design_box": [
       42,
       1021,
@@ -663,7 +673,7 @@
    "sections": {
     "2833:2074": {
      "marker": "section_0",
-     "score": 0.8352,
+     "score": 0.9988,
      "design_box": [
       0,
       0,
@@ -673,7 +683,7 @@
     },
     "2833:2079": {
      "marker": "section_1",
-     "score": 0.9964,
+     "score": 0.9956,
      "design_box": [
       0,
       110,
@@ -683,7 +693,7 @@
     },
     "2833:2085": {
      "marker": "section_2",
-     "score": 0.9095,
+     "score": 0.9092,
      "design_box": [
       40,
       577,
@@ -693,7 +703,7 @@
     },
     "2833:2089": {
      "marker": "section_3",
-     "score": 0.9452,
+     "score": 0.9447,
      "design_box": [
       40,
       648,
@@ -703,7 +713,7 @@
     },
     "2833:2109": {
      "marker": "section_4",
-     "score": 0.3147,
+     "score": 0.9442,
      "design_box": [
       40,
       758,
@@ -713,7 +723,7 @@
     },
     "2833:2117": {
      "marker": "section_5",
-     "score": 0.8798,
+     "score": 0.8939,
      "design_box": [
       0,
       872,
@@ -733,7 +743,7 @@
     },
     "2833:2132": {
      "marker": "section_7",
-     "score": 0.8738,
+     "score": 0.8733,
      "design_box": [
       0,
       1131,
@@ -938,7 +948,7 @@
    "sections": {
     "2833:1492": {
      "marker": "section_0",
-     "score": 0.9647,
+     "score": 0.9896,
      "design_box": [
       0,
       0,
@@ -1008,7 +1018,7 @@
     },
     "2833:1553": {
      "marker": "section_7",
-     "score": 0.8971,
+     "score": 0.8969,
      "design_box": [
       0,
       1318,
@@ -1018,7 +1028,7 @@
     },
     "2833:1561": {
      "marker": "section_8",
-     "score": 0.9765,
+     "score": 0.9797,
      "design_box": [
       0,
       1406,
@@ -1028,7 +1038,7 @@
     },
     "2833:1566": {
      "marker": "section_9",
-     "score": 0.9404,
+     "score": 0.9323,
      "design_box": [
       0,
       1800,
@@ -1038,7 +1048,7 @@
     },
     "2833:1577": {
      "marker": "section_10",
-     "score": 0.9399,
+     "score": 0.9774,
      "design_box": [
       0,
       2104,
@@ -1048,7 +1058,7 @@
     },
     "2833:1582": {
      "marker": "section_11",
-     "score": 0.9381,
+     "score": 0.9368,
      "design_box": [
       0,
       2453,
@@ -1058,7 +1068,7 @@
     },
     "2833:1589": {
      "marker": "section_12",
-     "score": 0.8966,
+     "score": 0.8964,
      "design_box": [
       0,
       2693,
@@ -1068,7 +1078,7 @@
     },
     "2833:1597": {
      "marker": "section_13",
-     "score": 0.9796,
+     "score": 0.99,
      "design_box": [
       0,
       2781,
