@@ -1100,6 +1100,9 @@ def _full_style_run() -> StyleRun:
         color_hex="#112233",
         font_size=14.0,
         link_url="https://example.com/run",
+        font_family="Georgia",
+        font_weight=700,
+        letter_spacing=0.5,
     )
 
 

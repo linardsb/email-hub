@@ -32,7 +32,8 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       }
       @media (prefers-color-scheme: dark) {
       .dark-bg { background-color: #1a1a2e !important; }
-      .dark-text { color: #e0e0e0 !important; }
+      .dark-text, .dark-text > .text-run,
+      .dark-text > [data-slot] > .text-run { color: #e0e0e0 !important; }
       .header-bg, .footer-bg, .navbar-bg, .logoheader-bg,
       .preheader-bg, .col2-bg, .col3-bg, .col4-bg,
       .revcol-bg, .social-bg, .textblock-bg,
@@ -40,12 +41,17 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       .product-card { background-color: #2d2d44 !important; }
       .header-link, .navbar-link, .preheader-link,
       .footer-link { color: #8ecae6 !important; }
-      .footer-text, .social-label, .imgblock-caption { color: #b0b0b0 !important; }
-      .product-desc { color: #b0b0b0 !important; }
-      .textblock-heading, .artcard-heading, .product-title,
-      .hero-title { color: #e0e0e0 !important; }
-      .textblock-body, .artcard-body,
-      .hero-subtitle { color: #cccccc !important; }
+      .footer-text, .footer-text > .text-run,
+      .social-label, .social-label > .text-run,
+      .imgblock-caption, .imgblock-caption > .text-run { color: #b0b0b0 !important; }
+      .product-desc, .product-desc > .text-run { color: #b0b0b0 !important; }
+      .textblock-heading, .textblock-heading > .text-run,
+      .artcard-heading, .artcard-heading > .text-run,
+      .product-title, .product-title > .text-run,
+      .hero-title, .hero-title > .text-run { color: #e0e0e0 !important; }
+      .textblock-body, .textblock-body > .text-run,
+      .artcard-body, .artcard-body > .text-run,
+      .hero-subtitle, .hero-subtitle > .text-run { color: #cccccc !important; }
       .product-price { color: #8ecae6 !important; }
       .cta-btn { background-color: #4895ef !important; }
       .cta-btn a { color: #ffffff !important; }
@@ -55,7 +61,8 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       .divider-line { border-top-color: #444466 !important; }
       }
       [data-ogsc] .dark-bg { background-color: #1a1a2e !important; }
-      [data-ogsb] .dark-text { color: #e0e0e0 !important; }
+      [data-ogsb] .dark-text, [data-ogsb] .dark-text > .text-run,
+      [data-ogsb] .dark-text > [data-slot] > .text-run { color: #e0e0e0 !important; }
       [data-ogsc] .header-bg, [data-ogsc] .footer-bg, [data-ogsc] .navbar-bg,
       [data-ogsc] .logoheader-bg, [data-ogsc] .preheader-bg,
       [data-ogsc] .col2-bg, [data-ogsc] .col3-bg, [data-ogsc] .col4-bg,
@@ -64,12 +71,16 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       [data-ogsc] .product-card { background-color: #2d2d44 !important; }
       [data-ogsc] .header-link, [data-ogsc] .navbar-link,
       [data-ogsc] .preheader-link, [data-ogsc] .footer-link { color: #8ecae6 !important; }
-      [data-ogsc] .footer-text, [data-ogsc] .social-label,
-      [data-ogsc] .imgblock-caption { color: #b0b0b0 !important; }
-      [data-ogsc] .textblock-heading, [data-ogsc] .artcard-heading,
-      [data-ogsc] .product-title, [data-ogsc] .hero-title { color: #e0e0e0 !important; }
-      [data-ogsb] .textblock-body, [data-ogsb] .artcard-body,
-      [data-ogsc] .hero-subtitle { color: #cccccc !important; }
+      [data-ogsc] .footer-text, [data-ogsc] .footer-text > .text-run,
+      [data-ogsc] .social-label, [data-ogsc] .social-label > .text-run,
+      [data-ogsc] .imgblock-caption, [data-ogsc] .imgblock-caption > .text-run { color: #b0b0b0 !important; }
+      [data-ogsc] .textblock-heading, [data-ogsc] .textblock-heading > .text-run,
+      [data-ogsc] .artcard-heading, [data-ogsc] .artcard-heading > .text-run,
+      [data-ogsc] .product-title, [data-ogsc] .product-title > .text-run,
+      [data-ogsc] .hero-title, [data-ogsc] .hero-title > .text-run { color: #e0e0e0 !important; }
+      [data-ogsb] .textblock-body, [data-ogsb] .textblock-body > .text-run,
+      [data-ogsb] .artcard-body, [data-ogsb] .artcard-body > .text-run,
+      [data-ogsc] .hero-subtitle, [data-ogsc] .hero-subtitle > .text-run { color: #cccccc !important; }
       [data-ogsc] .product-price { color: #8ecae6 !important; }
       [data-ogsc] .cta-btn { background-color: #4895ef !important; }
       [data-ogsc] .cta-ghost { border-color: #8ecae6 !important; }
@@ -181,12 +192,14 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                                           <tr>
                                             <td data-slot="event_name" class="dark-text" style="padding: 0 0 12px; font-family:Roboto, Helvetica, Arial, sans-serif; font-size:40.0px; font-weight:800; color:#F7F0E4; line-height:40px; mso-line-height-rule: exactly;text-align:left;letter-spacing:-0.32px;" data-node-id="2833:1447">
-                                              The Holiday Countdown
+                                              The Holiday
+                                              <br />
+                                              Countdown
                                             </td>
                                           </tr>
                                           <tr>
                                             <td class="dark-text" style="padding: 0 0 8px; font-family:Roboto, Helvetica, Arial, sans-serif; font-size:16.0px; color:#F7F0E4; line-height:20px; mso-line-height-rule: exactly;text-align:left;font-weight:400;" data-node-id="2833:1449">
-                                              <span data-slot="date">Only three sleeps left! Our holiday menu returns on November 6 with seasonal classics and festive new favorites to add to your wish list.</span>
+                                              <span data-slot="date">Only three sleeps left! Our holiday menu returns on <a href="https://emaillove.com/email-inspiration-from-starbucks-18?action=email-cleaned" class="text-run" style="color: #F7F0E4; text-decoration: none;">November 6</a> with seasonal classics and festive new favorites to add to your wish list.</span>
                                             </td>
                                           </tr>
                                           <tr>
@@ -381,24 +394,24 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                     <br />
                                     This email was sent to
                                     <br />
-                                     <a href="https://emaillove.com/email-inspiration-from-starbucks-18?action=email-cleaned" style="color: #707070; text-decoration: underline;">email@brand.emaillove.com</a>. <a href="{{unsubscribeUrl}}" style="color: #707070; text-decoration: underline;">Unsubscribe</a>.
+                                     <a href="https://emaillove.com/email-inspiration-from-starbucks-18?action=email-cleaned" class="text-run" style="color: #707070; text-decoration: underline;">email@brand.emaillove.com</a>. <a href="{{unsubscribeUrl}}" class="text-run" style="color: #707070; text-decoration: underline;">Unsubscribe</a>.
                                     <br />
                                     <br />
-                                    Questions? <a href="https://emaillove.com/email-inspiration-from-starbucks-18?action=email-cleaned#" style="color: #707070; text-decoration: underline;">Contact us here</a>.
+                                    Questions? <a href="https://emaillove.com/email-inspiration-from-starbucks-18?action=email-cleaned#" class="text-run" style="color: #707070; text-decoration: underline;">Contact us here</a>.
                                     <br />
                                     <br />
-                                    <a href="https://emaillove.com/email-inspiration-from-starbucks-18?action=email-cleaned" style="color: #707070; text-decoration: underline;">P.O. Box 549, Fort Smith, AR 72902.</a>
+                                    <a href="https://emaillove.com/email-inspiration-from-starbucks-18?action=email-cleaned" class="text-run" style="color: #707070; text-decoration: underline;">P.O. Box 549, Fort Smith, AR 72902.</a>
                                     <br />
                                     © 2025 Starbucks Coffee Company.
                                     <br />
                                     <br />
-                                    <a href="https://emaillove.com/email-inspiration-from-starbucks-18?action=email-cleaned#" style="color: #707070; text-decoration: underline;">Starbucks Card Terms of Use</a>
+                                    <a href="https://emaillove.com/email-inspiration-from-starbucks-18?action=email-cleaned#" class="text-run" style="color: #707070; text-decoration: underline;">Starbucks Card Terms of Use</a>
                                     <br />
                                     <br />
-                                    <a href="https://emaillove.com/email-inspiration-from-starbucks-18?action=email-cleaned#" style="color: #707070; text-decoration: underline;">Starbucks® Rewards Terms of Use</a>
+                                    <a href="https://emaillove.com/email-inspiration-from-starbucks-18?action=email-cleaned#" class="text-run" style="color: #707070; text-decoration: underline;">Starbucks® Rewards Terms of Use</a>
                                     <br />
                                     <br />
-                                    <a href="https://emaillove.com/email-inspiration-from-starbucks-18?action=email-cleaned#" style="color: #707070; text-decoration: underline;">Privacy Statement</a>
+                                    <a href="https://emaillove.com/email-inspiration-from-starbucks-18?action=email-cleaned#" class="text-run" style="color: #707070; text-decoration: underline;">Privacy Statement</a>
                                   </td>
                                 </tr>
                               </table>

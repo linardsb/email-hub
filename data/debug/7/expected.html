@@ -32,7 +32,8 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       }
       @media (prefers-color-scheme: dark) {
       .dark-bg { background-color: #1a1a2e !important; }
-      .dark-text { color: #e0e0e0 !important; }
+      .dark-text, .dark-text > .text-run,
+      .dark-text > [data-slot] > .text-run { color: #e0e0e0 !important; }
       .header-bg, .footer-bg, .navbar-bg, .logoheader-bg,
       .preheader-bg, .col2-bg, .col3-bg, .col4-bg,
       .revcol-bg, .social-bg, .textblock-bg,
@@ -40,12 +41,17 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       .product-card { background-color: #2d2d44 !important; }
       .header-link, .navbar-link, .preheader-link,
       .footer-link { color: #8ecae6 !important; }
-      .footer-text, .social-label, .imgblock-caption { color: #b0b0b0 !important; }
-      .product-desc { color: #b0b0b0 !important; }
-      .textblock-heading, .artcard-heading, .product-title,
-      .hero-title { color: #e0e0e0 !important; }
-      .textblock-body, .artcard-body,
-      .hero-subtitle { color: #cccccc !important; }
+      .footer-text, .footer-text > .text-run,
+      .social-label, .social-label > .text-run,
+      .imgblock-caption, .imgblock-caption > .text-run { color: #b0b0b0 !important; }
+      .product-desc, .product-desc > .text-run { color: #b0b0b0 !important; }
+      .textblock-heading, .textblock-heading > .text-run,
+      .artcard-heading, .artcard-heading > .text-run,
+      .product-title, .product-title > .text-run,
+      .hero-title, .hero-title > .text-run { color: #e0e0e0 !important; }
+      .textblock-body, .textblock-body > .text-run,
+      .artcard-body, .artcard-body > .text-run,
+      .hero-subtitle, .hero-subtitle > .text-run { color: #cccccc !important; }
       .product-price { color: #8ecae6 !important; }
       .cta-btn { background-color: #4895ef !important; }
       .cta-btn a { color: #ffffff !important; }
@@ -55,7 +61,8 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       .divider-line { border-top-color: #444466 !important; }
       }
       [data-ogsc] .dark-bg { background-color: #1a1a2e !important; }
-      [data-ogsb] .dark-text { color: #e0e0e0 !important; }
+      [data-ogsb] .dark-text, [data-ogsb] .dark-text > .text-run,
+      [data-ogsb] .dark-text > [data-slot] > .text-run { color: #e0e0e0 !important; }
       [data-ogsc] .header-bg, [data-ogsc] .footer-bg, [data-ogsc] .navbar-bg,
       [data-ogsc] .logoheader-bg, [data-ogsc] .preheader-bg,
       [data-ogsc] .col2-bg, [data-ogsc] .col3-bg, [data-ogsc] .col4-bg,
@@ -64,12 +71,16 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       [data-ogsc] .product-card { background-color: #2d2d44 !important; }
       [data-ogsc] .header-link, [data-ogsc] .navbar-link,
       [data-ogsc] .preheader-link, [data-ogsc] .footer-link { color: #8ecae6 !important; }
-      [data-ogsc] .footer-text, [data-ogsc] .social-label,
-      [data-ogsc] .imgblock-caption { color: #b0b0b0 !important; }
-      [data-ogsc] .textblock-heading, [data-ogsc] .artcard-heading,
-      [data-ogsc] .product-title, [data-ogsc] .hero-title { color: #e0e0e0 !important; }
-      [data-ogsb] .textblock-body, [data-ogsb] .artcard-body,
-      [data-ogsc] .hero-subtitle { color: #cccccc !important; }
+      [data-ogsc] .footer-text, [data-ogsc] .footer-text > .text-run,
+      [data-ogsc] .social-label, [data-ogsc] .social-label > .text-run,
+      [data-ogsc] .imgblock-caption, [data-ogsc] .imgblock-caption > .text-run { color: #b0b0b0 !important; }
+      [data-ogsc] .textblock-heading, [data-ogsc] .textblock-heading > .text-run,
+      [data-ogsc] .artcard-heading, [data-ogsc] .artcard-heading > .text-run,
+      [data-ogsc] .product-title, [data-ogsc] .product-title > .text-run,
+      [data-ogsc] .hero-title, [data-ogsc] .hero-title > .text-run { color: #e0e0e0 !important; }
+      [data-ogsb] .textblock-body, [data-ogsb] .textblock-body > .text-run,
+      [data-ogsb] .artcard-body, [data-ogsb] .artcard-body > .text-run,
+      [data-ogsc] .hero-subtitle, [data-ogsc] .hero-subtitle > .text-run { color: #cccccc !important; }
       [data-ogsc] .product-price { color: #8ecae6 !important; }
       [data-ogsc] .cta-btn { background-color: #4895ef !important; }
       [data-ogsc] .cta-ghost { border-color: #8ecae6 !important; }
@@ -94,7 +105,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                 <table role="presentation" class="textblock-bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FFFFFF;">
                   <tr>
                     <td data-slot="body" class="textblock-body" style="font-weight:400;text-align:right;padding:8px 8px 8px 8px; font-family:'Noto Sans', Helvetica, Arial, sans-serif; font-size:10.0px; color:#2C2C2C; line-height:14px; mso-line-height-rule: exactly;">
-                      View online | My Account
+                      <a href="https://emaillove.com/email-inspiration-from-lego-news-51?action=email-cleaned#" class="text-run" style="color: #2C2C2C; text-decoration: none;">View online</a> | <a href="https://emaillove.com/email-inspiration-from-lego-news-51?action=email-cleaned#" class="text-run" style="color: #2C2C2C; text-decoration: none;">My Account</a>
                     </td>
                   </tr>
                 </table>
@@ -430,7 +441,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                                               <td valign="middle" style="text-align:left;font-family:'Noto Sans', Helvetica, Arial, sans-serif;font-size:12px;font-weight:500;color:#000000;line-height:16px;mso-line-height-rule:exactly;">
                                                                 617
                                                                 <br />
-                                                                Pieces
+                                                                <span style="font-size: 8px;">Pieces</span>
                                                               </td>
                                                               <td valign="middle" style="padding-left:16px;padding-right:6px;font-size:0;line-height:0;">
                                                                 <img src="/api/v1/design-sync/assets/2833:1957.png" alt="Content image" width="26" style="display:block;width:26px;max-width:26px;height:auto;border:0;" />
@@ -438,7 +449,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                                               <td valign="middle" style="text-align:left;font-family:'Noto Sans', Helvetica, Arial, sans-serif;font-size:12px;font-weight:500;color:#000000;line-height:16px;mso-line-height-rule:exactly;">
                                                                 +260
                                                                 <br />
-                                                                LEGO® Insiders Points
+                                                                <span style="font-size: 8px;">LEGO® Insiders Points</span>
                                                               </td>
                                                             </tr>
                                                           </table>
@@ -538,7 +549,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                                                 <td valign="middle" style="text-align:left;font-family:'Noto Sans', Helvetica, Arial, sans-serif;font-size:12px;font-weight:500;color:#000000;line-height:16px;mso-line-height-rule:exactly;">
                                                                   2316
                                                                   <br />
-                                                                  Pieces
+                                                                  <span style="font-size: 8px;">Pieces</span>
                                                                 </td>
                                                                 <td valign="middle" style="padding-left:16px;padding-right:6px;font-size:0;line-height:0;">
                                                                   <img src="/api/v1/design-sync/assets/2833:1983.png" alt="Content image" width="26" style="display:block;width:26px;max-width:26px;height:auto;border:0;" />
@@ -546,7 +557,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                                                 <td valign="middle" style="text-align:left;font-family:'Noto Sans', Helvetica, Arial, sans-serif;font-size:12px;font-weight:500;color:#000000;line-height:16px;mso-line-height-rule:exactly;">
                                                                   +1495
                                                                   <br />
-                                                                  LEGO® Insiders Points
+                                                                  <span style="font-size: 8px;">LEGO® Insiders Points</span>
                                                                 </td>
                                                               </tr>
                                                             </table>
@@ -610,7 +621,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                                                   <td valign="middle" style="text-align:left;font-family:'Noto Sans', Helvetica, Arial, sans-serif;font-size:12px;font-weight:500;color:#000000;line-height:16px;mso-line-height-rule:exactly;">
                                                                     736
                                                                     <br />
-                                                                    Pieces
+                                                                    <span style="font-size: 8px;">Pieces</span>
                                                                   </td>
                                                                   <td valign="middle" style="padding-left:16px;padding-right:6px;font-size:0;line-height:0;">
                                                                     <img src="/api/v1/design-sync/assets/2833:2003.png" alt="Content image" width="26" style="display:block;width:26px;max-width:26px;height:auto;border:0;" />
@@ -618,7 +629,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                                                   <td valign="middle" style="text-align:left;font-family:'Noto Sans', Helvetica, Arial, sans-serif;font-size:12px;font-weight:500;color:#000000;line-height:16px;mso-line-height-rule:exactly;">
                                                                     +585
                                                                     <br />
-                                                                    LEGO® Insiders Points
+                                                                    <span style="font-size: 8px;">LEGO® Insiders Points</span>
                                                                   </td>
                                                                 </tr>
                                                               </table>
@@ -718,7 +729,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                                                     <td valign="middle" style="text-align:left;font-family:'Noto Sans', Helvetica, Arial, sans-serif;font-size:12px;font-weight:500;color:#000000;line-height:16px;mso-line-height-rule:exactly;">
                                                                       177
                                                                       <br />
-                                                                      Pieces
+                                                                      <span style="font-size: 8px;">Pieces</span>
                                                                     </td>
                                                                     <td valign="middle" style="padding-left:16px;padding-right:6px;font-size:0;line-height:0;">
                                                                       <img src="/api/v1/design-sync/assets/2833:2029.png" alt="Content image" width="26" style="display:block;width:26px;max-width:26px;height:auto;border:0;" />
@@ -726,7 +737,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                                                     <td valign="middle" style="text-align:left;font-family:'Noto Sans', Helvetica, Arial, sans-serif;font-size:12px;font-weight:500;color:#000000;line-height:16px;mso-line-height-rule:exactly;">
                                                                       +97
                                                                       <br />
-                                                                      LEGO® Insiders Points
+                                                                      <span style="font-size: 8px;">LEGO® Insiders Points</span>
                                                                     </td>
                                                                   </tr>
                                                                 </table>
@@ -886,7 +897,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                                   <td align="center" bgcolor="#FFFFFF" style="padding:10px 24px 0 24px;font-family:'Noto Sans', Helvetica, Arial, sans-serif;font-size:16px;line-height:21px;font-weight:600;color:#000000;mso-line-height-rule:exactly;">
                                                     Andy
                                                     <br />
-                                                    email@brand.emaillove.com
+                                                    <span style="font-size: 14px;">email@brand.emaillove.com</span>
                                                   </td>
                                                 </tr>
                                                 <tr>
@@ -922,16 +933,16 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                                                       <tr>
                                                         <td style="padding:0 0 12px 0;font-family:'Noto Sans', Helvetica, Arial, sans-serif;font-size:12px;font-weight:500;color:#000000;line-height:16px;text-align:center;mso-line-height-rule:exactly;">
-                                                          <a href="{{unsubscribeUrl}}" style="color: #000000; text-decoration: none;">Unsubscribe</a>   |   <a href="https://emaillove.com/email-inspiration-from-lego-news-51?action=email-cleaned#" style="color: #000000; text-decoration: none;">Privacy Policy</a>   |   <a href="https://emaillove.com/email-inspiration-from-lego-news-51?action=email-cleaned#" style="color: #000000; text-decoration: none;">Cookies Policy</a>   |   <a href="https://emaillove.com/email-inspiration-from-lego-news-51?action=email-cleaned#" style="color: #000000; text-decoration: none;">Preferences</a>
+                                                          <a href="{{unsubscribeUrl}}" class="text-run" style="color: #000000; text-decoration: none;">Unsubscribe</a>   |   <a href="https://emaillove.com/email-inspiration-from-lego-news-51?action=email-cleaned#" class="text-run" style="color: #000000; text-decoration: none;">Privacy Policy</a>   |   <a href="https://emaillove.com/email-inspiration-from-lego-news-51?action=email-cleaned#" class="text-run" style="color: #000000; text-decoration: none;">Cookies Policy</a>   |   <a href="https://emaillove.com/email-inspiration-from-lego-news-51?action=email-cleaned#" class="text-run" style="color: #000000; text-decoration: none;">Preferences</a>
                                                         </td>
                                                       </tr>
                                                       <tr>
                                                         <td style="padding:0 0 0px 0;font-family:'Noto Sans', Helvetica, Arial, sans-serif;font-size:11px;font-weight:500;color:#000000;line-height:15px;text-align:center;mso-line-height-rule:exactly;">
-                                                          <a href="https://emaillove.com/email-inspiration-from-lego-news-51?action=email-cleaned#" style="color: #000000; text-decoration: underline;">*For full Terms &amp; Conditions, click here</a>
+                                                          <a href="https://emaillove.com/email-inspiration-from-lego-news-51?action=email-cleaned#" class="text-run" style="color: #000000; text-decoration: underline; font-size: 11px;">*For full Terms &amp; Conditions, click here</a>
                                                           <br />
-                                                           This email was sent to: <a href="https://emaillove.com/email-inspiration-from-lego-news-51?action=email-cleaned#" style="color: #0080C6; text-decoration: underline;">email@brand.emaillove.com</a>.
+                                                          <span style="font-size: 11px;"> This email was sent to:</span><span class="text-run" style="color: #0080C6;"> </span><a href="https://emaillove.com/email-inspiration-from-lego-news-51?action=email-cleaned#" class="text-run" style="color: #0080C6; text-decoration: underline; font-size: 11px;">email@brand.emaillove.com</a><span class="text-run" style="color: #0080C6;">.</span>
                                                           <br />
-                                                          LEGO Aastvej 1, Billund, 7190, Denmark
+                                                          <span style="font-weight: bold; font-size: 11px;">LEGO Aastvej 1, Billund, 7190, Denmark</span>
                                                         </td>
                                                       </tr>
                                                     </table>

@@ -562,6 +562,10 @@ def _expected_cell(case: str, marker: str) -> str:
     return "".join(line.strip(" \t\r\n\f\v") for line in lines[start : end + 1])
 
 
+def _visible(line: str) -> str:
+    return re.sub(r"<[^>]+>", "", line).strip()
+
+
 def _no_format(html: str, indent_size: int = 2) -> str:
     return html
 
@@ -584,12 +588,14 @@ def _mammut_footer_cell() -> str:
 
 class TestInlineGlue:
     def test_link_followed_by_punctuation_stays_on_one_line(self) -> None:
-        """Lego footer: ``…</a>.`` must not render as "link ." (case 7)."""
+        """Lego footer: ``…</a>`` and its full stop, a coloured run of its own,
+        must not render as "link ." (case 7)."""
         cell = _expected_cell("7", ">email@brand.emaillove.com</a>")
-        assert "</a>.<br />" in cell
+        assert re.search(r"</a><span[^>]*>\.</span><br />", cell)
         out = format_email_html(cell)
-        assert _find_line(out, ">email@brand.emaillove.com</a>").endswith("</a>.")
-        assert "." not in [line.strip() for line in out.splitlines()]
+        line = _find_line(out, ">email@brand.emaillove.com</a>")
+        assert re.search(r"</a><span[^>]*>\.</span>$", line)
+        assert "." not in [_visible(line) for line in out.splitlines()]
 
     def test_nbsp_before_anchor_is_kept_and_glued(self) -> None:
         """Review L2, Mammut footer (case 10): U+00A0 is content, not source
@@ -621,10 +627,18 @@ class TestInlineGlue:
         assert '|<a href="{{unsubscribeUrl}}"' in line
         assert line.endswith(">Unsubscribe</a>")
 
-    def test_br_resets_the_glue(self) -> None:
+    @pytest.mark.parametrize(
+        ("case", "opening", "text"),
+        [
+            ("7", r"<span[^>]*>", "LEGO Aastvej 1, Billund, 7190, Denmark"),
+            ("6", "", "This email was sent to"),
+        ],
+        ids=["styled-run", "plain-text"],
+    )
+    def test_br_resets_the_glue(self, case: str, opening: str, text: str) -> None:
         """Text right after ``<br />`` starts its own line even when touching."""
-        cell = _expected_cell("7", ">email@brand.emaillove.com</a>")
-        assert ".<br />LEGO" in cell
+        cell = _expected_cell(case, ">email@brand.emaillove.com</a>")
+        assert re.search(f"<br />{opening}{text}", cell)
         lines = [line.strip() for line in format_email_html(cell).splitlines()]
-        idx = lines.index("LEGO Aastvej 1, Billund, 7190, Denmark")
+        idx = [_visible(line) for line in lines].index(text)
         assert lines[idx - 1] == "<br />"

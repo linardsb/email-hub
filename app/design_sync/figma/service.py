@@ -168,6 +168,12 @@ def _parse_style_runs(node_data: RawFigmaNode) -> tuple[StyleRun, ...]:
     if not characters:
         return ()
 
+    style = node_data.get("style")
+    base_size = _float_or_none(style.get("fontSize")) if isinstance(style, dict) else None
+    # Overrides index the raw characters; the node's text is stored stripped.
+    lead = len(characters) - len(characters.lstrip())
+    length = len(characters.strip())
+
     # Group contiguous runs by override ID
     runs: list[StyleRun] = []
     i = 0
@@ -179,7 +185,9 @@ def _parse_style_runs(node_data: RawFigmaNode) -> tuple[StyleRun, ...]:
         start = i
         while i < len(overrides_list) and int(overrides_list[i]) == override_id:
             i += 1
-        end = i
+        start, end = max(0, start - lead), min(i - lead, length)
+        if end <= start:
+            continue
 
         style_key = str(override_id)
         style_data = table_d.get(style_key)
@@ -198,7 +206,7 @@ def _parse_style_runs(node_data: RawFigmaNode) -> tuple[StyleRun, ...]:
             if not isinstance(fill, dict):
                 continue
             f_d = cast(dict[str, Any], fill)
-            if f_d.get("type") == "SOLID":
+            if f_d.get("type") == "SOLID" and f_d.get("visible") is not False:
                 c = f_d.get("color")
                 if isinstance(c, dict):
                     c_d = cast(dict[str, Any], c)
@@ -215,6 +223,8 @@ def _parse_style_runs(node_data: RawFigmaNode) -> tuple[StyleRun, ...]:
             link_url = _validate_hyperlink(raw_link)
 
         font_size = _float_or_none(sd.get("fontSize"))
+        size = font_size if font_size is not None else base_size
+        ff = sd.get("fontFamily")
 
         runs.append(
             StyleRun(
@@ -227,6 +237,9 @@ def _parse_style_runs(node_data: RawFigmaNode) -> tuple[StyleRun, ...]:
                 color_hex=color_hex,
                 font_size=font_size,
                 link_url=link_url,
+                font_family=ff if isinstance(ff, str) else None,
+                font_weight=int(fw) if isinstance(fw, (int, float)) else None,
+                letter_spacing=_parse_letter_spacing(sd, size if size is not None else 16.0),
             )
         )
 

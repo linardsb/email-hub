@@ -1757,6 +1757,24 @@
       ],
       "symptom_if_broken": "With the flag on, a wrapped product grid shows four thin columns, a 300px coloured band with one line of text shrinks to the line, or a linked card is not clickable.",
       "closes_when": "Each shape has a rule or a warning code in docs/architecture/dsl-compiler.md S2 with a unit test, or the DSL path is removed after the verdict in docs/o1-spike.md."
+    },
+    {
+      "id": "ce-14-cases-captured-without-run-fields",
+      "phase": "ce-14",
+      "title": "The committed converter cases were captured before style runs had a weight, family and letter-spacing, and before run offsets were shifted",
+      "status": "deferred",
+      "severity": "soft",
+      "introduced": "2027-01-01",
+      "introduced_commit": "d1835b21",
+      "summary": "#432 reads fontWeight, fontFamily and letterSpacing of a Figma character override into StyleRun and shifts run offsets by the whitespace stripped from the front of the text. The structure.json files under data/debug were written before that, so none of their runs has the three fields and old offsets stay. Case 9 2833:2116 ('The task: ...') therefore renders bold throughout although its second run is regular in Figma, and the run of 2833:2166 starts one character late, so its copyright sign stays at 18px.",
+      "code_refs": [
+        "app/design_sync/figma/service.py (_parse_style_runs)",
+        "app/design_sync/component_matcher.py (_run_font_css)",
+        "data/debug/9/structure.json (2833:2116, 2833:2166)"
+      ],
+      "symptom_if_broken": "In the case 9 baseline the text after 'The task:' is bold and the copyright sign is larger than the line it starts. New syncs are not affected.",
+      "closes_when": "The cases are pulled from Figma again and re-synced (needs a FIGMA_TOKEN), and the baselines show 2833:2116 in two weights.",
+      "notes": "Do not add the fields to structure.json by hand. test_weight_family_and_letter_spacing_survive_to_the_span and test_runs_hold_the_characters_they_hold_in_figma (app/design_sync/tests/test_style_runs.py) cover both on raw Figma nodes."
     }
   ],
   "tooling_followups": [

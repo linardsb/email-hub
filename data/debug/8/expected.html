@@ -32,7 +32,8 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       }
       @media (prefers-color-scheme: dark) {
       .dark-bg { background-color: #1a1a2e !important; }
-      .dark-text { color: #e0e0e0 !important; }
+      .dark-text, .dark-text > .text-run,
+      .dark-text > [data-slot] > .text-run { color: #e0e0e0 !important; }
       .header-bg, .footer-bg, .navbar-bg, .logoheader-bg,
       .preheader-bg, .col2-bg, .col3-bg, .col4-bg,
       .revcol-bg, .social-bg, .textblock-bg,
@@ -40,12 +41,17 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       .product-card { background-color: #2d2d44 !important; }
       .header-link, .navbar-link, .preheader-link,
       .footer-link { color: #8ecae6 !important; }
-      .footer-text, .social-label, .imgblock-caption { color: #b0b0b0 !important; }
-      .product-desc { color: #b0b0b0 !important; }
-      .textblock-heading, .artcard-heading, .product-title,
-      .hero-title { color: #e0e0e0 !important; }
-      .textblock-body, .artcard-body,
-      .hero-subtitle { color: #cccccc !important; }
+      .footer-text, .footer-text > .text-run,
+      .social-label, .social-label > .text-run,
+      .imgblock-caption, .imgblock-caption > .text-run { color: #b0b0b0 !important; }
+      .product-desc, .product-desc > .text-run { color: #b0b0b0 !important; }
+      .textblock-heading, .textblock-heading > .text-run,
+      .artcard-heading, .artcard-heading > .text-run,
+      .product-title, .product-title > .text-run,
+      .hero-title, .hero-title > .text-run { color: #e0e0e0 !important; }
+      .textblock-body, .textblock-body > .text-run,
+      .artcard-body, .artcard-body > .text-run,
+      .hero-subtitle, .hero-subtitle > .text-run { color: #cccccc !important; }
       .product-price { color: #8ecae6 !important; }
       .cta-btn { background-color: #4895ef !important; }
       .cta-btn a { color: #ffffff !important; }
@@ -55,7 +61,8 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       .divider-line { border-top-color: #444466 !important; }
       }
       [data-ogsc] .dark-bg { background-color: #1a1a2e !important; }
-      [data-ogsb] .dark-text { color: #e0e0e0 !important; }
+      [data-ogsb] .dark-text, [data-ogsb] .dark-text > .text-run,
+      [data-ogsb] .dark-text > [data-slot] > .text-run { color: #e0e0e0 !important; }
       [data-ogsc] .header-bg, [data-ogsc] .footer-bg, [data-ogsc] .navbar-bg,
       [data-ogsc] .logoheader-bg, [data-ogsc] .preheader-bg,
       [data-ogsc] .col2-bg, [data-ogsc] .col3-bg, [data-ogsc] .col4-bg,
@@ -64,12 +71,16 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       [data-ogsc] .product-card { background-color: #2d2d44 !important; }
       [data-ogsc] .header-link, [data-ogsc] .navbar-link,
       [data-ogsc] .preheader-link, [data-ogsc] .footer-link { color: #8ecae6 !important; }
-      [data-ogsc] .footer-text, [data-ogsc] .social-label,
-      [data-ogsc] .imgblock-caption { color: #b0b0b0 !important; }
-      [data-ogsc] .textblock-heading, [data-ogsc] .artcard-heading,
-      [data-ogsc] .product-title, [data-ogsc] .hero-title { color: #e0e0e0 !important; }
-      [data-ogsb] .textblock-body, [data-ogsb] .artcard-body,
-      [data-ogsc] .hero-subtitle { color: #cccccc !important; }
+      [data-ogsc] .footer-text, [data-ogsc] .footer-text > .text-run,
+      [data-ogsc] .social-label, [data-ogsc] .social-label > .text-run,
+      [data-ogsc] .imgblock-caption, [data-ogsc] .imgblock-caption > .text-run { color: #b0b0b0 !important; }
+      [data-ogsc] .textblock-heading, [data-ogsc] .textblock-heading > .text-run,
+      [data-ogsc] .artcard-heading, [data-ogsc] .artcard-heading > .text-run,
+      [data-ogsc] .product-title, [data-ogsc] .product-title > .text-run,
+      [data-ogsc] .hero-title, [data-ogsc] .hero-title > .text-run { color: #e0e0e0 !important; }
+      [data-ogsb] .textblock-body, [data-ogsb] .textblock-body > .text-run,
+      [data-ogsb] .artcard-body, [data-ogsb] .artcard-body > .text-run,
+      [data-ogsc] .hero-subtitle, [data-ogsc] .hero-subtitle > .text-run { color: #cccccc !important; }
       [data-ogsc] .product-price { color: #8ecae6 !important; }
       [data-ogsc] .cta-btn { background-color: #4895ef !important; }
       [data-ogsc] .cta-ghost { border-color: #8ecae6 !important; }
@@ -188,7 +199,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                     <table cellpadding="0" cellspacing="0" border="0" role="presentation" style="width:100%;">
                                       <tr>
                                         <td style="padding:0 0 8px;font-family:Arial, Helvetica, sans-serif;font-size:50px;font-weight:700;color:#FFFFFF;line-height:60px;text-align:center;mso-line-height-rule:exactly;">
-                                          &lt; 2,3 sec
+                                          <span style="font-size: 12px;">&lt;</span> 2,3 <span style="font-size: 12px;">sec</span>
                                         </td>
                                       </tr>
                                       <tr>
@@ -227,7 +238,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                     <table cellpadding="0" cellspacing="0" border="0" role="presentation" style="width:100%;">
                                       <tr>
                                         <td style="padding:0 0 8px;font-family:Arial, Helvetica, sans-serif;font-size:50px;font-weight:700;color:#FFFFFF;line-height:60px;text-align:center;mso-line-height-rule:exactly;">
-                                          208 cv/l
+                                          208 <span style="font-size: 12px;">cv/l</span>
                                         </td>
                                       </tr>
                                       <tr>
@@ -250,7 +261,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                     <table cellpadding="0" cellspacing="0" border="0" role="presentation" style="width:100%;">
                                       <tr>
                                         <td style="padding:0 0 8px;font-family:Arial, Helvetica, sans-serif;font-size:50px;font-weight:700;color:#FFFFFF;line-height:60px;text-align:center;mso-line-height-rule:exactly;">
-                                          1050 cv
+                                          1050 <span style="font-size: 12px;">cv</span>
                                         </td>
                                       </tr>
                                       <tr>
@@ -314,7 +325,8 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                     <tr>
                       <td data-slot="heading" class="textblock-heading" style="text-align:center;padding:40px 48px 40px 48px; font-family:Arial, Helvetica, sans-serif; font-size:32.0px; font-weight:700; color:#FFFFFF; line-height:38px; mso-line-height-rule: exactly;">
                         DESIGNED TO
-EXCEED LIMITS
+                        <br />
+                        EXCEED LIMITS
                       </td>
                     </tr>
                     <tr>
@@ -371,8 +383,10 @@ EXCEED LIMITS
                       <tr>
                         <td data-slot="heading" class="textblock-heading" style="text-align:center;padding:40px 48px 40px 48px; font-family:Arial, Helvetica, sans-serif; font-size:32.0px; font-weight:700; color:#FFFFFF; line-height:38px; mso-line-height-rule: exactly;">
                           MAXIMUM DRIVING
-THRILLS EVEN WITH THE
-ROOF OPEN
+                          <br />
+                          THRILLS EVEN WITH THE
+                          <br />
+                          ROOF OPEN
                         </td>
                       </tr>
                       <tr>
@@ -514,12 +528,7 @@ ROOF OPEN
                               </tr>
                               <tr>
                                 <td style="padding:0 0 8px;font-family:Arial, Helvetica, sans-serif;font-size:11px;font-weight:400;color:#FFFFFF;line-height:17px;text-align:center;letter-spacing:0.16px;mso-line-height-rule:exactly;">
-                                  This is an automatically generated email, please don't reply.
-                                  <br />
-                                  <br />
-                                  You are receiving this email because you are subscribed to the Ferrari Newsletter.
-                                  <br />
-                                  If you no longer wish to receive these emails in future, you can <a href="{{unsubscribeUrl}}" style="color:#FFFFFF;text-decoration:underline;">unsubscribe</a> by <a href="https://emaillove.com/email-inspiration-from-ferrari-com-37?action=email-cleaned#" style="color: #FFFFFF; text-decoration: underline;">clicking here</a> and changing your preferences in the Newsletter section.
+                                  <span class="text-run" style="color: #FFFFFF;">This is an automatically generated email, please don't reply.<br /><br />You are receiving this email because you are subscribed to the Ferrari Newsletter.<br />If you no longer wish to receive these emails in future, you can <a href="{{unsubscribeUrl}}" style="color:#FFFFFF;text-decoration:underline;">unsubscribe</a> by </span><a href="https://emaillove.com/email-inspiration-from-ferrari-com-37?action=email-cleaned#" class="text-run" style="color: #FFFFFF; text-decoration: underline;">clicking here</a><span class="text-run" style="color: #FFFFFF;"> and changing your preferences in the Newsletter section.</span>
                                 </td>
                               </tr>
                               <tr>
@@ -530,7 +539,7 @@ ROOF OPEN
                                 <td style="padding:0 0 8px;font-family:Arial, Helvetica, sans-serif;font-size:11px;font-weight:400;color:#FFFFFF;line-height:17px;text-align:center;letter-spacing:0.16px;mso-line-height-rule:exactly;">
                                   Ferrari N.V. - Holding company - A company under Dutch law, having its official seat in Amsterdam, the Netherlands and its corporate address at Via Abetone Inferiore No. 4, I-41053 Maranello (MO), Italy, registered with the Dutch trade register under number 64060977
                                   <br />
-                                  Ferrari S.p.A. - A company under Italian law, having its registered office at Via Emilia Est No. 1163, Modena, Italy, Companies' Register of Modena, VAT and Tax number <a href="https://emaillove.com/email-inspiration-from-ferrari-com-37?action=email-cleaned" style="color: #FFFFFF; text-decoration: underline;">00159560366</a> and share capital of Euro 20,260,000
+                                  Ferrari S.p.A. - A company under Italian law, having its registered office at Via Emilia Est No. 1163, Modena, Italy, Companies' Register of Modena, VAT and Tax number <a href="https://emaillove.com/email-inspiration-from-ferrari-com-37?action=email-cleaned" class="text-run" style="color: #FFFFFF; text-decoration: underline;">00159560366</a> and share capital of Euro 20,260,000
                                   <br />
                                   <br />
                                   Copyright 2025 - All rights reserved
