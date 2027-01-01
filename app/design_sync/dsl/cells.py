@@ -118,7 +118,7 @@ def text_html(node: TextNode) -> str:
 
 
 def button_html(node: ButtonNode, max_width: int) -> str:
-    """Anchor and its Outlook VML twin. No design fill means no background colour."""
+    """Anchor and its Outlook VML twin. Its fill is ``_button_fill``'s."""
     btn = node.button.to_button_element()
     fill = _button_fill(btn, _DEFAULT_BUTTON_FILL)
     text_color = _safe_color(btn.text_color, "#ffffff" if fill else "#000000")

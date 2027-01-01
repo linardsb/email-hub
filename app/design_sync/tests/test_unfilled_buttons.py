@@ -13,13 +13,16 @@ import functools
 import json
 import re
 from collections.abc import Callable, Iterable
+from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from _pytest.mark.structures import ParameterSet
 from bs4 import BeautifulSoup, Tag
 
-from app.design_sync.component_matcher import SlotFill, TokenOverride, _build_token_overrides
+from app.design_sync import bgcolor_propagator
+from app.design_sync.component_matcher import SlotFill, _build_token_overrides
 from app.design_sync.component_renderer import ComponentRenderer
 from app.design_sync.converter_service import DesignConverterService
 from app.design_sync.diagnose.report import _node_from_dict, load_structure_from_json
@@ -31,6 +34,7 @@ from app.design_sync.protocol import (
     DesignFileStructure,
     DesignNode,
     DesignNodeType,
+    ExtractedColor,
     ExtractedGradient,
     ExtractedTokens,
 )
@@ -111,6 +115,10 @@ def _twin_paints(button: _Button) -> set[str]:
 def _surface(button: _Button) -> Tag:
     """The nearest painted element around the button."""
     return next(el for el in button.twin.parents if _paints(el))
+
+
+def _surface_colour(button: _Button) -> str:
+    return next(p for p in reversed(_paints(_surface(button))) if p.startswith("#"))
 
 
 def _label_path(button: _Button) -> list[Tag]:
@@ -249,12 +257,14 @@ def _design(
 
 
 def _convert(
-    structure: DesignFileStructure, slug: str, gradients: list[ExtractedGradient] | None = None
+    structure: DesignFileStructure,
+    slug: str,
+    gradients: list[ExtractedGradient] | None = None,
+    colors: list[ExtractedColor] | None = None,
 ) -> str:
     """Convert through the stored document, as the app does; ``slug`` renders the buttons."""
-    document = EmailDesignDocument.from_legacy(
-        structure, ExtractedTokens(gradients=gradients or [])
-    )
+    tokens = ExtractedTokens(gradients=gradients or [], colors=colors or [])
+    document = EmailDesignDocument.from_legacy(structure, tokens)
     return _convert_stored(document.to_json(), slug)
 
 
@@ -281,6 +291,7 @@ def test_unfilled_button_shows_the_section_behind_it(kind: str, weight: int | No
     assert set(_paints(_surface(button))) == {_BAND}
 
 
+_BLACK_PAGE = [ExtractedColor("Background", "#111111")]
 _GRADIENT = ExtractedGradient(
     "dusk", "linear", 90.0, (("#101010", 0.0), ("#303030", 1.0)), "#202020", node_id="target"
 )
@@ -312,20 +323,87 @@ def test_missing_label_colour_can_be_read(
     node = _unfilled_node("b", "Go", text_color=None)
     html = _convert(_design(kind, node, band=band, card=card), _KINDS[kind], gradients)
     button = _buttons(html)["Go"]
-    surface = next(p for p in reversed(_paints(_surface(button))) if p.startswith("#"))
+    surface = _surface_colour(button)
     assert is_readable(label, [surface]), f"precondition: {label} on {surface}"
     _assert_unfilled(button, label=label, outline=None)
 
 
-def test_hero_label_without_a_colour_is_white() -> None:
-    """T6: a hero's button sits on a darkened photo, which no section colour records."""
+@pytest.mark.parametrize("kind", _KINDS)
+def test_weak_design_label_stays_the_designs(kind: str) -> None:
+    """A label that is only weak on its surface (2.3:1) is the brand's choice."""
+    html = _convert(
+        _design(kind, _unfilled_node("b", "Go", text_color="#FF8A65"), band=_WHITE), _KINDS[kind]
+    )
+    _assert_unfilled(_buttons(html)["Go"], label="#ff8a65", outline=None)
+
+
+def _assert_visible(button: _Button) -> None:
+    """Transparent, with one label colour in both views that reads on the painted surface."""
+    label, surface = _label_colour(button), _surface_colour(button)
+    assert label is not None
+    assert is_readable(label, [surface]), f"label {label} on painted surface {surface}"
+    assert _vml_label_colour(button) == label
+    assert _twin_paints(button) == set()
+    assert (_attr(button.vml, "fill"), _attr(button.vml, "fillcolor")) == ("f", None)
+
+
+@pytest.mark.parametrize(
+    ("slug", "names", "label", "band", "card", "colors"),
+    [
+        pytest.param("cta-pair", "AB", "#FFFFFF", None, _DARK, [], id="pair-white-labels"),
+        pytest.param("cta-pair", "AB", None, None, _DARK, [], id="pair-missing-labels"),
+        pytest.param("text-block", "A", "#000000", _DARK, _WHITE, [], id="text-card-not-painted"),
+        pytest.param("cta-button", "A", "#000000", _DARK, _WHITE, [], id="cta-card-not-painted"),
+        pytest.param("cta-button", "A", None, None, None, _BLACK_PAGE, id="dark-page"),
+    ],
+)
+def test_label_reads_on_the_surface_the_email_paints(
+    slug: str,
+    names: str,
+    label: str | None,
+    band: str | None,
+    card: str | None,
+    colors: list[ExtractedColor],
+) -> None:
+    """The template may paint another surface than the design has: the label follows it."""
+    nodes = [
+        _unfilled_node(n, n, text_color=label, stroke="#FE5219", weight=2, width=180) for n in names
+    ]
+    kind = "text" if slug == "text-block" else "cta"
+    buttons = _buttons(_convert(_design(kind, *nodes, band=band, card=card), slug, colors=colors))
+    assert set(buttons) == set(names)
+    for button in buttons.values():
+        _assert_visible(button)
+
+
+def test_neighbouring_image_does_not_hide_the_label(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A dark image next door turns texts white, though the section keeps its own colour."""
+    monkeypatch.setattr(bgcolor_propagator, "_resolve_asset_dir", MagicMock(return_value=tmp_path))
+    monkeypatch.setattr(bgcolor_propagator, "_sample_edge", MagicMock(return_value="#101010"))
+    design = _design("cta", _unfilled_node("b", "Go", text_color="#000000"), band=None, card=_BAND)
+    photo = _image("photo", w=600, h=200, name="mj-image")
+    email = design.pages[0]
+    sections = [_section("first", [_column("c0", [photo])], y=0), *email.children[1:]]
+    design = dataclasses.replace(design, pages=[dataclasses.replace(email, children=sections)])
+    button = _buttons(_convert(design, "cta-button"))["Go"]
+    assert _surface_colour(button) == _BAND
+    _assert_visible(button)
+
+
+def _hero_html(label: str | None) -> str:
     photo = _image("photo", w=600, h=400, name="photo")
     heading = _text("heading", "A designed heading", font_size=40, name="copy")
-    content = [photo, heading, _unfilled_node("b", "Go", text_color=None)]
+    content = [photo, heading, _unfilled_node("b", "Go", text_color=label)]
     hero = _section("target", content, y=0, height=500, name="Hero")
     last = _section("last", [_text("copy", "Last words.", name="copy")], y=500, name="Section 2")
-    button = _buttons(_convert(_page(hero, last), "hero-block"))["Go"]
-    _assert_unfilled(button, label="#ffffff", outline=None)
+    return _convert(_page(hero, last), "hero-block")
+
+
+def test_hero_label_without_a_colour_is_white() -> None:
+    """T6: a hero's button sits on a darkened photo, which no section colour records."""
+    _assert_unfilled(_buttons(_hero_html(None))["Go"], label="#ffffff", outline=None)
 
 
 # ── T5: every seed with a CTA ──
@@ -450,7 +528,19 @@ def _wrapped(button: DesignNode) -> DesignNode:
     return _box("wrap", 208, 52, children=[button])
 
 
-@pytest.mark.parametrize("change", [_uncaptured, _covered, _wrapped])
+def _covered_deeper(button: DesignNode) -> DesignNode:
+    inner = dataclasses.replace(
+        _box("inner", 200, 48, children=[_box("rect", 200, 48)]), fill_color=None
+    )
+    return dataclasses.replace(button, children=[inner, *button.children])
+
+
+def _beside(button: DesignNode, other: DesignNode) -> DesignNode:
+    holder = _box("holder", 560, 120, x=20, y=240, children=[other, button])
+    return dataclasses.replace(holder, fill_color=None)
+
+
+@pytest.mark.parametrize("change", [_uncaptured, _covered, _covered_deeper, _wrapped])
 @pytest.mark.parametrize(
     ("kind", "slug", "colour"),
     [
@@ -474,6 +564,36 @@ def test_paint_elsewhere_does_not_count_as_the_buttons_fill() -> None:
     with_icon = dataclasses.replace(button, children=[*button.children, _box("icon", 16, 16)])
     card = _box("card", 208, 200, children=[with_icon])
     assert [b.unfilled for b in _extract_buttons(card)] == [True]
+
+
+@pytest.mark.parametrize(
+    ("kind", "slug", "colour"),
+    # The converter reads the loose rectangle as an image, hence the article card.
+    [("column", "column-layout-2", _BLUE), ("text", "article-card", "#e84e0f")],
+)
+def test_rectangle_behind_the_button_is_its_fill(kind: str, slug: str, colour: str) -> None:
+    """T8: the rectangle and the button frame lie on each other in the same parent."""
+    button = dataclasses.replace(_unfilled_node("b", "Go", text_color=None), x=40, y=260)
+    node = _beside(button, _box("rect", 200, 48, x=40, y=260))
+    _assert_keeps_fill(_buttons(_convert(_design(kind, node), slug))["Go"], colour)
+
+
+@pytest.mark.parametrize(
+    ("place", "other_place"),
+    [
+        pytest.param((40, 260), (300, 260), id="elsewhere"),
+        pytest.param((40, 260), (None, None), id="unknown"),
+        pytest.param((None, None), (None, None), id="both-unknown"),
+    ],
+)
+def test_filled_neighbour_does_not_count_as_the_buttons_fill(
+    place: tuple[float | None, float | None], other_place: tuple[float | None, float | None]
+) -> None:
+    """T8, the other side: a filled button of the same size that is not known to lie behind."""
+    button = dataclasses.replace(_unfilled_node("b", "Go"), x=place[0], y=place[1])
+    other = dataclasses.replace(_button_node("n", "Next"), x=other_place[0], y=other_place[1])
+    found = {b.node_id: b.unfilled for b in _extract_buttons(_beside(button, other))}
+    assert found == {"n": False, "b": True}
 
 
 @pytest.mark.parametrize("load", [_node_from_dict, cached_dict_to_node])
@@ -655,24 +775,18 @@ def test_label_is_readable_in_dark_mode(
     _assert_unfilled(button, label=label, outline=("1px", label))
 
 
+def test_hero_label_is_readable_in_dark_mode() -> None:
+    """Dark mode darkens the hero's photo further, under a near-black label."""
+    html = _hero_html("#1A1A1A")
+    button = _buttons(html)["Go"]
+    assert _dark_value(html, list(button.twin.parents), "background-color") == "rgba(0,0,0,0.7)"
+    shown = _dark_value(html, _label_path(button), "color")
+    assert shown is not None
+    # 70% black over any photo lies between black and #4d4d4d.
+    assert is_readable(shown, ["#000000", "#4d4d4d"]), f"label {shown} on the dark hero"
+
+
 def test_unfilled_button_drops_the_filled_button_class() -> None:
     """T14: dark mode paints ``cta-btn`` blue."""
     html = _convert(_design("cta", _unfilled_node("b", "Go", text_color="#000000")), "cta-button")
     assert _buttons(html)["Go"].twin.select(".cta-btn") == []
-
-
-# ── Checked set ──
-
-
-def test_card_set_matches_the_seeds(renderer: ComponentRenderer) -> None:
-    """Checked set: ``_CARD_SLUGS`` == the seeds that paint a section's nested card."""
-    from app.design_sync.component_matcher import _CARD_SLUGS
-
-    card = [TokenOverride("background-color", "_inner", "#0abcde")]
-    painted = {
-        slug
-        for slug, seed in renderer._templates.items()
-        if "#0abcde" in renderer._apply_token_overrides(seed, card)
-    }
-    assert painted  # precondition: the seeds were loaded
-    assert painted == _CARD_SLUGS

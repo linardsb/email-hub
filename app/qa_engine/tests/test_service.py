@@ -108,6 +108,8 @@ async def test_repair_html_returns_repair_and_leaves_no_trace(service):
 
     case = Path(__file__).resolve().parents[3] / "data/debug/9/expected.html"
     html = case.read_text("utf-8").replace("</body>", "<p>Hi {{ first_name</p></body>")
+    # A missing language lowers a score; the scopes alone may only round to a new file size.
+    html = html.replace('<html lang="en"', "<html", 1)
 
     with (
         patch("app.notifications.emitter.emit_notification", new_callable=AsyncMock) as emit,

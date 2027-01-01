@@ -1624,23 +1624,6 @@ _BG_IMAGE_SLUGS: frozenset[str] = frozenset(
 )
 
 
-# Seeds that draw a section's nested card (checked set, ``test_unfilled_buttons.py``).
-# On any other seed the card's fill is lost and its content shows on the band.
-_CARD_SLUGS: frozenset[str] = frozenset(
-    {
-        "article-card",
-        "column-layout-2",
-        "column-layout-3",
-        "column-layout-4",
-        "editorial-2",
-        "event-card",
-        "pricing-table",
-        "zigzag-image-left",
-        "zigzag-image-right",
-    }
-)
-
-
 def _is_image_caption_column(section: EmailSection) -> bool:
     """A peeled row column holding one content image above a short caption (CE-8).
 
@@ -3502,48 +3485,25 @@ def _linear_gradient_css(gradient: ExtractedGradient) -> str | None:
     return f"linear-gradient({angle:.0f}deg, {', '.join(stops)})"
 
 
-def _own_surface(section: EmailSection) -> str | None:
-    """The section's own fill, when that is what paints its outer surface.
-
-    Track G G1 (M3): a section's own WHITE fill must not paint over a coloured
-    band. A full-width image (or any section) on a coloured wrapper inherits
-    container_bg — the seed default #ffffff would otherwise slit the band with
-    white. A genuine white card carries inner_bg and is painted on its own
-    surface, so this only suppresses the leak case.
-    """
-    if section.inner_bg or (section.container_bg and _is_white_hex(section.bg_color)):
-        return None
-    return section.bg_color or None
-
-
-def _section_gradient(
-    section: EmailSection, gradients: list[ExtractedGradient] | None
-) -> ExtractedGradient | None:
-    """The gradient reattached to the section's background (53.3b)."""
-    if not section.gradient_ref:
-        return None
-    return next((g for g in gradients or [] if g.node_id == section.gradient_ref), None)
-
-
 def _with_readable_labels(
     section: EmailSection, slug: str, gradients: list[ExtractedGradient] | None
 ) -> EmailSection:
     """Give each unfilled button that has no label colour in the design one that can be read.
 
     The surface shows through such a button, so the white fallback of a filled one
-    could vanish on it. Done before the builders run, so the HTML and the Outlook
-    version read the same ``text_color``.
+    could vanish on it. Judged on the design's surface. The assembled email has the
+    last word (``keep_unfilled_labels_readable``): a seed can paint another one.
     """
-    gradient = _section_gradient(section, gradients)
-    surfaces: list[str | None] = [section.inner_bg]
-    if slug not in _CARD_SLUGS or not section.inner_bg:
-        surfaces = [
-            _own_surface(section) or section.container_bg,
-            gradient.fallback_hex if gradient is not None else None,
-        ]
-    behind = [color for color in surfaces if color] or ["#ffffff"]
+    gradient = [g.fallback_hex for g in gradients or [] if g.node_id == section.gradient_ref]
+    behind = (
+        section.inner_bg
+        or (section.gradient_ref and next(iter(gradient), None))
+        or section.bg_color
+        or section.container_bg
+        or "#ffffff"
+    )
     # A background-image seed puts a dark overlay under its content.
-    dark_label_reads = slug not in _BG_IMAGE_SLUGS and is_readable("#1a1a1a", behind)
+    dark_label_reads = slug not in _BG_IMAGE_SLUGS and is_readable("#1a1a1a", [behind])
     label = "#1a1a1a" if dark_label_reads else "#ffffff"
 
     def labelled(buttons: list[ButtonElement]) -> list[ButtonElement]:
@@ -3587,21 +3547,27 @@ def _build_token_overrides(
     # Inner card background (Phase 50.4 — nested-card surface)
     if section.inner_bg:
         overrides.append(TokenOverride("background-color", "_inner", section.inner_bg))
-    elif own := _own_surface(section):
+    elif section.bg_color and not (section.container_bg and _is_white_hex(section.bg_color)):
         # No nested card detected — preserve Phase 49 contract (bg_color -> _outer).
-        overrides.append(TokenOverride("background-color", "_outer", own))
+        # Track G G1 (M3): a section's own WHITE fill must not paint over a
+        # coloured band. A full-width image (or any section) on a coloured
+        # wrapper inherits container_bg — the seed default #ffffff would
+        # otherwise slit the band with white. A genuine white card carries
+        # inner_bg (branch above), so this only suppresses the leak case.
+        overrides.append(TokenOverride("background-color", "_outer", section.bg_color))
 
     # 53.3b — reattached gradient background (capture landed at 52.5). The
     # solid fallback goes first — it also stamps the MSO ``bgcolor`` attribute
     # (no VML gradient in v1) — then the CSS gradient for supporting clients.
-    gradient = _section_gradient(section, gradients)
-    if gradient is not None:
-        has_solid = bool(section.container_bg or section.bg_color)
-        if not has_solid and _HEX_COLOR_RE.match(gradient.fallback_hex or ""):
-            overrides.append(TokenOverride("background-color", "_outer", gradient.fallback_hex))
-        gradient_css = _linear_gradient_css(gradient)
-        if gradient_css:
-            overrides.append(TokenOverride("background-image", "_outer", gradient_css))
+    if section.gradient_ref and gradients:
+        gradient = next((g for g in gradients if g.node_id == section.gradient_ref), None)
+        if gradient is not None:
+            has_solid = bool(section.container_bg or section.bg_color)
+            if not has_solid and _HEX_COLOR_RE.match(gradient.fallback_hex or ""):
+                overrides.append(TokenOverride("background-color", "_outer", gradient.fallback_hex))
+            gradient_css = _linear_gradient_css(gradient)
+            if gradient_css:
+                overrides.append(TokenOverride("background-image", "_outer", gradient_css))
 
     # 53.5 — divider rule colour/thickness from the design's zero-area LINE
     # stroke (adopted onto the section by layout analysis). The divider seed

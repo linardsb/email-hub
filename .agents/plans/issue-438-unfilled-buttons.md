@@ -67,11 +67,10 @@ value. Everything whose fill is merely unknown keeps today's HTML.
 3. `email_design_document.py` and both JSON schemas: `DocumentButton.unfilled`, carried both ways. Production renders
    from the stored document, so a missed converter here would make the fix do nothing in the app.
 4. `component_matcher.py`: `_button_fill(btn, shown)` is the rule, used by both code-built builders for the anchor and
-   its twin; `_own_surface` and the gradient lookup move out of `_build_token_overrides`; `_with_readable_labels`
-   fills in missing label colours before any builder runs, judged on the surface the seed shows: the nested card only
-   for the seeds in `_CARD_SLUGS` (checked set), else the band.
+   its twin; `_with_readable_labels` fills in missing label colours before any builder runs, judged on the design's
+   surface.
 5. `component_renderer.py`: `_apply_vml_buttons` uses `_button_fill` and repaints an unfilled button's template markup;
-   `keep_unfilled_labels_readable(html, css)` handles dark mode.
+   `keep_unfilled_labels_readable(html, css)` corrects a label nobody can see and handles dark mode.
 6. `converter_service.py`: call the dark-mode step on the assembled email, where the surfaces exist.
 7. `dsl/cells.py`: fill from `_button_fill`.
 8. Fixtures: `"uncaptured_fill": false` on every node of the seven `structure.json` files. False is derived: each
@@ -102,9 +101,11 @@ HTML.
 | T14 | `cta-button` with an unfilled button | dark mode | no element of the button carries `cta-btn` | D6 |
 
 ## Found in the build
-- Nine seeds draw a section's nested card; `text-block` and `cta-button` do not, so their content sits on the band. The
-  fallback label was first judged on the card and came out dark on dark. `_CARD_SLUGS` names the nine, as
-  `_BG_IMAGE_SLUGS` does for background images, and a test checks it against the seeds.
+- A template can paint another surface than the design has: `text-block` and `cta-button` draw no nested card,
+  `cta-pair` stays white on a dark section, the page shows through an unfilled section. So the last word on a label
+  falls on the assembled email: below 2:1 on the surface really painted, it becomes `#1a1a1a` or `#ffffff`. Above
+  that the design's own colour stays, also where it is under 3:1.
+- A rectangle behind the button's frame, or deeper inside it, also counts as its fill.
 - The email's stylesheet collapses table borders, and a collapsed border ignores `border-radius`. A seed whose button
   box is a `<table>` or `<td>` showed a square outline; the repaint sets `border-collapse:separate` on that table.
 - An image fill without an `imageRef` also counts as an uncaptured paint.

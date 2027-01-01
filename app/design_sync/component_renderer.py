@@ -25,7 +25,7 @@ from app.design_sync.figma.layout_analyzer import ButtonElement, EmailSection
 from app.design_sync.font_stacks import font_stack
 from app.design_sync.sibling_detector import BandRule, RepeatingGroup
 from app.design_sync.vml_button import VmlButton, render_vml_button
-from app.shared.color import is_readable
+from app.shared.color import contrast_ratio, is_readable, relative_luminance
 
 logger = get_logger(__name__)
 
@@ -350,9 +350,12 @@ _TRANSPARENT_PAIR_RE = re.compile(
 )
 _BOX_TAG_RE = re.compile(r"<(/?)(?:table|tr|td|div)\b[^>]*>")
 _DARK_BACKGROUND_RULE_RE = re.compile(
-    r"([^{}]+)\{\s*background-color:\s*(#[0-9a-fA-F]{3,6})\s*!important"
+    r"([^{}]+)\{\s*background-color:\s*(#[0-9a-fA-F]{3,6}|rgba\(0,\s*0,\s*0\b)[^;{}]*!important"
 )
-_BACKGROUND_DECL_RE = re.compile(r"(?<![-\w])background(?:-color)?\s*:")
+_BACKGROUND_DECL_RE = re.compile(r"(?<![-\w])background(?:-color)?\s*:\s*(#[0-9a-fA-F]{3,6}\b)?")
+# Below this a label is as good as invisible. Above it the design's own colour stays,
+# also where it is under the 3:1 that ``is_readable`` asks.
+_MIN_VISIBLE_CONTRAST = 2.0
 _RULE_CLASS_RE = re.compile(r"\.([\w-]+)\s*(?:,|$)")
 _CLASS_ATTR_RE = re.compile(r'\bclass="([^"]*)"')
 _TAG_STRIP_RE = re.compile(r"<[^>]+>")
@@ -415,49 +418,67 @@ def _add_class(tag: str, name: str) -> str:
     return re.sub(r"^<\w+", rf'\g<0> class="{name}"', tag)
 
 
-def _dark_surface(scan: str, end: int, dark: dict[str, str]) -> str | None:
-    """The colour dark mode gives the surface at ``end``; ``None`` when it keeps its own."""
+def _surface_behind(scan: str, end: int, repaints: dict[str, str]) -> str | None:
+    """The colour shown behind the markup at ``end``; ``None`` for an image or a tint.
+
+    ``repaints`` maps a class to the colour a style rule gives it.
+    """
     for box in _open_tags(scan, _BOX_TAG_RE, 0, end):
         tag = box.group(0)
         if "background-image" in tag:
-            return None  # the image covers the repainted colour
+            return None  # the image covers the colour
         classes = m.group(1).split() if (m := _CLASS_ATTR_RE.search(tag)) else []
-        repaint = next((dark[name] for name in classes if name in dark), None)
-        if repaint or _BACKGROUND_DECL_RE.search(tag) or _BGCOLOR_ATTR_RE.search(tag):
+        if repaint := next((repaints[name] for name in classes if name in repaints), None):
             return repaint
+        if own := _BACKGROUND_DECL_RE.search(tag):
+            return own.group(1)
+        if fill := _TWIN_FILL_RE.search(tag):
+            return fill.group(1)
     return None
 
 
 def keep_unfilled_labels_readable(html_str: str, css: str) -> str:
-    """Keep transparent buttons visible where dark mode repaints the surface behind them.
+    """Keep the label of each transparent button visible on the surface the email paints.
 
-    Runs on the assembled email, where every surface exists. ``css`` is the
-    email's style block, the one owner of which classes dark mode repaints. A
-    label or outline that cannot be read on the new surface takes the block's
-    own ``dark-text`` or ``cta-ghost`` class. That covers every button without a
-    fill in the HTML, also one whose template never had one.
+    Runs on the assembled email, where every surface exists: a template can paint
+    another one than the design has, and dark mode repaints some. ``css`` is the
+    email's style block, the one owner of which classes dark mode repaints. A label
+    that cannot be seen becomes dark or white. In dark mode a label or outline that
+    cannot be read takes the block's own ``dark-text`` or ``cta-ghost`` class. That
+    covers every button without a fill in the HTML, also one whose template never had one.
     """
     dark = {
-        name: rule.group(2)
+        name: rule.group(2) if rule.group(2).startswith("#") else "#000000"
         for rule in _DARK_BACKGROUND_RULE_RE.finditer(css)
         for name in _RULE_CLASS_RE.findall(rule.group(1))
     }
     scan = _COMMENT_SPAN_RE.sub(lambda c: " " * len(c.group(0)), html_str)
-    result = html_str
-    for pair in reversed(list(_TRANSPARENT_PAIR_RE.finditer(html_str))):
-        surface = _dark_surface(scan, pair.start(), dark)
-        if surface is None:
-            continue
-        twin = pair.group(2)
-        if not is_readable(pair.group(1), [surface]):
-            twin = re.sub(r"<a\b[^>]*>", lambda a: _add_class(a.group(0), "dark-text"), twin)
-        outline = _TWIN_BORDER_RE.search(twin)
-        if outline and not is_readable(outline.group(2), [surface]):
-            start = twin.rindex("<", 0, outline.start())
-            end = twin.index(">", outline.end()) + 1
-            twin = twin[:start] + _add_class(twin[start:end], "cta-ghost") + twin[end:]
-        result = result[: pair.start(2)] + twin + result[pair.end(2) :]
-    return result
+
+    def readable(pair: re.Match[str]) -> str:
+        label, twin = pair.groups()
+        vml = html_str[pair.start() : pair.start(2)]
+        surface = _surface_behind(scan, pair.start(), {})
+        if (
+            surface
+            and contrast_ratio(relative_luminance(label), relative_luminance(surface))
+            < _MIN_VISIBLE_CONTRAST
+        ):
+            seen = "#1a1a1a" if is_readable("#1a1a1a", [surface]) else "#ffffff"
+            shown = re.compile(rf"(?<![-\w])color:\s*{label}\b", re.IGNORECASE)
+            vml, twin = (shown.sub(f"color:{seen}", part) for part in (vml, twin))
+            label = seen
+        dark_surface = _surface_behind(scan, pair.start(), dark)
+        if dark_surface and dark_surface != surface:
+            if not is_readable(label, [dark_surface]):
+                twin = re.sub(r"<a\b[^>]*>", lambda a: _add_class(a.group(0), "dark-text"), twin)
+            outline = _TWIN_BORDER_RE.search(twin)
+            if outline and not is_readable(outline.group(2), [dark_surface]):
+                start = twin.rindex("<", 0, outline.start())
+                end = twin.index(">", outline.end()) + 1
+                twin = twin[:start] + _add_class(twin[start:end], "cta-ghost") + twin[end:]
+        return vml + twin + html_str[pair.end(2) : pair.end()]
+
+    return _TRANSPARENT_PAIR_RE.sub(readable, html_str)
 
 
 @dataclass(frozen=True)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import re
 import statistics
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -2032,16 +2032,32 @@ def _paints_box_of(painter: DesignNode, node: DesignNode) -> bool:
     )
 
 
+def _shapes_in(node: DesignNode) -> Iterator[DesignNode]:
+    """Every visible shape inside ``node``, at any depth."""
+    for child in node.children:
+        if child.visible and child.type != DesignNodeType.TEXT:
+            yield child
+            yield from _shapes_in(child)
+
+
+def _same_place(a: DesignNode, b: DesignNode) -> bool:
+    """Whether two nodes start at the same point, within a few pixels."""
+    if a.x is None or a.y is None or b.x is None or b.y is None:
+        return False
+    return abs(a.x - b.x) <= 4 and abs(a.y - b.y) <= 4
+
+
 def _has_no_fill(node: DesignNode, ancestors: tuple[DesignNode, ...]) -> bool:
     """Whether the design gives this button no fill, on its frame or on a shape of its size.
 
-    A rectangle behind the label, or a filled frame wrapped tightly around the
-    button, is its fill in the design. Unknown paint is not "no fill".
+    A rectangle behind the label or behind the frame, or a filled frame wrapped tightly
+    around the button, is its fill in the design. Unknown paint is not "no fill".
     """
     if node.uncaptured_fill is not False or node.fill_color or node.image_ref:
         return False
-    shapes = [c for c in node.children if c.visible and c.type != DesignNodeType.TEXT]
-    return not any(_paints_box_of(shape, node) for shape in (*ancestors, *shapes))
+    siblings = ancestors[-1].children if ancestors else []
+    behind = [s for s in siblings if s is not node and s.visible and _same_place(s, node)]
+    return not any(_paints_box_of(s, node) for s in (*ancestors, *behind, *_shapes_in(node)))
 
 
 def _walk_for_buttons(
