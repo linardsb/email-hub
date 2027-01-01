@@ -58,9 +58,10 @@
   heading slot only when it comes first; otherwise every text stays in the body, in the design's order.
 - Found by the independent review: a dated section with small images fell to the image grid, the gallery or the link
   bar, which drop copy and buttons. Such a section now renders as the one stacked column #659 built
-  (`_drops_copy` -> `_fills_icon_callout`), dated or not, so images that stood side by side above a button now stack.
-  A short text with a figure in it ("Ends June 12") counts as copy too, so no section the old date rule caught loses its
-  line. A plain title under 40 characters beside two or more images, with no button, is still not shown, as before.
+  (`_drops_copy` -> `_fills_icon_callout`), dated or not, so images that stood side by side above a button or
+  copy now stack. A short text with a figure in it ("Ends June 12", "From $49") counts as copy too, so no section the
+  old date rule caught loses its line. Three short labelled places without a figure, beside two small icons, become a
+  link bar, which phones hide; they were an event card. A plain title under 40 characters beside two or more images, with no button, is still not shown, as before.
 - Found by the same review: in a section with no side padding the texts' 24px inset is shrunk to the design's width, and
   the button row was left out of it. The row now shrinks with them.
 
