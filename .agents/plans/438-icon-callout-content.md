@@ -24,7 +24,7 @@ Older faults the new route exposes, fixed where they live:
 | Fact | Owner | Readers |
 |---|---|---|
 | Whether `col-icon` can hold all of a section: no button, at most two images, no more real texts than images | `component_matcher._fits_col_icon` (new) | `match_section`, `match_section_with_vlm_fallback` |
-| Which texts are sample copy: the whole text is blank or template copy, not a sentence that contains a sample phrase | `component_matcher._is_sample_copy` (new) | `_fits_col_icon`, `_fills_col_icon`. `_is_placeholder` and its other readers are unchanged |
+| Which texts are sample copy: blank, nothing but a sample phrase, or opening with "lorem ipsum" | `component_matcher._is_sample_copy` (new) | `_fits_col_icon`, `_fills_col_icon`. `_is_placeholder` and its other readers are unchanged |
 | Reading order of texts, images and buttons | `layout_analyzer._content_rows`, stored on `EmailSection.content_rows` | `_fills_icon_callout` via `_row_index`; #598's link list and the column fills (unchanged) |
 | Whether the first painted element is a button or overlay, not the surface | `component_renderer._first_bg_is_overlay_or_cta` | `_apply_token_overrides`, `_outer` background branch |
 
@@ -37,17 +37,18 @@ Older faults the new route exposes, fixed where they live:
 - **Order in a row.** The y split that makes rows is a helper (`_split_on_axis`) used on x and then on y again,
   so items stacked beside a taller one read top to bottom. A label box spanning its arrow stays label, arrow;
   stacked boxes that overlap by less than half the shorter one are separate lines.
-- **Icon beside the block.** `_y_beside_block`: in a callout (not a navigation section, one image, at most
+- **Icon beside the block.** `_line_beside`: in a callout (not a navigation section, one image, at most
   `CALLOUT_MAX_TEXTS` texts, no second column), an icon or single button stands beside the texts and buttons in its
   nearest shared frame, when there are two or more. Wholly left of their texts it is read with the first, wholly
-  right of them with the last; with no text, the buttons take the texts' place. An arrow in a row frame stays with
+  right of them with the last; below the last text it must be beside the buttons too, so an icon above a button keeps
+  its place. With no text, the buttons take the texts' place. An arrow in a row frame stays with
   its row. Longer lists keep their rows, which #598's link list reads.
 - **Columns.** A single `ColumnGroup` no longer splits the section: an icon beside one column frame is ordered
   against that column's texts.
-- **Sample copy.** A callout on the `td` route shows every text, sample or not. A text that only contains a sample
-  phrase counts as real when `_fits_col_icon` measures the section, so a heading and its body stay in one column.
-  On `col-icon`, `_fills_col_icon` puts real texts first and sample ones after. The shared column builder still
-  drops a text that contains a sample phrase.
+- **Sample copy.** A callout on the `td` route shows every text, sample or not. `_fits_col_icon` counts a longer
+  text with a sample phrase in it as real, so a heading and its body stay in one column. On `col-icon`,
+  `_fills_col_icon` puts real texts first and sample ones after. The shared column builder still drops a text
+  that contains a sample phrase.
 - No schema change, no new seed.
 
 ## Tasks
@@ -55,7 +56,7 @@ Older faults the new route exposes, fixed where they live:
 | # | File | Change |
 |---|---|---|
 | 1 | `app/design_sync/tests/test_icon_callout.py` | Failing tests, written by a separate agent before the fix |
-| 2 | `app/design_sync/figma/layout_analyzer.py` | `CALLOUT_MAX_TEXTS`, `_split_on_axis`, `_y_beside_block`, `_content_rows` |
+| 2 | `app/design_sync/figma/layout_analyzer.py` | `CALLOUT_MAX_TEXTS`, `_split_on_axis`, `_line_beside`, `_content_rows` |
 | 3 | `app/design_sync/component_matcher.py` | `_score_extended_candidates`, `_is_sample_copy`, `_fits_col_icon`, `_fills_icon_callout`, `_fills_col_icon`, the shared `td` return, the VLM refusal |
 | 4 | `app/design_sync/component_renderer.py` | a painted link is always CTA chrome |
 | 5 | `test_component_matcher.py::test_icon_image_matches_col_icon`, `test_style_follows_text.py::test_padded_col_icon_fits_its_container` | The first asserted the fault; the second only needs a section that routes to `col-icon` |

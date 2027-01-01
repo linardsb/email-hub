@@ -49,6 +49,7 @@ _BUTTON = "See the jacket"
 _BUTTON_2 = "Find a shop"
 _SAMPLE_WORD = "Order placeholder seats early"
 _SAMPLE_PHRASE = "Add your text to any mug"
+_LOREM_COPY = "Stop sending lorem ipsum to clients"
 _SAMPLE = "Lorem ipsum dolor sit amet"
 _SAMPLE_2 = "Lorem ipsum consectetur"
 
@@ -61,6 +62,7 @@ _STYLES: dict[str, tuple[float, int, str]] = {
     _SAMPLE: (20.0, 700, "#333333"),
     _SAMPLE_WORD: (14.0, 500, "#AABBCC"),
     _SAMPLE_PHRASE: (22.0, 600, "#223344"),
+    _LOREM_COPY: (18.0, 500, "#665544"),
 }
 _TOP = 1000.0
 
@@ -458,6 +460,52 @@ def test_icon_centred_on_texts_and_buttons_is_read_with_the_texts(
     _assert_stacked(_convert(children), [*expected, *buttons])
 
 
+@pytest.mark.parametrize(
+    ("children", "expected"),
+    [
+        pytest.param(
+            [
+                _icon(size=64),
+                _text(_HEADING, 20, x=100, w=476),
+                _button(_BUTTON, 80, w=70),
+            ],
+            [_ICON, _HEADING, _BUTTON],
+            id="tall-icon-one-text",
+        ),
+        pytest.param(
+            [
+                _icon(size=64),
+                _text(_HEADING, 12, x=100, w=476),
+                _text(_BODY, 40, x=100, w=476),
+                _button(_BUTTON, 72, w=70),
+            ],
+            [_ICON, _HEADING, _BODY, _BUTTON],
+            id="tall-icon-two-texts",
+        ),
+        pytest.param(
+            [_text(_HEADING, 0, x=300, w=276), _icon(40), _button(_BUTTON, 72)],
+            [_HEADING, _ICON, _BUTTON],
+            id="icon-above-button",
+        ),
+        pytest.param(
+            [
+                _text(_HEADING, 0, x=300, w=276),
+                _button(_BUTTON, 32),
+                _icon(80),
+                _button(_BUTTON_2, 112),
+            ],
+            [_HEADING, _BUTTON, _ICON, _BUTTON_2],
+            id="icon-between-buttons",
+        ),
+    ],
+)
+def test_button_under_an_icon_left_of_the_texts_is_read_in_its_place(
+    children: list[DesignNode], expected: list[str]
+) -> None:
+    """A button under the icon follows the texts beside it; an icon below the text follows it."""
+    _assert_stacked(_convert(_column(children)), expected)
+
+
 def test_button_beside_a_stack_is_read_after_it() -> None:
     """R7: a button right of the texts, level with the middle one, follows them all."""
     boxes = [(_HEADING, 0, 40), (_BODY, 48, 48), (_THIRD, 104, 40)]
@@ -658,6 +706,7 @@ def test_sample_text_does_not_push_out_the_real_text() -> None:
         pytest.param([_HEADING, _SAMPLE_WORD, _BUTTON], id="body-button"),
         pytest.param([_SAMPLE_PHRASE, _BODY], id="heading"),
         pytest.param([_HEADING, _SAMPLE_WORD], id="body"),
+        pytest.param([_HEADING, _LOREM_COPY], id="lorem-ipsum-mid-sentence"),
     ],
 )
 def test_real_copy_containing_a_sample_phrase_is_kept_in_place(words: list[str]) -> None:

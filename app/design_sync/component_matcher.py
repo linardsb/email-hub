@@ -761,11 +761,14 @@ def _is_placeholder(text: str) -> bool:
 
 
 def _is_sample_copy(text: str) -> bool:
-    """Whole text is blank or template copy; real copy may contain a sample phrase (#438)."""
+    """Blank, nothing but a sample phrase, or opening with "lorem ipsum".
+
+    Real copy may contain a sample phrase further in (#438).
+    """
     text = text.strip()
     return (
         not text
-        or "lorem ipsum" in text.lower()
+        or text.lower().startswith("lorem ipsum")
         or _PLACEHOLDER_PATTERNS.fullmatch(text) is not None
     )
 
