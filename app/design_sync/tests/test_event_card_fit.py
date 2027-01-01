@@ -521,6 +521,7 @@ def test_eyebrow_group_stays_above_the_heading_group(pad: float) -> None:
     assert _inset(built.cell(_EYEBROW), "top") == pad
 
 
+_SHORT = "Ends June 12 for all members"
 _PARAGRAPHS = [(_DATED, 16.0), (_PLAIN, 16.0), ("Order ahead and skip the queue.", 16.0)]
 
 
@@ -533,6 +534,10 @@ _PARAGRAPHS = [(_DATED, 16.0), (_PLAIN, 16.0), ("Order ahead and skip the queue.
         pytest.param(2, 120, [(_DATED, 16.0)], False, id="two-images"),
         pytest.param(2, 120, [(_DATED, 16.0)], True, id="two-images-and-a-button"),
         pytest.param(3, 120, [(_DATED, 16.0)], False, id="three-images"),
+        pytest.param(2, 120, [(_SHORT, 16.0)], False, id="two-images-and-a-short-line"),
+        pytest.param(3, 120, [(_SHORT, 16.0)], False, id="three-images-and-a-short-line"),
+        pytest.param(2, 24, [(_SHORT, 16.0)], False, id="two-icons-and-a-short-line"),
+        pytest.param(2, 120, [("Ends 6/12", 16.0)], False, id="two-images-and-a-short-date"),
     ],
 )
 def test_copy_beside_small_images_is_kept(
@@ -545,6 +550,12 @@ def test_copy_beside_small_images_is_kept(
     built = _convert(_in_one_column(*((18.0, node) for node in (*pictures, *copies)), *end))
     assert built.slug not in {"event-card", "navigation-bar"}  # phones hide the second
     _assert_all_in_order(built, *(text for text, _ in texts), *([_CTA] if button else []))
+
+
+def test_two_images_with_a_plain_title_are_still_a_grid() -> None:
+    """T7, the other side: a title with no figure in it changes nothing."""
+    pictures = [_image(f"i{i}", w=120, h=120, name="mj-image") for i in range(2)]
+    assert _convert(_column_of(*pictures, _copy("t", "New arrivals"))).slug == "image-grid"
 
 
 @pytest.mark.parametrize("button", [False, True], ids=["no-button", "button"])

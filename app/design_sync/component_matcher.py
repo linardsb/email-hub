@@ -2566,14 +2566,18 @@ def _drops_copy(slug: str, section: EmailSection) -> bool:
 
     The image grid and gallery show images only. The link bar makes a link of each
     button, or else of each text that is not a heading, and phones hide it. So they
-    fit labels (``_SPEC_LABEL_MAX_CHARS``), not a button or running copy beside the
-    images. A navigation section is a link bar by its type and keeps it.
+    fit a plain label, not a button, running copy (``_SPEC_LABEL_MAX_CHARS``) or a
+    text with a figure in it ("Ends June 12") beside the images. A navigation section
+    is a link bar by its type and keeps it.
     """
     if slug not in ("image-grid", "image-gallery", "navigation-bar"):
         return False
     if section.section_type == EmailSectionType.NAV:
         return False
-    if section.buttons or any(len(t.content) >= _SPEC_LABEL_MAX_CHARS for t in section.texts):
+    if section.buttons or any(
+        len(t.content) >= _SPEC_LABEL_MAX_CHARS or re.search(r"\d", t.content)
+        for t in section.texts
+    ):
         return True
     return slug == "navigation-bar" and len({t.is_heading for t in section.texts}) > 1
 
