@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import re
 import statistics
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -151,6 +151,9 @@ class ButtonElement:
     padding_left: float | None = None
     # Horizontal place in the design (#566): left|center|right, None = unknown.
     align: str | None = None
+    # The design has no fill on this button. False = filled or unknown, so a missing
+    # ``fill_color`` alone never means "transparent".
+    unfilled: bool = False
 
 
 @dataclass(frozen=True)
@@ -2022,6 +2025,63 @@ def _button_align(node: DesignNode, ancestors: tuple[DesignNode, ...]) -> str | 
     return None
 
 
+# Two boxes this close in width and height are one shape.
+_SAME_BOX_RATIO = 0.9
+
+
+def _paints_box_of(painter: DesignNode, node: DesignNode) -> bool:
+    """Whether ``painter`` is painted and has the box of ``node``, so it shows as its fill."""
+    painted = (
+        painter.fill_color
+        or painter.image_ref
+        or painter.uncaptured_fill
+        or painter.type == DesignNodeType.IMAGE
+    )
+    if not painted or painter.width is None or painter.height is None:
+        return False
+    if node.width is None or node.height is None:
+        return False
+    return all(
+        min(a, b) >= _SAME_BOX_RATIO * max(a, b)
+        for a, b in ((painter.width, node.width), (painter.height, node.height))
+    )
+
+
+def _shapes_in(node: DesignNode) -> Iterator[DesignNode]:
+    """Every visible shape inside ``node``, at any depth."""
+    for child in node.children:
+        if child.visible and child.type != DesignNodeType.TEXT:
+            yield child
+            yield from _shapes_in(child)
+
+
+def _centre(node: DesignNode) -> tuple[float, float] | None:
+    if node.x is None or node.y is None or node.width is None or node.height is None:
+        return None
+    return node.x + node.width / 2, node.y + node.height / 2
+
+
+def _same_centre(a: DesignNode, b: DesignNode) -> bool:
+    """Whether two boxes share their centre, within a few pixels. Unknown places do not."""
+    at, other = _centre(a), _centre(b)
+    if at is None or other is None:
+        return False
+    return max(abs(at[0] - other[0]), abs(at[1] - other[1])) <= 4
+
+
+def _has_no_fill(node: DesignNode, ancestors: tuple[DesignNode, ...]) -> bool:
+    """Whether the design gives this button no fill, on its frame or on a shape of its size.
+
+    A rectangle behind the label or behind the frame, or a filled frame wrapped tightly
+    around the button, is its fill in the design. Unknown paint is not "no fill".
+    """
+    if node.uncaptured_fill is not False or node.fill_color or node.image_ref:
+        return False
+    siblings = ancestors[-1].children if ancestors else []
+    behind = [s for s in siblings if s is not node and s.visible and _same_centre(s, node)]
+    return not any(_paints_box_of(s, node) for s in (*ancestors, *behind, *_shapes_in(node)))
+
+
 def _walk_for_buttons(
     node: DesignNode,
     results: list[ButtonElement],
@@ -2110,6 +2170,7 @@ def _walk_for_buttons(
                         padding_bottom=node.padding_bottom,
                         padding_left=node.padding_left,
                         align=_button_align(node, ancestors),
+                        unfilled=_has_no_fill(node, ancestors),
                     )
                 )
                 return  # Don't recurse into button internals

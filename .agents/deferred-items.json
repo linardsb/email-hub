@@ -1184,7 +1184,39 @@
       ],
       "symptom_if_broken": "A pill/CTA with absent text_color on a light (near-white) fill renders an invisible white label.",
       "closes_when": "A real fixture surfaces a light-fill absent-text_color pill, OR a luminance-based label-color fallback ships (cf the stroke-gated dark-text precedent phase-53-b8-text-block-solid-cta-text-color).",
-      "notes": "Latent only — the stroke-gated branch in _fills_text_block already darkens to #1a1a1a for OUTLINED buttons; the uncovered case is a FILLED light pill with no stroke and no captured text color. Cross-ref phase-53-b8-text-block-solid-cta-text-color (the stroke-gated dark-text precedent). CE-11 (2026-10-04): the matcher-path VML twin (_vml_button_spec) takes its label colour from the same txt_color/fg, so the fallback applies on both surfaces."
+      "notes": "Latent only — the stroke-gated branch in _fills_text_block already darkens to #1a1a1a for OUTLINED buttons; the uncovered case is a FILLED light pill with no stroke and no captured text color. Cross-ref phase-53-b8-text-block-solid-cta-text-color (the stroke-gated dark-text precedent). CE-11 (2026-10-04): the matcher-path VML twin (_vml_button_spec) takes its label colour from the same txt_color/fg, so the fallback applies on both surfaces. issue-438-unfilled-buttons (2027-01-01): a button the design leaves UNFILLED now gets a label colour that reads on its surface (_with_readable_labels, keep_unfilled_labels_readable); only the FILLED light pill is still open."
+    },
+    {
+      "id": "issue-438-fixed-width-seed-keeps-white-surface",
+      "phase": "issue-438",
+      "title": "cta-pair and hero-text stay white on a coloured section",
+      "status": "deferred",
+      "severity": "known-bug",
+      "introduced": "2027-01-01",
+      "introduced_commit": "d1835b21",
+      "summary": "These seeds paint a fixed-width outer table through bgcolor='#ffffff', with no _outer class and no inline background-color. The section fill override finds neither and falls back to a width='100%' table, so a dark section renders white. Present before issue-438. The label of an unfilled button is switched to a readable colour there, but a white design outline is lost on the white surface.",
+      "code_refs": [
+        "app/design_sync/component_renderer.py (_FIRST_VISIBLE_TABLE_RE, legacy _outer path)",
+        "email-templates/components/cta-pair.html (outer table)",
+        "email-templates/components/hero-text.html (outer table)"
+      ],
+      "symptom_if_broken": "A dark CTA section with two buttons renders on white, and a light outline around an unfilled button cannot be seen.",
+      "closes_when": "A section fill repaints the outer table of cta-pair and hero-text."
+    },
+    {
+      "id": "issue-438-button-fill-on-another-frame",
+      "phase": "issue-438",
+      "title": "A button's fill drawn on a padded or tightly fitting frame is read by size alone",
+      "status": "deferred",
+      "severity": "speculative",
+      "introduced": "2027-01-01",
+      "introduced_commit": "785f944c",
+      "summary": "_has_no_fill counts a painted frame around the button as its fill when the two boxes match within 0.9. An outlined button in a white frame of about its own size therefore keeps today's fill, and a small unpainted frame inside a padded painted one, or in front of a clearly larger rectangle, renders transparent. So does one whose rectangle sits beside its parent, not beside itself. No corpus case has either shape.",
+      "code_refs": [
+        "app/design_sync/figma/layout_analyzer.py (_has_no_fill, _paints_box_of, _SAME_BOX_RATIO)"
+      ],
+      "symptom_if_broken": "An outlined button renders in the default blue, or a filled one without its fill and with a dark label.",
+      "closes_when": "A real design shows either shape and the button takes the painted frame's own colour."
     },
     {
       "id": "phase-53g-g7-spec-minitable",

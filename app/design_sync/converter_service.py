@@ -1062,6 +1062,8 @@ class DesignConverterService:
         cache_scope: str | None,
     ) -> ConversionResult:
         """Build the final HTML shell, run quality contracts, emit cache stats."""
+        from app.design_sync.component_renderer import keep_unfilled_labels_readable
+
         sections_html = "\n".join(render.section_parts)
 
         palette = convert_colors_to_palette(tokens.colors)
@@ -1089,6 +1091,7 @@ class DesignConverterService:
             container_width=container_width,
             sections=sections_html,
         )
+        result_html = keep_unfilled_labels_readable(result_html, style_block)
         result_html = link_unsubscribe_text(format_email_html(result_html))
 
         total = render.hit_count + render.miss_count

@@ -178,6 +178,14 @@ Every section that moves (observed, against the old baseline):
 
 Case 6 changes (an event-card link, a typed break) without moving a score. Case 10 changes only in the style block and the class of its unsubscribe link, and its CE-16 gains are still not stamped.
 
+**Unfilled buttons stamp, cut from #438 (2027-01-01, branch commit `d0c3b936` merged with `main` at `f81bffda`).** Cases 5, 6 and 9, from the check run on that merge (`FROM=`). A button with no fill in the design renders transparent instead of `#0066cc` or the template's sample colour. The check passed before the stamp; the stamp locks in the three gains. No other section in these cases moves, and no section in any case drops (observed, 1.66.1 image). Case 10 still shows only the CE-16 gains named above, not stamped.
+
+| Case | Section | Stamped | New | Why |
+|---|---|---|---|---|
+| 5 | `2833:1629` | 0.9099 | 0.9194 | "Discover" shows its outline on white |
+| 6 | `2833:1445` | 0.8527 | 0.8852 | "Peek at what's coming" shows its outline on the red band |
+| 9 | `2833:2132` | 0.8733 | 0.8794 | "SHOP NOW" shows its outline on the dark card |
+
 ## Adding a case (CE-3, CE-5)
 
 1. Commit `data/debug/<case>/structure.json`, `tokens.json` and `manifest.yaml`. `structure.json` needs exactly one page holding one root frame, with a position and a width; anything else raises `GateError`. In the manifest, `figma_file` is the Figma file key that `scripts/export-case-assets.py` fetches assets from (without it the script uses the Email Love file). A held-out case sets `held_out: true`, and the export then refuses to run without `figma_file`.

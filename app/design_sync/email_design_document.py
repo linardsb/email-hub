@@ -779,6 +779,8 @@ class DocumentButton:
     # #566 — bridged from ButtonElement: left|center|right, None = unknown. The
     # DSL's ButtonNode has its own ``align``; a body builder fills it from here.
     align: str | None = None
+    # Bridged from ButtonElement: the design has no fill. False = filled or unknown.
+    unfilled: bool = False
 
     def to_json(self) -> dict[str, Any]:
         d: dict[str, Any] = {"node_id": self.node_id, "text": self.text}
@@ -819,6 +821,8 @@ class DocumentButton:
             d["padding_left"] = self.padding_left
         if self.align is not None:
             d["align"] = self.align
+        if self.unfilled:
+            d["unfilled"] = True
         return d
 
     @classmethod
@@ -847,6 +851,7 @@ class DocumentButton:
             padding_bottom=data.get("padding_bottom"),
             padding_left=data.get("padding_left"),
             align=data.get("align"),
+            unfilled=data.get("unfilled", False),
         )
 
     @classmethod
@@ -876,6 +881,7 @@ class DocumentButton:
             padding_bottom=b.padding_bottom,
             padding_left=b.padding_left,
             align=b.align,
+            unfilled=b.unfilled,
         )
 
     def to_button_element(self) -> ButtonElement:
@@ -902,6 +908,7 @@ class DocumentButton:
             padding_bottom=self.padding_bottom,
             padding_left=self.padding_left,
             align=self.align,
+            unfilled=self.unfilled,
         )
 
 

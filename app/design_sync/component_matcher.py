@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import html
 import itertools
 import re
@@ -26,6 +27,7 @@ from app.design_sync.figma.layout_analyzer import (
 )
 from app.design_sync.font_stacks import font_stack
 from app.design_sync.vml_button import VmlButton, render_vml_button
+from app.shared.color import is_readable
 
 if TYPE_CHECKING:
     from app.design_sync.protocol import ExtractedGradient, StyleRun
@@ -116,6 +118,7 @@ def match_section(
     # Column layouts override section type for CONTENT sections
     if section.column_layout != ColumnLayout.SINGLE:
         slug = _match_column_layout(section)
+        section = _with_readable_labels(section, slug, gradients)
         fills = _build_column_fills(section, image_urls=image_urls)
         overrides = _build_token_overrides(section, gradients=gradients, fills=fills)
         return ComponentMatch(
@@ -141,6 +144,7 @@ def match_section(
         )
 
     slug, confidence = _match_by_type(section)
+    section = _with_readable_labels(section, slug, gradients)
 
     single_cell: list[SlotFill] | None = None
     if slug in _BG_IMAGE_SLUGS and _is_image_caption_column(section):
@@ -277,6 +281,7 @@ async def match_section_with_vlm_fallback(
     if new_slug == "col-icon" and not _fits_col_icon(section):
         # #438: the icon grid would drop the content it has no slot for.
         return match
+    section = _with_readable_labels(section, new_slug, gradients)
     fills = _build_slot_fills(
         new_slug, section, container_width, image_urls=image_urls, design_system=design_system
     )
@@ -1099,6 +1104,22 @@ def _column_divider_row(divider: ColumnDivider) -> str:
     )
 
 
+# What a code-built button shows when its fill is not one solid colour or is unknown.
+_DEFAULT_BUTTON_FILL = "#0066cc"
+
+
+def _button_fill(btn: ButtonElement, shown: str | None) -> str | None:
+    """The button's fill, for its HTML and its Outlook version alike. ``None`` = transparent.
+
+    A button the design leaves unfilled is transparent. A missing fill colour alone
+    only means "gradient, image or never read": such a button keeps ``shown``, the
+    colour its HTML has without one.
+    """
+    if btn.unfilled:
+        return None
+    return _safe_color(btn.fill_color, "") or shown
+
+
 def _vml_button_spec(
     btn: ButtonElement,
     *,
@@ -1162,7 +1183,8 @@ def _column_cta_row(btn: ButtonElement, *, column_width: float | None = None) ->
     alignment (#566) for both twins; without one it inherits the seed's.
     """
     btn_url = html.escape(_safe_url(btn.url))
-    bg = _safe_color(btn.fill_color, "#0066cc")
+    fill = _button_fill(btn, _DEFAULT_BUTTON_FILL)
+    bg_css = f"background-color:{fill};" if fill else ""
     txt_color = _safe_color(btn.text_color, "#ffffff")
     border_css = ""
     if btn.stroke_color and _HEX_COLOR_RE.match(btn.stroke_color):
@@ -1170,14 +1192,14 @@ def _column_cta_row(btn: ButtonElement, *, column_width: float | None = None) ->
         border_css = f"border:{sw}px solid {btn.stroke_color};"
     anchor = (
         f'<a href="{btn_url}" style="display:inline-block;'
-        f"padding:{_cta_padding_css(btn)};background-color:{bg};color:{txt_color};"
+        f"padding:{_cta_padding_css(btn)};{bg_css}color:{txt_color};"
         f"text-decoration:none;{_cta_label_typography(btn)}"
         f'{_cta_radius_css(btn)};{border_css}">{_safe_text(btn.text)}</a>'
     )
     stroke_px = round(btn.stroke_weight) if btn.stroke_weight is not None else 1
     vml = _vml_button_spec(
         btn,
-        fill=_safe_color(btn.fill_color, "") or None,
+        fill=fill,
         text_color=txt_color,
         stroke_color=(_safe_color(btn.stroke_color, "") or None) if border_css else None,
         stroke_weight_px=max(1, stroke_px) if border_css else None,
@@ -2244,7 +2266,8 @@ def _fills_text_block(
         if _is_placeholder(btn.text):
             continue
         btn_url = html.escape(_safe_url(btn.url))
-        bg = _safe_color(btn.fill_color, "#0066cc")
+        fill = _button_fill(btn, _DEFAULT_BUTTON_FILL)
+        bg_css = f"background-color:{fill};" if fill else ""
         # Label colour follows the design (F11, phase-53-b8-text-block-solid-
         # cta-text-color): white only when no text_color was extracted,
         # mirroring _column_cta_row. c7's raw_figma Button (white fill, BLACK
@@ -2262,15 +2285,14 @@ def _fills_text_block(
                 border = f"border:{max(1, round(btn.stroke_weight))}px solid {stroke};"
         anchor = (
             f'<a href="{btn_url}" style="display:inline-block;'
-            f"padding:{_cta_padding_css(btn)};background-color:{bg};color:{fg};"
+            f"padding:{_cta_padding_css(btn)};{bg_css}color:{fg};"
             f"text-decoration:none;{_cta_label_typography(btn)}{border}"
             f'{_cta_radius_css(btn)};">{_safe_text(btn.text)}</a>'
         )
-        # CE-11: VML twin for classic Outlook. No design fill -> transparent,
-        # never the #0066cc twin fallback; the label colour follows the twin.
+        # CE-11: VML twin for classic Outlook, with the anchor's fill and label colour.
         vml = _vml_button_spec(
             btn,
-            fill=_safe_color(btn.fill_color, "") or None,
+            fill=fill,
             text_color=fg,
             stroke_color=(_safe_color(btn.stroke_color, "") or None) if border else None,
             stroke_weight_px=(
@@ -3537,6 +3559,48 @@ def _linear_gradient_css(gradient: ExtractedGradient) -> str | None:
         stops.append(f"{hex_color} {pct:.0f}%")
     angle = float(gradient.angle) % 360
     return f"linear-gradient({angle:.0f}deg, {', '.join(stops)})"
+
+
+def _with_readable_labels(
+    section: EmailSection, slug: str, gradients: list[ExtractedGradient] | None
+) -> EmailSection:
+    """Give each unfilled button that has no label colour in the design one that can be read.
+
+    The surface shows through such a button, so the white fallback of a filled one
+    could vanish on it. Judged on the design's surface. The assembled email has the
+    last word (``keep_unfilled_labels_readable``): a seed can paint another one.
+    """
+    gradient = [g.fallback_hex for g in gradients or [] if g.node_id == section.gradient_ref]
+    behind = (
+        section.inner_bg
+        or (section.gradient_ref and next(iter(gradient), None))
+        or section.bg_color
+        or section.container_bg
+        or "#ffffff"
+    )
+    # A background-image seed puts a dark overlay under its content.
+    dark_label_reads = slug not in _BG_IMAGE_SLUGS and is_readable("#1a1a1a", [behind])
+    label = "#1a1a1a" if dark_label_reads else "#ffffff"
+
+    def labelled(buttons: list[ButtonElement]) -> list[ButtonElement]:
+        return [
+            dataclasses.replace(b, text_color=label)
+            if b.unfilled and not _safe_color(b.text_color, "")
+            else b
+            for b in buttons
+        ]
+
+    return dataclasses.replace(
+        section,
+        buttons=labelled(section.buttons),
+        column_groups=[
+            dataclasses.replace(g, buttons=labelled(g.buttons)) for g in section.column_groups
+        ],
+        child_content_groups=[
+            dataclasses.replace(g, buttons=labelled(g.buttons))
+            for g in section.child_content_groups
+        ],
+    )
 
 
 def _build_token_overrides(

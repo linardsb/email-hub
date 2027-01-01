@@ -119,6 +119,16 @@
     "9",
     "reframe"
    ]
+  },
+  {
+   "date": "2027-01-01",
+   "commit": "d0c3b936",
+   "reason": "issue-438-unfilled-buttons: a button with no fill in the design renders transparent; 5 2833:1629 +0.0095, 6 2833:1445 +0.0325, 9 2833:2132 +0.0061; other sections +0.0000; scored on the merge of d0c3b936 with main f81bffda",
+   "cases": [
+    "5",
+    "6",
+    "9"
+   ]
   }
  ],
  "cases": {
@@ -139,7 +149,7 @@
     },
     "2833:1629": {
      "marker": "section_1",
-     "score": 0.9099,
+     "score": 0.9194,
      "design_box": [
       0,
       800,
@@ -309,7 +319,7 @@
     },
     "2833:1445": {
      "marker": "section_2",
-     "score": 0.8527,
+     "score": 0.8852,
      "design_box": [
       306,
       1015,
@@ -755,7 +765,7 @@
     },
     "2833:2132": {
      "marker": "section_7",
-     "score": 0.8733,
+     "score": 0.8794,
      "design_box": [
       0,
       1131,

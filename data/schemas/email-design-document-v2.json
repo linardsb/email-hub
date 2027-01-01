@@ -1306,6 +1306,10 @@
             null
           ],
           "default": null
+        },
+        "unfilled": {
+          "type": "boolean",
+          "default": false
         }
       }
     },

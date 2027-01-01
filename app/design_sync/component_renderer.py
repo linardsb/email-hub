@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import html
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -14,14 +15,17 @@ from app.design_sync.component_matcher import (
     ComponentMatch,
     SlotFill,
     TokenOverride,
+    _button_fill,
+    _cta_radius_css,
     _safe_color,
     _vml_button_spec,
     render_composite,
 )
-from app.design_sync.figma.layout_analyzer import EmailSection
+from app.design_sync.figma.layout_analyzer import ButtonElement, EmailSection
 from app.design_sync.font_stacks import font_stack
 from app.design_sync.sibling_detector import BandRule, RepeatingGroup
-from app.design_sync.vml_button import render_vml_button
+from app.design_sync.vml_button import VmlButton, render_vml_button
+from app.shared.color import contrast_ratio, is_readable, relative_luminance
 
 logger = get_logger(__name__)
 
@@ -326,7 +330,34 @@ _NON_MSO_MARKER_RE = re.compile(r"<!--\[if !mso\]><!-->|<!--<!\[endif\]-->")
 _NON_MSO_SPAN_RE = re.compile(r"<!--\[if !mso\]><!-->.*?<!--<!\[endif\]-->", re.DOTALL)
 _TWIN_TEXT_COLOR_RE = re.compile(r"(?<!-)color:\s*(#[0-9a-fA-F]{3,6})\b")
 _TWIN_BORDER_RE = re.compile(r"border:\s*(\d+)px\s+solid\s+(#[0-9a-fA-F]{3,6})\b")
+_TWIN_FILL_RE = re.compile(r'(?:\bbgcolor="|background(?:-color)?:\s*)(#[0-9a-fA-F]{3,6})\b')
 _HREF_RE = re.compile(r'\bhref="([^"]*)"')
+# What paints a button's own tags: its fill and outline, not its corners.
+_BUTTON_TAG_RE = re.compile(r"<(?:table|tr|td|a)\b[^>]*>")
+_BGCOLOR_ATTR_RE = re.compile(r'\s+bgcolor="[^"]*"')
+_PAINT_DECL_RE = re.compile(
+    r"(?<![-\w])(?:background[-a-z]*|border(?:-(?:top|right|bottom|left))?(?:-(?:color|width|style))?)"
+    r'\s*:[^;"]*;?\s*'
+)
+_RADIUS_DECL_RE = re.compile(
+    r'(?<![-\w])(?:-[a-z]+-)?border(?:-[a-z]+-[a-z]+)?-radius\s*:[^;"]*;?\s*'
+)
+# A see-through VML button and the HTML twin that other clients show.
+_TRANSPARENT_PAIR_RE = re.compile(
+    r'<v:roundrect\b[^>]*\bfill="f"[^>]*>.*?<center style="color:(#[0-9a-fA-F]{3,6})\b'
+    r".*?<!--\[if !mso\]><!-->(.*?)<!--<!\[endif\]-->",
+    re.DOTALL,
+)
+_BOX_TAG_RE = re.compile(r"<(/?)(?:table|tr|td|div)\b[^>]*>")
+_DARK_BACKGROUND_RULE_RE = re.compile(
+    r"([^{}]+)\{\s*background-color:\s*(#[0-9a-fA-F]{3,6}|rgba\(0,\s*0,\s*0\b)[^;{}]*!important"
+)
+_BACKGROUND_DECL_RE = re.compile(r"(?<![-\w])background(?:-color)?\s*:\s*(#[0-9a-fA-F]{3,6}\b)?")
+# Below this a label is as good as invisible: black on #333333 has 1.66. Above it the
+# design's own colour stays, such as orange #ffa500 on white with 1.97.
+_MIN_VISIBLE_CONTRAST = 1.7
+_RULE_CLASS_RE = re.compile(r"\.([\w-]+)\s*(?:,|$)")
+_CLASS_ATTR_RE = re.compile(r'\bclass="([^"]*)"')
 _TAG_STRIP_RE = re.compile(r"<[^>]+>")
 
 
@@ -337,6 +368,18 @@ def _strip_seed_vml(template: str) -> str:
 
 def _visible_text(fragment: str) -> str:
     return " ".join(html.unescape(_TAG_STRIP_RE.sub(" ", fragment)).split())
+
+
+def _open_tags(scan: str, tag_re: re.Pattern[str], start: int, end: int) -> Iterator[re.Match[str]]:
+    """The tags matched by ``tag_re`` that are still open at ``end``, innermost first."""
+    stack: list[re.Match[str]] = []
+    for tag in tag_re.finditer(scan, start, end):
+        if tag.group(1):
+            if stack:
+                stack.pop()
+        else:
+            stack.append(tag)
+    return reversed(stack)
 
 
 def _chrome_span(html_str: str, a_start: int, a_end: int, label: str) -> tuple[int, int]:
@@ -351,16 +394,9 @@ def _chrome_span(html_str: str, a_start: int, a_end: int, label: str) -> tuple[i
     # Table tags inside comments (MSO ghost tables) are not structure: blank
     # them, keeping offsets, before the scan and the close search.
     scan = _COMMENT_SPAN_RE.sub(lambda c: " " * len(c.group(0)), html_str)
-    stack: list[re.Match[str]] = []
-    for tag in _TABLE_TAG_RE.finditer(scan, 0, a_start):
-        if tag.group(1):
-            if stack:
-                stack.pop()
-        else:
-            stack.append(tag)
-    if not stack:
+    open_tag = next(_open_tags(scan, _TABLE_TAG_RE, 0, a_start), None)
+    if open_tag is None:
         return a_start, a_end
-    open_tag = stack[-1]
     close = _find_matching_close(scan, "table", open_tag.end())
     if close is None or close < a_end:
         return a_start, a_end
@@ -374,6 +410,77 @@ def _chrome_span(html_str: str, a_start: int, a_end: int, label: str) -> tuple[i
     ):
         return a_start, a_end
     return open_tag.start(), end
+
+
+def _add_class(tag: str, name: str) -> str:
+    if _CLASS_ATTR_RE.search(tag):
+        return _CLASS_ATTR_RE.sub(rf'class="\1 {name}"', tag, count=1)
+    return re.sub(r"^<\w+", rf'\g<0> class="{name}"', tag)
+
+
+def _surface_behind(scan: str, end: int, repaints: dict[str, str]) -> str | None:
+    """The colour shown behind the markup at ``end``; ``None`` for an image or a tint.
+
+    ``repaints`` maps a class to the colour a style rule gives it.
+    """
+    for box in _open_tags(scan, _BOX_TAG_RE, 0, end):
+        tag = box.group(0)
+        if "background-image" in tag and "url(" in tag:
+            return None
+        classes = m.group(1).split() if (m := _CLASS_ATTR_RE.search(tag)) else []
+        if "background-image" in tag:
+            classes = []  # a gradient covers the repainted colour and looks like its own
+        if repaint := next((repaints[name] for name in classes if name in repaints), None):
+            return repaint
+        if own := _BACKGROUND_DECL_RE.search(tag):
+            return own.group(1)
+        if fill := _TWIN_FILL_RE.search(tag):
+            return fill.group(1)
+    return None
+
+
+def keep_unfilled_labels_readable(html_str: str, css: str) -> str:
+    """Keep the label of each transparent button visible on the surface the email paints.
+
+    Runs on the assembled email, where every surface exists: a template can paint
+    another one than the design has, and dark mode repaints some. ``css`` is the
+    email's style block, the one owner of which classes dark mode repaints. A label
+    that cannot be seen becomes dark or white. In dark mode a label or outline that
+    cannot be read takes the block's own ``dark-text`` or ``cta-ghost`` class. That
+    covers every button without a fill in the HTML, also one whose template never had one.
+    """
+    dark = {
+        name: rule.group(2) if rule.group(2).startswith("#") else "#000000"
+        for rule in _DARK_BACKGROUND_RULE_RE.finditer(css)
+        for name in _RULE_CLASS_RE.findall(rule.group(1))
+    }
+    scan = _COMMENT_SPAN_RE.sub(lambda c: " " * len(c.group(0)), html_str)
+
+    def readable(pair: re.Match[str]) -> str:
+        label, twin = pair.groups()
+        vml = html_str[pair.start() : pair.start(2)]
+        surface = _surface_behind(scan, pair.start(), {})
+        if (
+            surface
+            and contrast_ratio(relative_luminance(label), relative_luminance(surface))
+            < _MIN_VISIBLE_CONTRAST
+        ):
+            seen = "#1a1a1a" if is_readable("#1a1a1a", [surface]) else "#ffffff"
+            shown = re.compile(rf"(?<![-\w])color:\s*{label}\b", re.IGNORECASE)
+            vml, twin = (shown.sub(f"color:{seen}", part) for part in (vml, twin))
+            label = seen
+        dark_surface = _surface_behind(scan, pair.start(), dark)
+        if dark_surface and dark_surface != surface:
+            if not is_readable(label, [dark_surface]):
+                twin = re.sub(r"<a\b[^>]*>", lambda a: _add_class(a.group(0), "dark-text"), twin)
+            outline = _TWIN_BORDER_RE.search(twin)
+            if outline and not is_readable(outline.group(2), [dark_surface]):
+                start = twin.rindex("<", 0, outline.start())
+                end = twin.index(">", outline.end()) + 1
+                twin = twin[:start] + _add_class(twin[start:end], "cta-ghost") + twin[end:]
+        return vml + twin + html_str[pair.end(2) : pair.end()]
+
+    return _TRANSPARENT_PAIR_RE.sub(readable, html_str)
 
 
 @dataclass(frozen=True)
@@ -925,10 +1032,11 @@ class ComponentRenderer:
 
         Runs after pruning and token overrides, so only CTAs that survive get a
         twin. ``secondary*`` slots take ``buttons[1]``, the rest ``buttons[0]``.
-        Size, radius, font and fill come from the design button; a missing
-        design fill stays transparent (the twin's colour is a template default).
-        The label colour and stroke fall back to the twin's. ``href`` and label
-        come from the rendered anchor, which is what other clients show.
+        Size, radius, font and fill come from the design button. A button the
+        design leaves unfilled is transparent with only the design's outline, and
+        its HTML is repainted to match; any other missing fill, label colour or
+        stroke falls back to the twin's. ``href`` and label come from the
+        rendered anchor, which is what other clients show.
         Anchors inside comments (MSO blocks, matcher-built VML) are skipped.
         """
         # An anchor already hidden from Outlook (a VML twin) is skipped too.
@@ -959,7 +1067,8 @@ class ComponentRenderer:
             chrome = _NON_MSO_MARKER_RE.sub("", _OUTLOOK_ONLY_BLOCK_RE.sub("", result[start:end]))
             anchor = m.group(0)
             twin_text = _TWIN_TEXT_COLOR_RE.search(anchor)
-            twin_border = _TWIN_BORDER_RE.search(chrome)
+            twin_fill = _TWIN_FILL_RE.search(chrome)
+            twin_border = None if btn.unfilled else _TWIN_BORDER_RE.search(chrome)
             stroke = _safe_color(btn.stroke_color, "") or (
                 twin_border.group(2) if twin_border else ""
             )
@@ -969,7 +1078,7 @@ class ComponentRenderer:
                 stroke_px = int(twin_border.group(1)) if twin_border else 1
             spec = _vml_button_spec(
                 btn,
-                fill=_safe_color(btn.fill_color, "") or None,
+                fill=_button_fill(btn, twin_fill.group(1) if twin_fill else None),
                 text_color=_safe_color(
                     btn.text_color, twin_text.group(1) if twin_text else "#ffffff"
                 ),
@@ -977,11 +1086,54 @@ class ComponentRenderer:
                 stroke_weight_px=stroke_px if stroke else None,
                 max_width=self._container_width,
             )
+            if btn.unfilled:
+                chrome = self._paint_unfilled(chrome, spec, btn)
             href = _HREF_RE.search(anchor)
             spec = dataclasses.replace(
                 spec, href=html.unescape(href.group(1)) if href else spec.href, label=label
             )
             result = result[:start] + render_vml_button(spec, chrome) + result[end:]
+        return result
+
+    def _paint_unfilled(self, chrome: str, spec: VmlButton, btn: ButtonElement) -> str:
+        """Replace a template button's sample fill and outline with the design's outline.
+
+        The outline goes on the first tag the template painted, which is the
+        button's box, or on the anchor when it painted none. ``cta-btn`` goes too:
+        dark mode gives that class a solid fill.
+        """
+        tags = list(_BUTTON_TAG_RE.finditer(chrome))
+        anchor = next(tag for tag in tags if tag.group(0).startswith("<a"))
+        box = next(
+            (
+                tag
+                for tag in tags
+                if _PAINT_DECL_RE.search(tag.group(0)) or _BGCOLOR_ATTR_RE.search(tag.group(0))
+            ),
+            anchor,
+        )
+        result = chrome
+        for tag in reversed(tags):
+            markup = _BGCOLOR_ATTR_RE.sub("", tag.group(0))
+            markup = re.sub(r'(?<=[\s"])cta-btn(?![\w-])\s*', "", markup).replace(' class=""', "")
+            style_attr = re.search(r'\bstyle="([^"]*)"', markup)
+            style = _PAINT_DECL_RE.sub("", style_attr.group(1)).rstrip() if style_attr else ""
+            if tag is anchor:
+                style = self._upsert_style_decl(style, "color", spec.text_color)
+            if tag is box:
+                if btn.border_radius is not None:
+                    style = _RADIUS_DECL_RE.sub("", style)
+                    style = f"{_cta_radius_css(btn)};{style}"
+                if spec.stroke_color:
+                    style = f"border:{spec.stroke_weight_px}px solid {spec.stroke_color};{style}"
+            if tag is tags[0] and tag is not anchor and spec.stroke_color:
+                # Collapsed table borders, the email's default, are always square.
+                style = self._upsert_style_decl(style, "border-collapse", "separate")
+            if style_attr:
+                markup = markup.replace(style_attr.group(0), f'style="{style}"', 1)
+            elif style:
+                markup = f'{markup[:-1]} style="{style}">'
+            result = result[: tag.start()] + markup + result[tag.end() :]
         return result
 
     def render_all(self, matches: list[ComponentMatch]) -> list[RenderedSection]:

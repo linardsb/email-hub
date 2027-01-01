@@ -155,6 +155,7 @@ def _button_node(
         stroke_weight=weight,
         corner_radius=radius,
         corner_radii=radii,
+        uncaptured_fill=False,  # a frame the Figma parser read
         width=width,
         height=height,
         hyperlink=f"https://example.com/{node_id}",

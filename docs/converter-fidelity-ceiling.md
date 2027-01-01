@@ -116,7 +116,11 @@ radius, and the contrast fixer honours an element's own background. Post-fix, `P
 /connections/sync` + re-import renders the LEGO CTA **black-on-white + 2px + r25** with
 centered headings — harness parity through the API, screenshot-verified. **Ops note:**
 runs synced before this fix still serve field-less snapshots — one re-sync + re-import
-per connection after deploy.
+per connection after deploy. **Ops note (2027-01-01, unfilled buttons, #438):** connections
+synced before that change, however recently, keep a solid button where the design has only an
+outline, because their stored design does not record whether a fill was skipped. Sync the
+connection again, then re-import the design, once after deploy. Until then classic Outlook
+shows that button solid too, like the HTML; before the change it was transparent there.
 
 **Track G close-out (2026-07-20, main `baf5beaf`; full log
 `.agents/plans/53-g-production-readiness-prompt-sequence.md`).** G1–G9 closed render-mistake
@@ -176,7 +180,8 @@ named `2833_1878`↔`2833:1879` pair is **pixel-identical**; the other two are v
 **14-day-stale (2026-07-06) on-disk harness export** (the app's fresh sync re-rendered the same
 nodes). So the key offset is a benign naming convention, not a wrong export; byte-md5 differs
 only because the harness assets are the older export. **Ops caveat (extends the 2026-07-06 note):** connections synced before #327
-serve field-less snapshots — re-sync once before judging fidelity or parity.
+serve field-less snapshots — re-sync once before judging fidelity or parity. Connections synced
+before the unfilled-button change (#438) need one more: see the 2027-01-01 ops note above.
 
 ## 4. Residual gaps (tracked, not hidden)
 
