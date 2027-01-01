@@ -183,7 +183,8 @@
                   "padding_right": 12.0,
                   "padding_bottom": 12.0,
                   "padding_left": 12.0,
-                  "align": "left"
+                  "align": "left",
+                  "unfilled": true
                 },
                 "align": "left",
                 "sizing": "HUG",

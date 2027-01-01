@@ -18,6 +18,8 @@ from app.design_sync.component_matcher import (
     _ALLOWED_TEXT_ALIGN,  # pyright: ignore[reportPrivateUsage]
     _ALLOWED_TEXT_DECORATION,  # pyright: ignore[reportPrivateUsage]
     _ALLOWED_TEXT_TRANSFORM,  # pyright: ignore[reportPrivateUsage]
+    _DEFAULT_BUTTON_FILL,  # pyright: ignore[reportPrivateUsage]
+    _button_fill,  # pyright: ignore[reportPrivateUsage]
     _cta_label_typography,  # pyright: ignore[reportPrivateUsage]
     _cta_padding_css,  # pyright: ignore[reportPrivateUsage]
     _cta_radius_css,  # pyright: ignore[reportPrivateUsage]
@@ -118,7 +120,7 @@ def text_html(node: TextNode) -> str:
 def button_html(node: ButtonNode, max_width: int) -> str:
     """Anchor and its Outlook VML twin. No design fill means no background colour."""
     btn = node.button.to_button_element()
-    fill = _safe_color(btn.fill_color, "") or None
+    fill = _button_fill(btn, _DEFAULT_BUTTON_FILL)
     text_color = _safe_color(btn.text_color, "#ffffff" if fill else "#000000")
     stroke = _safe_color(btn.stroke_color, "") or None
     stroke_px = 0

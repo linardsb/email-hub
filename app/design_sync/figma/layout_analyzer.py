@@ -2010,6 +2010,40 @@ def _button_align(node: DesignNode, ancestors: tuple[DesignNode, ...]) -> str | 
     return None
 
 
+# Two boxes this close in width and height are one shape.
+_SAME_BOX_RATIO = 0.9
+
+
+def _paints_box_of(painter: DesignNode, node: DesignNode) -> bool:
+    """Whether ``painter`` is painted and has the box of ``node``, so it shows as its fill."""
+    painted = (
+        painter.fill_color
+        or painter.image_ref
+        or painter.uncaptured_fill
+        or painter.type == DesignNodeType.IMAGE
+    )
+    if not painted or painter.width is None or painter.height is None:
+        return False
+    if node.width is None or node.height is None:
+        return False
+    return all(
+        min(a, b) >= _SAME_BOX_RATIO * max(a, b)
+        for a, b in ((painter.width, node.width), (painter.height, node.height))
+    )
+
+
+def _has_no_fill(node: DesignNode, ancestors: tuple[DesignNode, ...]) -> bool:
+    """Whether the design gives this button no fill, on its frame or on a shape of its size.
+
+    A rectangle behind the label, or a filled frame wrapped tightly around the
+    button, is its fill in the design. Unknown paint is not "no fill".
+    """
+    if node.uncaptured_fill is not False or node.fill_color or node.image_ref:
+        return False
+    shapes = [c for c in node.children if c.visible and c.type != DesignNodeType.TEXT]
+    return not any(_paints_box_of(shape, node) for shape in (*ancestors, *shapes))
+
+
 def _walk_for_buttons(
     node: DesignNode,
     results: list[ButtonElement],
@@ -2098,6 +2132,7 @@ def _walk_for_buttons(
                         padding_bottom=node.padding_bottom,
                         padding_left=node.padding_left,
                         align=_button_align(node, ancestors),
+                        unfilled=_has_no_fill(node, ancestors),
                     )
                 )
                 return  # Don't recurse into button internals
