@@ -50,10 +50,17 @@
 - Texts come from `section.texts`; the content groups only mark the title. A text directly under the section is in no
   group and would have been lost.
 - "Date & time:" counts as a date label. The old rule took it.
-- Every text cell in a body slot, and an eyebrow's, is `dark-text`. The event card had that class, so a re-routed promo
-  with dark text would have become unreadable in dark mode. Cases 5, 8, 10 and reframe gain the class; light mode and
-  the scores do not change.
-- The eyebrow above the title now also applies to grouped sections and article cards, to keep the design's order.
+- Cells of their own in a text section and an article card are `dark-text`. The event card had that class, so a
+  re-routed promo with dark text would have become unreadable in dark mode. Cases 5, 8, 10 and reframe gain the class;
+  light mode and the scores do not change.
+- The eyebrow above the title now also applies to article cards. In a section with content groups, the title takes the
+  heading slot only when it comes first; otherwise every text stays in the body, in the design's order.
+- Found by the independent review: a dated section with small images fell to the image grid, the gallery or the link
+  bar, which drop copy and buttons. Such a section now renders as the one stacked column #659 built
+  (`_drops_copy` -> `_fills_icon_callout`). A label under 40 characters beside two or more images is still not shown,
+  as before; existing tests hold that.
+- Found by the same review: in a section with no side padding the texts' 24px inset is shrunk to the design's width, and
+  the button row was left out of it. The row now shrinks with them.
 
 ## Deferred items touching this plan
 | id | decision | why |
@@ -77,6 +84,7 @@
 | T7 | two headings and a dated sentence, with and without a 120px image; an event whose details are headings | every text in the output |
 | T8 | empty `description` in `product-card` and `video-placeholder-inline`; empty `social_label` | as on `006b3191` (guard) |
 | T9 | T1 from a stored document without `content_rows` | 24px above the button |
+| T11 | copy beside small images; a section without padding; a grouped eyebrow; dark mode | nothing lost; button on the text's edge; the section's inset; readable text |
 | T10 | all seven cases | `2833:1445` is a `text-block`; `2833:1566` is the only `event-card` |
 
 Existing tests whose input relied on the old rule change their input and keep their assertions; the pull request lists

@@ -94,6 +94,10 @@ def _in_one_column(*items: tuple[float, DesignNode]) -> DesignNode:
     return _section([column])
 
 
+def _column_of(*nodes: DesignNode) -> DesignNode:
+    return _in_one_column(*((18.0, node) for node in nodes))
+
+
 def _section(children: list[DesignNode], **padding: float) -> DesignNode:
     return _frame(
         "target",
@@ -355,11 +359,13 @@ def test_event_has_no_row_for_what_it_lacks(details: list[str]) -> None:
         ("From June 12 to June 14", "date"),
         ("\U0001f4c5 Date: June 12", "date"),
         ("WHEN: Saturday", "date"),
+        ("Dates: June 6\u20138", "date"),
         ("June 12 at 7pm", "date"),
         ("Date & time: June 12, 7pm", "date"),
         ("9:30am \u2013 6:30pm ET", "time"),
         ("19:30", "time"),
         ("9.30am", "time"),
+        ("7 PM CET", "time"),
         ("Time: after lunch", "time"),
         ("Doors: 7pm", "time"),
         ("Doors open: 7pm", "time"),
@@ -381,6 +387,7 @@ def test_event_has_no_row_for_what_it_lacks(details: list[str]) -> None:
         ("Marathon 26", None),
         ("Mayor 5", None),
         ("The 12th", None),
+        ("Dated: June 6", None),
         ("", None),
     ],
 )
@@ -485,19 +492,62 @@ def test_eyebrow_stays_above_the_heading_beside_a_small_image() -> None:
     assert built.root.find_all("img", attrs={"data-node-id": "img"}), "the image is lost"
 
 
-def test_eyebrow_group_stays_above_the_heading_group() -> None:
-    """T1, order: the heading shares its frame with the paragraph, the eyebrow has its own."""
+@pytest.mark.parametrize("pad", [0.0, 24.0])
+def test_eyebrow_group_stays_above_the_heading_group(pad: float) -> None:
+    """T1, order: the heading shares its frame with the paragraph, the eyebrow has its own.
+
+    The section's padding goes around all of them, the eyebrow included.
+    """
     texts = [_copy("e", _EYEBROW), _copy("h", _HEADING, 40), _copy("p", _PLAIN)]
-    eyebrow, heading, copy, button = _stack(*((18.0, text) for text in texts), (26.0, _cta()))
+    items = [(pad, texts[0]), *((18.0, text) for text in texts[1:]), (26.0, _cta())]
+    width = 600 - 2 * pad
+    eyebrow, heading, copy, button = _stack(*items, left=pad, width=width)
     groups = [
-        _frame(f"g{i}", "mj-text-Frame", y=nodes[0].y or 0, w=600, h=100, children=nodes)
+        _frame(f"g{i}", "mj-text-Frame", x=pad, y=nodes[0].y or 0, w=width, h=100, children=nodes)
         for i, nodes in enumerate([[eyebrow], [heading, copy], [button]])
     ]
-    stored = _store(_section(groups))
+    sides = ("top", "right", "bottom", "left")
+    stored = _store(_section(groups, **{f"padding_{side}": pad for side in sides}))
     assert len(_stored_target(stored)["child_content_groups"]) == 3, "precondition"
     built = _convert_stored(stored)
     assert built.slug == "text-block"
     _assert_all_in_order(built, _EYEBROW, _HEADING, _PLAIN, _CTA)
+    assert [_inset(built.cell(t), "left") for t in (_EYEBROW, _HEADING, _PLAIN)] == [pad] * 3
+    assert _inset(built.cell(_EYEBROW), "top") == pad
+
+
+_PARAGRAPHS = [(_DATED, 16.0), (_PLAIN, 16.0), ("Order ahead and skip the queue.", 16.0)]
+
+
+@pytest.mark.parametrize(
+    ("images", "size", "texts", "button"),
+    [
+        pytest.param(1, 24, [(_HEADING, 40.0), *_PARAGRAPHS], True, id="icon-and-copy"),
+        pytest.param(2, 24, [(_HEADING, 40.0), (_DATED, 16.0)], True, id="two-icons-and-copy"),
+        pytest.param(2, 120, [(_DATED, 16.0)], False, id="two-images"),
+        pytest.param(2, 120, [(_DATED, 16.0)], True, id="two-images-and-a-button"),
+        pytest.param(3, 120, [(_DATED, 16.0)], False, id="three-images"),
+    ],
+)
+def test_copy_beside_small_images_is_kept(
+    images: int, size: float, texts: list[tuple[str, float]], button: bool
+) -> None:
+    """T7: the template the section gets instead shows all its copy and its button."""
+    pictures = [_image(f"i{i}", w=size, h=size, name="mj-image") for i in range(images)]
+    copies = [_copy(f"t{i}", text, font) for i, (text, font) in enumerate(texts)]
+    end = [(26.0, _cta())] if button else []
+    built = _convert(_in_one_column(*((18.0, node) for node in (*pictures, *copies)), *end))
+    assert built.slug != "event-card"
+    _assert_all_in_order(built, *(text for text, _ in texts), *([_CTA] if button else []))
+
+
+def test_button_lines_up_with_the_copy_of_an_unpadded_section() -> None:
+    """T1, flat: with no padding in the design, the button starts where the paragraph does."""
+    built = _convert(_column_of(_copy("h", _HEADING, 40), _copy("p", _PLAIN), _cta()))
+    assert built.slug == "text-block"
+    button = _button_cell(built)
+    assert _attr(button, "align") == "left"
+    assert _inset(button, "left") == _inset(built.cell(_PLAIN), "left")
 
 
 # ── Dark mode ──
@@ -510,10 +560,6 @@ def _in_ink(node: DesignNode) -> DesignNode:
     children = [_in_ink(child) for child in node.children]
     colour = "#222222" if node.text_content else node.text_color
     return dataclasses.replace(node, text_color=colour, children=children)
-
-
-def _column_of(*nodes: DesignNode) -> DesignNode:
-    return _in_one_column(*((18.0, node) for node in nodes))
 
 
 @pytest.mark.parametrize(
@@ -554,6 +600,23 @@ def test_every_text_turns_light_in_dark_mode(
         for outlook in (False, True):
             colour = _dark_colour(root, cell, outlook=outlook)
             assert colour in _LIGHT, f"{text!r} is {colour or 'still dark'}, outlook={outlook}"
+
+
+def test_text_on_a_surface_that_stays_light_stays_dark() -> None:
+    """A narrow column beside nothing: its template has no dark-mode surface."""
+    texts = [_copy("e", "For members"), _copy("h", _HEADING, 40), _copy("p", _PLAIN)]
+    image = _image("img", w=300, h=200, name="mj-image")
+    nodes = _stack(*((18.0, node) for node in (image, *texts)), width=300)
+    column = _frame("col", "mj-column", y=_TOP, w=300, h=400, children=nodes)
+    built = _convert_stored(_store(_in_ink(_section([column])), "#BDE8EE"))
+    assert built.slug == "editorial-2"
+    root = _parse(built.markup)
+    for text in ("For members", _HEADING, _PLAIN):
+        cell = _cell(root, text)
+        path = [cell, *cell.iterancestors()]
+        colours = [v for el in path for p, v in _decls(el.get("style")) if p == "color"]
+        assert colours[0] == "#222222", "precondition: the design's colour"
+        assert {_dark_colour(root, el, outlook=o) for el in path for o in (False, True)} == {None}
 
 
 # ── T8: other templates with the same slots ──

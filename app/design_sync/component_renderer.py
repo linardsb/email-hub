@@ -189,11 +189,12 @@ def _style_horizontal_padding_px(style: str) -> int:
     return int(left + right)
 
 
-# G2 (M9) — the text-block heading/body slot cells whose padding shorthand the
-# h-padding budget may shrink. Slug-gated at both call sites, so only the
-# text-block seed's two slots are ever touched.
+# G2 (M9) — the text-block cells whose padding shorthand the h-padding budget may
+# shrink: the heading/body slots and the button row under them (``render_composite``),
+# which lines up with them. Slug-gated at both call sites, so only the text-block
+# seed is ever touched.
 _TEXT_SLOT_HB_STYLE_RE = re.compile(
-    r'(<td\b[^>]*\bdata-slot="(?:heading|body)"[^>]*style=")([^"]*)(")'
+    r'(<td\b[^>]*\bdata-slot="(?:heading|body)"[^>]*style="|<td align="\w+" style=")([^"]*)(")'
 )
 _PADDING_SHORTHAND_VALUE_RE = re.compile(r"padding\s*:\s*([^;\"]+)")
 

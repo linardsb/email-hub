@@ -157,9 +157,10 @@ def match_section(
         # navigation bar (one centred row, hidden on phones); the design's rows
         # say they are a list, so they render as one row per link instead.
         single_cell = _fills_stacked_link_list(section, image_urls)
-    elif slug == "col-icon" and not _fits_col_icon(section):
+    elif (slug == "col-icon" and not _fits_col_icon(section)) or _drops_copy(slug, section):
         # #438: the icon grid drops what it has no slot for, so a callout with
-        # more than an icon and its label renders as one stacked column.
+        # more than an icon and its label renders as one stacked column. So does
+        # copy beside images in the other templates that would drop it.
         single_cell = _fills_icon_callout(section, image_urls)
     if single_cell is not None:
         return ComponentMatch(
@@ -525,10 +526,10 @@ _DAY = r"(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?\b"
 _YEAR = r"(?:19|20)\d{2}\b"
 _NUMERIC_DATE = rf"\d{{1,2}}(?:/\d{{1,2}}/|\.\d{{1,2}}\.|-\d{{1,2}}-){_YEAR}"
 _TIME_OF_DAY = r"(?:\d{1,2}(?:[:.][0-5]\d)?\s*[ap]\.?m\b\.?|(?:[01]?\d|2[0-3]):[0-5]\d\b)"
-_TIME_ZONE = r"(?:[ecmp][sd]?t|gmt|bst|utc|cest)\b"
+_TIME_ZONE = r"(?:[ecmp][sd]?t|ces?t|gmt|bst|utc)\b"
 
 _EVENT_LABEL_RE = re.compile(
-    r"\W*(?:(?P<date>date(?:\s*(?:&|and|/)\s*time)?|when)|(?P<time>time|doors?(?:\s+open)?)"
+    r"\W*(?:(?P<date>dates?(?:\s*(?:&|and|/)\s*time)?|when)|(?P<time>time|doors?(?:\s+open)?)"
     r"|(?P<location>location|venue|where|address))\s*:",
     re.IGNORECASE,
 )
@@ -2126,15 +2127,15 @@ def _fills_full_width_image(
 def _title_text(section: EmailSection) -> TextBlock | None:
     """The one of ``section.texts`` shown in the heading slot: the first heading, if any.
 
-    A section with content groups takes the groups' marking, which judges each
-    frame on its own: a heading alone in its frame stays in the body slot, level
-    with the copy below it.
+    With content groups it has to be the section's first text and a heading by the
+    groups' marking, which judges each frame on its own. Any other heading stays in
+    the body slot, in its place among the copy and level with it.
     """
     groups = section.child_content_groups
     if not groups:
         return _first_heading(section.texts)
     headings = {t.node_id for t in _headings_from_groups(groups)}
-    return next((t for t in section.texts if t.node_id in headings), None)
+    return next((t for t in section.texts[:1] if t.node_id in headings), None)
 
 
 def _texts_besides_title(section: EmailSection) -> list[TextBlock]:
@@ -2160,7 +2161,7 @@ def _pre_heading_body_texts(section: EmailSection) -> list[TextBlock]:
 
 
 def _title_and_body_fills(
-    section: EmailSection, body_slot: str, *, cell_per_text: bool
+    section: EmailSection, body_slot: str, *, cell_per_text: bool, cell_class: str
 ) -> list[SlotFill]:
     """The ``heading`` fill, with any eyebrow above it, and the body slot's fill.
 
@@ -2169,16 +2170,16 @@ def _title_and_body_fills(
     (RC-D-prime, phase-52.4b); without it they are joined by blank lines. Two
     cases always need the cells, because the slot's shared ``_body`` style is the
     first non-heading text's: a further heading in the body, and a body below an
-    eyebrow (RC-F6).
+    eyebrow (RC-F6). ``cell_class`` is for those cells.
     """
     fills: list[SlotFill] = []
     above = _pre_heading_body_texts(section)
     if title := _title_text(section):
-        rows = _pre_heading_rows_html(above)
+        rows = _pre_heading_rows_html(above, cell_class=cell_class)
         fills.append(SlotFill("heading", _text_html(title), stacked_before=rows))
     body = _texts_besides_title(section)[len(above) :]
     if above or any(t.is_heading for t in body) or (cell_per_text and len(body) > 1):
-        value = _per_node_body_html(body, section) if body else ""
+        value = _per_node_body_html(body, section, cell_class=cell_class) if body else ""
     else:
         value = "<br><br>".join(_text_html(t) for t in body)
     if value:
@@ -2224,23 +2225,26 @@ def _gap_below(section: EmailSection, text: TextBlock, below: TextBlock) -> int:
     return _paragraph_gap(text) if gap is None else gap
 
 
-def _per_node_body_html(texts: list[TextBlock], section: EmailSection) -> str:
+def _per_node_body_html(
+    texts: list[TextBlock], section: EmailSection, *, cell_class: str = "dark-text"
+) -> str:
     """Render body texts as one ``<td data-node-id>`` anchor per node (RC-D-prime).
 
     The nested table replaces the ``'<br><br>'.join`` so each node is an
     addressable element for its ``_text_<node_id>`` override target. Inner
     cells carry ``mso-line-height-rule:exactly`` plus an explicit
     inter-paragraph gap; the typography itself arrives via the overrides.
-    Every cell is ``dark-text``: it sets its own colour, so the slot cell's
-    dark-mode rule does not reach it.
+    ``cell_class`` goes on every cell: it sets its own colour, so the slot cell's
+    dark-mode rule does not reach it. Empty where the template has no such rule.
     """
     rows: list[str] = []
     last = len(texts) - 1
+    cls = f'class="{cell_class}" ' if cell_class else ""
     for i, text in enumerate(texts):
         pad = f"padding:0 0 {_gap_below(section, text, texts[i + 1])}px 0;" if i < last else ""
         node = html.escape(text.node_id, quote=True)
         rows.append(
-            f'<tr><td data-node-id="{node}" class="dark-text" '
+            f'<tr><td data-node-id="{node}" {cls}'
             f'style="{pad}mso-line-height-rule:exactly;">'
             f"{_text_html(text)}</td></tr>"
         )
@@ -2251,7 +2255,7 @@ def _per_node_body_html(texts: list[TextBlock], section: EmailSection) -> str:
     )
 
 
-def _pre_heading_rows_html(texts: list[TextBlock]) -> str:
+def _pre_heading_rows_html(texts: list[TextBlock], *, cell_class: str = "") -> str:
     """Render pre-heading eyebrow texts as bare ``<tr><td data-node-id>`` rows (RC-F6).
 
     The rows are spliced ABOVE the heading row.
@@ -2262,10 +2266,11 @@ def _pre_heading_rows_html(texts: list[TextBlock]) -> str:
     shorthand here would be stolen from the heading ``<td>`` that follows.
     """
     rows: list[str] = []
+    cls = f'class="{cell_class}" ' if cell_class else ""
     for text in texts:
         node = html.escape(text.node_id, quote=True)
         rows.append(
-            f'<tr><td data-node-id="{node}" class="dark-text" '
+            f'<tr><td data-node-id="{node}" {cls}'
             f'style="padding-bottom:{_paragraph_gap(text)}px;'
             f'mso-line-height-rule:exactly;">'
             f"{_text_html(text)}</td></tr>"
@@ -2306,7 +2311,7 @@ def _fills_text_block(
     _cw: int,
     **_kw: object,
 ) -> list[SlotFill]:
-    fills = _title_and_body_fills(section, "body", cell_per_text=True)
+    fills = _title_and_body_fills(section, "body", cell_per_text=True, cell_class="dark-text")
 
     # Append CTA button HTML to body slot (text-block has no dedicated CTA slot).
     # Emit *every* button, not just buttons[0]: a content section can carry a
@@ -2400,6 +2405,7 @@ def _fills_article_card(
     _cw: int,
     *,
     image_urls: dict[str, str] | None = None,
+    slug: str = "article-card",
     **_kw: object,
 ) -> list[SlotFill]:
     fills: list[SlotFill] = []
@@ -2419,7 +2425,9 @@ def _fills_article_card(
             )
         )
         fills.append(SlotFill("image_alt", _derive_image_alt(img)))
-    fills.extend(_title_and_body_fills(section, "body_text", cell_per_text=False))
+    # Of the templates filled here, only article-card turns dark.
+    dark = "dark-text" if slug == "article-card" else ""
+    fills.extend(_title_and_body_fills(section, "body_text", cell_per_text=False, cell_class=dark))
     if section.buttons:
         btn = section.buttons[0]
         fills.append(SlotFill("cta_text", _safe_text(btn.text)))
@@ -2549,6 +2557,23 @@ def _fits_col_icon(section: EmailSection) -> bool:
     """Whether ``col-icon`` can hold all of the section: two icons, a label each, no button."""
     labels = [t for t in section.texts if not _is_sample_copy(t.content)]
     return not section.buttons and len(section.images) <= 2 and len(labels) <= len(section.images)
+
+
+def _drops_copy(slug: str, section: EmailSection) -> bool:
+    """Whether an image-led template would lose the section's copy or button.
+
+    The image grid and gallery show images only; a label under them, shorter than
+    ``_SPEC_LABEL_MAX_CHARS``, still goes unshown. The link bar shows either the
+    buttons or the texts that are not headings. A navigation section is a link bar
+    by its type and keeps it.
+    """
+    if slug in ("image-grid", "image-gallery"):
+        return bool(section.buttons) or any(
+            len(t.content) >= _SPEC_LABEL_MAX_CHARS for t in section.texts
+        )
+    if slug != "navigation-bar" or section.section_type == EmailSectionType.NAV:
+        return False
+    return bool(section.buttons) or len({t.is_heading for t in section.texts}) > 1
 
 
 def _fills_icon_callout(section: EmailSection, image_urls: dict[str, str] | None) -> list[SlotFill]:
