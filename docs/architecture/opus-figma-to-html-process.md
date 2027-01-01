@@ -490,8 +490,9 @@ treated as "more product images".
   `_score_extended_candidates` (line 380) both decide based on counts and
   geometric ratios. They have no concept of "one big image + N icon-sized
   images that are siblings of texts inside a single column" = "spec list".
-- The new `col-icon` extended candidate (line 478) handles 1 icon + 1-3
-  texts. The spec-row in this email is *2 icon+text pairs* arranged in a
+- The new `col-icon` extended candidate (line 478) handles 1 icon + up to 3
+  texts, with a text or a button (since #438 the template keeps only 1 icon + 1 text; the rest render
+  as one stacked `td` column). The spec-row in this email is *2 icon+text pairs* arranged in a
   single row. Today it would either fall into `text-block` (icons
   ignored) or `article-card` (icons swallowed into image_url).
 
