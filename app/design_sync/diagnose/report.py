@@ -146,6 +146,7 @@ def _node_from_dict(data: dict[str, Any]) -> DesignNode:
         layout_wrap=data.get("layout_wrap"),
         min_width=data.get("min_width"),
         max_width=data.get("max_width"),
+        uncaptured_fill=data.get("uncaptured_fill"),
     )
 
 

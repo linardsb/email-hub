@@ -116,6 +116,8 @@ def serialize_node(node: DesignNode) -> dict[str, Any]:
         d["min_width"] = node.min_width
     if node.max_width is not None:
         d["max_width"] = node.max_width
+    if node.uncaptured_fill is not None:
+        d["uncaptured_fill"] = node.uncaptured_fill
     return d
 
 
@@ -249,4 +251,5 @@ def cached_dict_to_node(data: dict[str, Any]) -> DesignNode:
         layout_wrap=data.get("layout_wrap"),
         min_width=data.get("min_width"),
         max_width=data.get("max_width"),
+        uncaptured_fill=data.get("uncaptured_fill"),
     )

@@ -461,7 +461,8 @@
           "type": ["string", "null"],
           "enum": ["left", "center", "right", null],
           "default": null
-        }
+        },
+        "unfilled": { "type": "boolean", "default": false }
       }
     },
     "column": {

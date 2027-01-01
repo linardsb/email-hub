@@ -169,6 +169,9 @@ class DesignNode:
     # ``"<count>:<TYPE,...>"`` — carried into conversion warnings; email HTML
     # cannot reproduce shadows/blurs/blends (ceiling doc §2).
     effects_summary: str | None = None
+    # A visible paint that neither ``fill_color`` nor ``image_ref`` holds, such as a
+    # gradient. False: the parser looked and found none. None: nobody looked.
+    uncaptured_fill: bool | None = None
     # CE-6 (#424) — Figma auto-layout child sizing, raw upper-case values
     layout_sizing_horizontal: str | None = None  # FIXED|HUG|FILL
     layout_sizing_vertical: str | None = None  # FIXED|HUG|FILL

@@ -139,6 +139,9 @@ class ButtonElement:
     padding_left: float | None = None
     # Horizontal place in the design (#566): left|center|right, None = unknown.
     align: str | None = None
+    # The design has no fill on this button. False = filled or unknown, so a missing
+    # ``fill_color`` alone never means "transparent".
+    unfilled: bool = False
 
 
 @dataclass(frozen=True)

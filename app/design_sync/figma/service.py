@@ -605,6 +605,8 @@ class _VisualProps(NamedTuple):
     # ``scaleMode`` of the topmost visible IMAGE fill (53.3c) — None when the
     # node has no IMAGE fill.
     scale_mode: str | None
+    # A visible paint that neither ``fill_color`` nor ``image_ref`` holds.
+    uncaptured_fill: bool
 
 
 def _parse_effects_summary(node_data: RawFigmaNode) -> str | None:
@@ -660,6 +662,7 @@ def _parse_visual_props(
     text_color: str | None = None
     image_ref: str | None = None
     scale_mode: str | None = None
+    uncaptured_fill = False
     resolved_node_type = node_type
     raw_fills = node_data.get("fills", [])
     for fill_item in reversed(raw_fills):
@@ -682,6 +685,8 @@ def _parse_visual_props(
             raw_ref = fi_d.get("imageRef")
             if isinstance(raw_ref, str) and raw_ref:
                 image_ref = raw_ref
+            else:
+                uncaptured_fill = True
             raw_scale = fi_d.get("scaleMode")
             if scale_mode is None and isinstance(raw_scale, str) and raw_scale:
                 scale_mode = raw_scale
@@ -691,11 +696,14 @@ def _parse_visual_props(
             raw_ref = fi_d.get("imageRef")
             if isinstance(raw_ref, str) and raw_ref:
                 image_ref = raw_ref
+            else:
+                uncaptured_fill = True
             raw_scale = fi_d.get("scaleMode")
             if scale_mode is None and isinstance(raw_scale, str) and raw_scale:
                 scale_mode = raw_scale
             continue
         if fill_type != "SOLID":
+            uncaptured_fill = True
             continue
         c = fi_d.get("color", {})
         if isinstance(c, dict):
@@ -726,6 +734,7 @@ def _parse_visual_props(
         hyperlink=hyperlink,
         resolved_node_type=resolved_node_type,
         scale_mode=scale_mode,
+        uncaptured_fill=uncaptured_fill,
     )
 
 
@@ -1720,6 +1729,7 @@ class FigmaDesignSyncService:
             layout_wrap=layout.layout_wrap,
             min_width=layout.min_width,
             max_width=layout.max_width,
+            uncaptured_fill=visual.uncaptured_fill,
         )
 
     async def list_components(self, file_ref: str, access_token: str) -> list[DesignComponent]:

@@ -108,6 +108,7 @@ def make_full_design_node() -> DesignNode:
         layout_wrap="WRAP",
         min_width=120.0,
         max_width=480.0,
+        uncaptured_fill=True,
     )
 
 
