@@ -256,7 +256,7 @@ def _design(
     content = {
         "text": [heading, copy],
         "column": [copy],
-        "event": [heading, _text("date", "Join us on June 12.")],
+        "event": [heading, _text("date", "Date: June 12")],
         "cta": [],
         "article": [image, copy],
     }[kind]

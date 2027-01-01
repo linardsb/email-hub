@@ -407,7 +407,7 @@ _FILLERS: dict[str, _Filler] = {
     ),
     "col-icon": _Filler("col-icon", lambda t: _section(t, images=[_image("i-1", 40)])),
     "event-name": _Filler("event-card", lambda t: _section(t, _DATE), True),
-    "event-date": _Filler("event-card", _event, content="June 12 bright\nsecond"),
+    "event-date": _Filler("event-card", _event, content="Date: June 12 bright\nsecond"),
     "event-location": _Filler(
         "event-card", lambda t: _event(_DATE, t), content="Venue: bright\nsecond"
     ),

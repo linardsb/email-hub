@@ -1078,10 +1078,10 @@ class TestMultiCandidateScoring:
         assert m.confidence == 0.9
 
     def test_category_nav_short_texts(self) -> None:
-        """3+ short texts (<20 chars) → category-nav."""
+        """Three short texts (<20 chars), all the template can show → category-nav."""
         s = _make_section(
             EmailSectionType.CONTENT,
-            texts=[_text("Shoes"), _text("Bags"), _text("Watches"), _text("Hats")],
+            texts=[_text("Shoes"), _text("Bags"), _text("Watches")],
         )
         m = match_section(s, 0)
         assert m.component_slug == "category-nav"
@@ -1729,10 +1729,10 @@ class TestClassificationImprovements:
         assert m.component_slug == "event-card"
 
     def test_event_card_date_regex_no_images(self) -> None:
-        """Texts with 'October 23, 2025' + no images → event-card."""
+        """A date on its own line + no images → event-card."""
         s = _make_section(
             texts=[
-                _text("Join us October 23, 2025"),
+                _text("October 23, 2025"),
                 _text("A special gathering"),
             ],
         )

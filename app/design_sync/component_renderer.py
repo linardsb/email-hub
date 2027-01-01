@@ -65,10 +65,14 @@ _PRESERVE_UNFILLED_SLOTS = frozenset(
     }
 )
 
-# T1/F1: preserved labels that a builder empties on purpose. An explicit empty
-# fill collapses the row like a blanked slot, so no padded ghost row remains and
-# the section's ``_cell`` padding override lands on the next content cell.
-_COLLAPSE_ON_EMPTY_FILL = frozenset({"social_label"})
+# Per template, the slots that lose their whole row when a builder empties them on
+# purpose, so no padded blank row remains and the section's ``_cell`` padding lands
+# on the next content cell (T1/F1). Keyed by template: other ones use the same slot
+# names and keep the row.
+_COLLAPSE_ON_EMPTY_FILL: dict[str, frozenset[str]] = {
+    "social-icons": frozenset({"social_label"}),
+    "event-card": frozenset({"date", "location", "description"}),
+}
 
 # Inline text-formatting tags that may legitimately appear inside a leaked text
 # seed (a bold word, a line break). Any *other* child element marks a structural
@@ -1409,8 +1413,9 @@ class ComponentRenderer:
         # leaking them into output.
         filled_ids = {fill.slot_id for fill in fills}
         result = self._blank_unfilled_text_slots(result, filled_ids)
+        collapsing = _COLLAPSE_ON_EMPTY_FILL.get(slug, frozenset())
         for fill in fills:
-            if fill.slot_id in _COLLAPSE_ON_EMPTY_FILL and not fill.value.strip():
+            if fill.slot_id in collapsing and not fill.value.strip():
                 result = self._collapse_blanked_slot(result, fill.slot_id)
 
         # F4a (RC-F4): prune CTA anchors whose label slot got no real content.
@@ -1477,11 +1482,13 @@ class ComponentRenderer:
         rendered as a phantom 16-36px row (the c7 preheader band was ~2x the
         design's height). When the blanked cell is alone in its row the whole
         ``<tr>`` is dropped — this also lets the ``_cell`` padding override
-        land on the next content cell instead of the ghost. When the cell
+        land on the next content cell instead of the ghost. The slot may be the
+        cell or a ``<span>`` that is all the cell holds. When the cell
         shares its row, only its padding is zeroed so siblings don't shift.
         """
+        slot = rf'[^>]*\bdata-slot="{re.escape(slot_id)}"[^>]*>\s*'
         solo_row_re = re.compile(
-            rf'<tr\b[^>]*>\s*<td\b[^>]*\bdata-slot="{re.escape(slot_id)}"[^>]*>\s*</td>\s*</tr>\s*'
+            rf"<tr\b[^>]*>\s*(?:<td\b{slot}|<td\b[^>]*>\s*<span\b{slot}</span>\s*)</td>\s*</tr>\s*"
         )
         result, dropped = solo_row_re.subn("", html_str, count=1)
         if dropped:

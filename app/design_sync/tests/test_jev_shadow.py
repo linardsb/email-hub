@@ -1088,7 +1088,7 @@ def test_o3_asks_described_nodes_and_an_empty_question_per_slot(
                     assert all(described.fullmatch(d) for d in options.values())
                 else:
                     assert EMPTY_SLOT_RULE in str(question["instructions"])
-    assert slots == {"5": 3, "6": 5, "7": 9, "9": 7, "10": 8, "reframe": 8}
+    assert slots == {"5": 3, "6": 2, "7": 9, "9": 7, "10": 8, "reframe": 8}
     single = [p for c in _O4_CASES for p in _slots(cases[c]) if len(p.o3_candidates) == 1]
     assert sum(len(p.questions) for p in single) == 7
 
@@ -1198,18 +1198,18 @@ def test_o4_run_records_a_failed_request_and_answers_the_others(
     echo = _echo(case)
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if "o3_event_name" in json.loads(request.content)["questions"]:
+        if "o3_heading" in json.loads(request.content)["questions"]:
             return httpx.Response(500)
         return echo(request)
 
     script = _o4_script(case, handler, monkeypatch)
     assert script._run(["6"], mode="o4") == 1
     printed = capsys.readouterr()
-    assert "case 6: requests=10 " in printed.out  # 8 role requests, 2 slot requests
+    assert "case 6: requests=9 " in printed.out  # 8 role requests, 1 slot request
     assert "--cases 6" in printed.err
     records = [json.loads(line) for line in shadow_on.read_text().splitlines()]
     failed = {(r["section_node_id"], r["decision_point"]) for r in records if r["error"]}
-    assert failed == {("2833:1445", "o3_slot")}  # the section's role request is not affected
+    assert failed == {("2833:1430", "o3_slot")}  # the section's role request is not affected
     for r in (r for r in records if not r["skipped"]):
         assert (r["jev_answer"] is None) is bool(r["error"])
 
@@ -1222,7 +1222,7 @@ def test_o4_label_template_is_blind_and_keeps_labels(
     path = tmp_path / "labels.yaml"
     assert script._emit_label_template(path, list(_O4_CASES), mode="o4") == 0
     rows = script._load_labels(path)
-    assert Counter(key[2] for key in rows) == {"o3_slot": 40, O4_TEXT: 107, O4_SURFACE: 80}
+    assert Counter(key[2] for key in rows) == {"o3_slot": 37, O4_TEXT: 107, O4_SURFACE: 80}
     role_fields = ("where", "hint", "label", "source")
     assert {(key[2], *entry) for key, entry in rows.items()} == {
         ("o3_slot", "where", "template", "slot_type", "candidates", "label", "source"),
@@ -1283,7 +1283,7 @@ def test_o4_summary_prints_every_row_and_needs_every_o3_label(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Template, run and summary on case 6: 5 slots, 9 texts, 4 frames, Jev agrees on all."""
+    """Template, run and summary on case 6: 2 slots, 9 texts, 4 frames, Jev agrees on all."""
     script = _o4_script(cases["6"], _echo(cases["6"]), monkeypatch)
     path = shadow_on.parent / "labels.yaml"
     assert script._emit_label_template(path, ["6"], mode="o4") == 0
@@ -1306,7 +1306,7 @@ def test_o4_summary_prints_every_row_and_needs_every_o3_label(
     assert f"labels sha256: {hashlib.sha256(path.read_bytes()).hexdigest()}" in out
     assert "model: jev-1.13.0" in out
     assert re.findall(r"^## (\w+) \(n=(\d+)\)", out, re.MULTILINE) == [
-        ("o3_slot", "5"),
+        ("o3_slot", "2"),
         (O4_TEXT, "9"),
         (O4_SURFACE, "4"),
     ]

@@ -1,0 +1,99 @@
+# Event card only for real events (issue-438-event-card-fit)
+
+**Epic**: #439, cut from #438. **Base**: `main` @ `006b3191`. **Builds on**: `.agents/plans/issue-438-unfilled-buttons.md`.
+**Loop**: R-PIV (broken behaviour; root cause below). **Render path**: default renderer; the tree bridge is untouched.
+**Target**: case 6 `2833:1445`. **Must stay an event card**: reframe `2833:1566`, HTML unchanged.
+
+## Root cause (long-standing, not a regression)
+- Why is the promo an event card? `_score_extended_candidates` ran a date regex over all the section's texts joined
+  together, so a date anywhere counted.
+- Why did the card fill oddly? `_fills_event_card` decided again, with the same regex plus a location one that matched
+  a bare "at ". Selection and filling were two rules.
+- Why were there blank rows? The builder emits an empty fill. That blanks the text, but only `social_label` lost its
+  row on an empty fill. `date` and `location` are `<span>`s inside a `<td>`, which the row removal did not match.
+- Why is fixing selection not enough? `_fills_text_block` always centred the button row, with no space above it. It
+  assumed the cell above leaves 24px. With no heading row, that cell takes the section's own padding, 0 in case 6.
+
+## Decisions
+- D1: One function classifies a text: `_event_detail(text) -> "date" | "time" | "location" | None`. Selection and
+  filling both use it.
+- D2: A text is a detail when every hard line is under 80 characters and either
+  - it **starts with a label and a colon** (leading symbols allowed): date, date and time, when = date; time, doors,
+    doors open = time; location, venue, where, address = location; or
+  - **every word is a date or time word** (month, weekday, day number, year, am/pm, time zone, at/from/to/until/and).
+    It is a date when it holds a month with a day, in either order, or a full `d/m/yyyy`; a time when it holds a time
+    of day.
+- D3: The card is chosen when a section has **a date detail, or both a time and a location detail**. The gate stays:
+  no image of 200px or wider, at most one button. Opening hours or a store address alone are not events.
+- D4: `date` and `location` take the first text of that kind. Everything else except the name goes to `description`,
+  texts marked as headings included; those were dropped.
+- D5: `_COLLAPSE_ON_EMPTY_FILL` is a map from template to slots: `social-icons` -> `social_label`; `event-card` ->
+  `date`, `location`, `description`. Keyed by template, because `product-card` and `video-placeholder-inline` also have
+  a `description` slot and keep it. The row removal also matches a cell holding only the empty `<span>`.
+- D6: The text section's button row:
+  - **Side**: the design's (`ButtonElement.align`) when all buttons agree and it is known; otherwise centred.
+  - **Padding**: under a heading row and a body row, the literal `padding:0 24px 24px;` stays. Otherwise the cell
+    above carries the section's padding, so the row takes the section's sides, 24px below, and on top
+    `max(0, design gap - section bottom padding)`. A padding the section does not give is the template cell's own.
+  - **Design gap**: `content_rows`, the button's row top minus the bottom of the row above. 24 when unknown.
+- D7: In the body slot, the gap below a **heading** is the design's; `_paragraph_gap` is the fallback. Gaps between
+  plain paragraphs do not change.
+- D8: Nothing is lost in the text section and the article card. `_title_text` names the one text in the heading slot;
+  every other text goes to the body, or above the title when it comes first. A heading in the body gets its own cell.
+  `category-nav` is not chosen when the section has a button or more than three texts: its template shows three.
+- D9: Tolerance for the 26px gap: **±2px**, from the paragraph's last line box to the button's top edge at 640px. The
+  test asserts the exact padding.
+
+## Changed while building
+- `category-nav`: the plan said its builder keeps six texts. The template has three cells, so texts 4 to 6 were lost
+  (observed). The limit is three.
+- Texts come from `section.texts`; the content groups only mark the title. A text directly under the section is in no
+  group and would have been lost.
+- "Date & time:" counts as a date label. The old rule took it.
+- Every text cell in a body slot, and an eyebrow's, is `dark-text`. The event card had that class, so a re-routed promo
+  with dark text would have become unreadable in dark mode. Cases 5, 8, 10 and reframe gain the class; light mode and
+  the scores do not change.
+- The eyebrow above the title now also applies to grouped sections and article cards, to keep the design's order.
+
+## Deferred items touching this plan
+| id | decision | why |
+|---|---|---|
+| `phase-53g-g4-composite-slot-infra` (closed) | explain in the PR | Its "left-hugging" button was folded into the body cell. The button keeps its own row; the design now picks the side |
+| `phase-53g-g4-tree-html-slot-row-shape` | avoid | Tree path, flag off |
+| `phase-53f-eyebrow-partial-padding-cell-theft` | carry forward | Where section padding lands is a wider fault; D6 only reads the result |
+| `phase-53g-g3-template-cta-padding-uncovered` | carry forward | Template button padding is not touched |
+| `phase-53g-g5-pill-white-on-light-latent` | carry forward | Label colour is not touched |
+| `ce-9-c6-mobile-page-overflow` | carry forward | Exists before and after |
+
+## Tests (`app/design_sync/tests/test_event_card_fit.py`, written by a separate agent)
+| # | Design | Expected |
+|---|---|---|
+| T1 | heading, a paragraph with "on June 12" inside, one outlined unfilled button at the left, no bottom padding, 26px design gap | `text-block`; all there, in order; button row left, 26px on top; no fill in HTML or Outlook |
+| T2 | T1 with a centred button; with an unknown place | centred in both |
+| T3 | name, "Date:", "Time:", "Location:" lines, no button | `event-card`, each text in its own cell |
+| T4 | event missing the date; the location; the description; each with a button | `event-card`; no row without content; no sample text |
+| T5 | `_event_detail` table from D2 | the listed kind or None |
+| T6 | three short lines and a button; five short lines | not `category-nav`; everything in the output |
+| T7 | two headings and a dated sentence, with and without a 120px image; an event whose details are headings | every text in the output |
+| T8 | empty `description` in `product-card` and `video-placeholder-inline`; empty `social_label` | as on `006b3191` (guard) |
+| T9 | T1 from a stored document without `content_rows` | 24px above the button |
+| T10 | all seven cases | `2833:1445` is a `text-block`; `2833:1566` is the only `event-card` |
+
+Existing tests whose input relied on the old rule change their input and keep their assertions; the pull request lists
+them.
+
+## Not doing
+- Design gaps between ordinary paragraphs; the section's own bottom padding under the button.
+- Reframe's light blue card surface (`issue-438-column-card-surface`); sections with one small icon (#659).
+- The event card's slot order, its missing image slot, `event-card-minimal` and `event-card-banner`.
+- `_is_placeholder` dropping real copy that contains a sample phrase (noted on #438).
+- `app/email_engine/schema_markup/classifier.py`, the tree path, the MJML templates, the DSL path, the Jev label files.
+
+## Acceptance
+1. Failing run of the new tests quoted, then green.
+2. `make check-full` green; `git diff` re-read after it; section counts unchanged.
+3. Gap, left edges and outline of case 6's button measured at 640px and 375px. Side-by-sides at 600px for cases 5, 6,
+   9, 10 and reframe against `manual_component_build.html`.
+4. Re-stamp the cases whose sections move, from the check run (`FROM=`), each move with its reason.
+5. A3 before and after for all seven cases. A non-target fall beyond those named in the pull request stops for Linards.
+6. Every figure tagged observed, derived or expected.
