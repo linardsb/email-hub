@@ -532,6 +532,43 @@ def test_icon_centred_on_texts_and_buttons_is_read_with_the_texts(
             [_HEADING, _BODY, _BUTTON, _ICON],
             id="button-over-icon-right-of-texts",
         ),
+        pytest.param(
+            [
+                _frame(
+                    "row",
+                    "mj-row",
+                    [
+                        _frame(
+                            "left",
+                            "mj-text-Frame",
+                            [
+                                _text(words, 28 * k, w=368, h=20)
+                                for k, words in enumerate((_HEADING, _BODY, _THIRD))
+                            ],
+                            x=24,
+                            w=368,
+                            h=76,
+                            layout_mode="VERTICAL",
+                        ),
+                        _frame(
+                            "right",
+                            "mj-image-Frame",
+                            [_icon(x=416, size=48), _button(_BUTTON, 60, x=416)],
+                            x=416,
+                            w=160,
+                            h=100,
+                            layout_mode="VERTICAL",
+                        ),
+                    ],
+                    x=24,
+                    w=552,
+                    h=100,
+                    layout_mode="HORIZONTAL",
+                )
+            ],
+            [_HEADING, _BODY, _THIRD, _ICON, _BUTTON],
+            id="icon-over-button-in-a-frame-right-of-texts",
+        ),
     ],
 )
 def test_icon_and_the_buttons_around_it_are_each_read_in_their_place(

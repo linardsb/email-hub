@@ -213,7 +213,7 @@ class ContentRow:
     taller one top to bottom; ``y`` and ``height`` are the row's design box
     (top of its highest item to bottom of its lowest). A callout's icon or
     button standing beside its texts counts as level with the first or last of
-    them (``_box_to_read``).
+    them (``_boxes_to_read``).
     """
 
     node_ids: tuple[str, ...]
@@ -2187,42 +2187,58 @@ def _split_on_axis(
     return groups
 
 
-def _box_to_read(
+def _boxes_to_read(
     item: str,
     texts: list[TextBlock],
     buttons: list[ButtonElement],
     box: dict[str, _Box],
     frames: dict[str, frozenset[str]],
-) -> _Box:
-    """Where a callout's icon or button is read: level with a line it stands beside, else its box.
+) -> dict[str, _Box]:
+    """Level a callout's icon or button with the line it stands beside; empty when it is beside none.
 
-    Wholly left of the block's texts it is level with the first one, wholly right
-    of them with the last, and no taller than that line, so it never comes between
-    two lines because it happens to be level with one. The block is the texts and
-    buttons in its nearest shared frame: an icon in a row frame stays with that
-    row. Below the last text it must stand beside the next button too: an icon
-    above a button is not beside anything. A block with no text is read by its
-    buttons.
+    Wholly left of the block's texts it is read with the first one, wholly right
+    of them with the last, so it never comes between two lines because it happens
+    to be level with one. It moves with what shares a frame with it and no text
+    (an icon over its button), in order, and no taller than the line. The block is
+    the texts and buttons in the nearest frame around it: an icon in a row frame
+    stays with that row. Below the last text it must stand beside the next button
+    too: an icon above a button is not beside anything. A block with no text is
+    read by its buttons.
     """
     text_ids = [t.node_id for t in texts]
-    others = [*text_ids, *(b.node_id for b in buttons if b.node_id != item)]
-    shared = {i: len(frames[item] & frames[i]) for i in others}
-    nearest = max(shared.values(), default=0)
-    block = [i for i in others if shared[i] == nearest]
-    left, top, right, bottom = box[item]
-    not_above = [box[i] for i in block if box[i][3] > top]
+    shared = {i: len(frames[item] & frames[i]) for i in box if i != item}
+    near_text = max((shared[i] for i in text_ids), default=len(frames[item]))
+    group = [item, *(i for i, depth in shared.items() if depth > near_text)]
+    others = [i for i in [*text_ids, *(b.node_id for b in buttons)] if i not in group]
+    nearest = max((shared[i] for i in others), default=0)
+    block = [box[i] for i in others if shared[i] == nearest]
+    left, right = min(box[i][0] for i in group), max(box[i][2] for i in group)
+    top, bottom = min(box[i][1] for i in group), max(box[i][3] for i in group)
+    not_above = [b for b in block if b[3] > top]
     if len(block) < 2 or not not_above:
-        return box[item]
-    lines = [box[i] for i in block if i in text_ids] or [box[i] for i in block]
+        return {}
+    lines = [box[i] for i in text_ids if shared[i] == nearest] or block
     first, last = min(lines, key=lambda b: b[1]), max(lines, key=lambda b: b[3])
-    if bottom <= first[1]:
-        return box[item]
     beside = lines if top < last[3] else [*lines, min(not_above, key=lambda b: b[1])]
+    if bottom <= first[1]:
+        return {}
     if right <= min(b[0] for b in beside) + ROW_OVERLAP_PX:
-        return (left, first[1], right, min(first[1] + bottom - top, first[3]))
-    if left >= max(b[2] for b in beside) - ROW_OVERLAP_PX:
-        return (left, max(last[3] - bottom + top, last[1]), right, last[3])
-    return box[item]
+        line = first
+    elif left >= max(b[2] for b in beside) - ROW_OVERLAP_PX:
+        line = last
+    else:
+        return {}
+    scale = min(1.0, (line[3] - line[1]) / max(bottom - top, 1.0))
+    start = first[1] if line is first else last[3] - (bottom - top) * scale
+    return {
+        i: (
+            box[i][0],
+            start + (box[i][1] - top) * scale,
+            box[i][2],
+            start + (box[i][3] - top) * scale,
+        )
+        for i in group
+    }
 
 
 def _content_rows(
@@ -2270,8 +2286,10 @@ def _content_rows(
         and not several_columns
     )
     if is_callout:
-        for i in [images[0].node_id, *(b.node_id for b in buttons if len(buttons) == 1)]:
-            box[i] = _box_to_read(i, texts, buttons, box, frames)
+        level = _boxes_to_read(images[0].node_id, texts, buttons, box, frames)
+        if len(buttons) == 1 and buttons[0].node_id not in level:
+            level |= _boxes_to_read(buttons[0].node_id, texts, buttons, box, frames)
+        box |= level
 
     claimed: set[str] = set()
     partitions: list[list[str]] = []
