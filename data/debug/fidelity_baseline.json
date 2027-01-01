@@ -110,8 +110,8 @@
   },
   {
    "date": "2027-01-01",
-   "commit": "cf020a7a",
-   "reason": "#432 CE-14: style runs on every design text. 9 2833:2089 0.9447->0.9173 accepted by Linards 1 Jan 2027 (runs now readable, layout fault is #438); 8 2833:2322 0.9072->0.9015 from kept typed line breaks, ruled by Linards the same day; other moved sections listed in docs/fidelity-gate.md",
+   "commit": "201bc7cf",
+   "reason": "#432 CE-14: style runs on every design text. 9 2833:2089 0.9447->0.9171 accepted by Linards 1 Jan 2027 at 0.9173 (runs now readable, layout fault is #438); 8 2833:2322 0.9072->0.9015 from kept typed line breaks, ruled by Linards the same day; other moved sections listed in docs/fidelity-gate.md",
    "cases": [
     "5",
     "7",
@@ -469,7 +469,7 @@
     },
     "2833:1946": {
      "marker": "section_8",
-     "score": 0.8936,
+     "score": 0.8938,
      "design_box": [
       20,
       1547,
@@ -479,7 +479,7 @@
     },
     "2833:1969": {
      "marker": "section_9",
-     "score": 0.874,
+     "score": 0.8743,
      "design_box": [
       20,
       1795,
@@ -489,7 +489,7 @@
     },
     "2833:1992": {
      "marker": "section_10",
-     "score": 0.8981,
+     "score": 0.8984,
      "design_box": [
       20,
       2042,
@@ -499,7 +499,7 @@
     },
     "2833:2015": {
      "marker": "section_11",
-     "score": 0.904,
+     "score": 0.9043,
      "design_box": [
       20,
       2290,
@@ -529,7 +529,7 @@
     },
     "2833:2057": {
      "marker": "section_14",
-     "score": 0.8537,
+     "score": 0.854,
      "design_box": [
       80,
       2663,
@@ -595,7 +595,7 @@
     },
     "2833:2278": {
      "marker": "section_3",
-     "score": 0.9444,
+     "score": 0.9492,
      "design_box": [
       48,
       1101,
@@ -605,7 +605,7 @@
     },
     "2833:2289": {
      "marker": "section_4",
-     "score": 0.9124,
+     "score": 0.9164,
      "design_box": [
       48,
       1205,
@@ -715,7 +715,7 @@
     },
     "2833:2089": {
      "marker": "section_3",
-     "score": 0.9173,
+     "score": 0.9171,
      "design_box": [
       40,
       648,
@@ -775,7 +775,7 @@
     },
     "2833:2149": {
      "marker": "section_9",
-     "score": 0.9461,
+     "score": 0.9457,
      "design_box": [
       0,
       1776,

@@ -151,32 +151,32 @@ CE-16's gains on case 10 (`2833:1176` +0.0161, `2833:1197` +0.0075) are still no
 
 The sections holding reframe's two buttons (`2833:1553`, `2833:1589`) take the design's unequal corners and move by −0.0002 each.
 
-**#432 stamp (2027-01-01, branch commit `cf020a7a`).** Cases 5, 7, 8, 9 and reframe, from the check run on that commit (`FROM=`). Style runs (a part of a text with its own size, colour, weight or link) now render in every text slot, typed line breaks are kept in every slot, and a cell's line height fits its largest run. The check run failed on two sections, both accepted by Linards on 1 Jan 2027:
+**#432 stamp (2027-01-01, branch commit `201bc7cf`).** Cases 5, 7, 8, 9 and reframe, from the check run on that commit (`FROM=`). Style runs (a part of a text with its own size, colour, weight or link) now render in every text slot, typed line breaks are kept in every slot, and a cell's line height fits its largest run. Against the old baseline two sections drop past the margin, both accepted by Linards on 1 Jan 2027:
 
-- 9 `2833:2089`, slate's two info boxes: "Accept, re-stamp". The text was 12px black on a dark band, close to invisible, so it cost little against the design. It is now 20px and light as designed, but the icon still sits above the text and the box borders are missing. Those are layout faults; #438 describes the same fault for the box below.
+- 9 `2833:2089`, slate's two info boxes: "Accept, re-stamp". The text was 12px black on a dark band, close to invisible, so it cost little against the design. Accepted at 0.9173; 0.9171 since a sized run no longer makes its line taller. The text is now 20px and light as designed, but the icon still sits above the text and the box borders are missing. Those are layout faults; #438 describes the same fault for the box below.
 - 8 `2833:2322`: "Keep breaks everywhere". The heading now breaks into the design's three lines instead of two. The section's spacing already differed from the design, and the extra line shifts what the score compares below it.
 
 Every section that moves (observed, against the old baseline):
 
 | Case | Section | Old | New | Why |
 |---|---|---|---|---|
-| 8 | `2833:2278` | 0.9225 | 0.9444 | target: "sec" and "<" at 12px beside the 50px number |
-| 8 | `2833:2289` | 0.8839 | 0.9124 | target: "cv/l" and "cv" at 12px |
+| 8 | `2833:2278` | 0.9225 | 0.9492 | target: "sec" and "<" at 12px beside the 50px number, labels level |
+| 8 | `2833:2289` | 0.8839 | 0.9164 | target: "cv/l" and "cv" at 12px |
 | 8 | `2833:2322` | 0.9072 | 0.9015 | accepted drop: typed line breaks |
 | 8 | `2833:2305` | 0.9252 | 0.9264 | typed line break |
 | 8 | `2833:2272` | 0.9927 | 0.9928 | earlier change, never stamped |
-| 9 | `2833:2089` | 0.9447 | 0.9173 | accepted drop: text readable, layout still wrong |
+| 9 | `2833:2089` | 0.9447 | 0.9171 | accepted drop: text readable, layout still wrong |
 | 9 | `2833:2109` | 0.9442 | 0.9469 | the second part of the text in its own grey |
-| 9 | `2833:2149` | 0.9441 | 0.9461 | copyright line at 14px |
+| 9 | `2833:2149` | 0.9441 | 0.9457 | copyright line at 14px |
 | reframe | `2833:1603` | 0.7959 | 0.8110 | legal text at 13px with its typed breaks |
 | reframe | `2833:1582` | 0.9368 | 0.9401 | typed line break |
 | reframe | `2833:1497`, `2833:1566`, `2833:1607` | 0.9074, 0.9323, 0.8655 | 0.9072, 0.9321, 0.8651 | bold and underlined parts |
-| 7 | `2833:1946`, `2833:1969`, `2833:1992`, `2833:2015` | 0.8917, 0.8723, 0.8967, 0.9024 | 0.8936, 0.8740, 0.8981, 0.9040 | product labels at 8px |
-| 7 | `2833:2057` | 0.8529 | 0.8537 | email address at 14px |
+| 7 | `2833:1946`, `2833:1969`, `2833:1992`, `2833:2015` | 0.8917, 0.8723, 0.8967, 0.9024 | 0.8938, 0.8743, 0.8984, 0.9043 | product labels at 8px |
+| 7 | `2833:2057` | 0.8529 | 0.8540 | email address at 14px |
 | 7 | `2833:2067` | 0.9360 | 0.9329 | footer lines at 11px, one of them bold |
 | 5 | `2833:1738` | 0.9644 | 0.9630 | underlined footer words, unsubscribe link at 12px |
 
-Case 6 changes (an event-card link, a typed break) without moving a score. Case 10 changes in the style block only, and its CE-16 gains are still not stamped.
+Case 6 changes (an event-card link, a typed break) without moving a score. Case 10 changes only in the style block and the class of its unsubscribe link, and its CE-16 gains are still not stamped.
 
 ## Adding a case (CE-3, CE-5)
 
