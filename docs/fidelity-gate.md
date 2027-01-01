@@ -151,6 +151,14 @@ CE-16's gains on case 10 (`2833:1176` +0.0161, `2833:1197` +0.0075) are still no
 
 The sections holding reframe's two buttons (`2833:1553`, `2833:1589`) take the design's unequal corners and move by −0.0002 each.
 
+**Unfilled buttons stamp, cut from #438 (2027-01-01, branch commit `785f944c`).** Cases 5, 6 and 9. A button with no fill in the design renders transparent instead of `#0066cc` or the template's sample colour. The check passed before the stamp; the stamp locks in the three gains. No other section in these cases moves, and no section in any case drops (observed, 1.66.1 image). Case 10 still shows only the CE-16 gains named above, not stamped.
+
+| Case | Section | Stamped | New | Why |
+|---|---|---|---|---|
+| 5 | `2833:1629` | 0.9099 | 0.9194 | "Discover" shows its outline on white |
+| 6 | `2833:1445` | 0.8527 | 0.8852 | "Peek at what's coming" shows its outline on the red band |
+| 9 | `2833:2132` | 0.8733 | 0.8794 | "SHOP NOW" shows its outline on the dark card |
+
 ## Adding a case (CE-3, CE-5)
 
 1. Commit `data/debug/<case>/structure.json`, `tokens.json` and `manifest.yaml`. `structure.json` needs exactly one page holding one root frame, with a position and a width; anything else raises `GateError`. In the manifest, `figma_file` is the Figma file key that `scripts/export-case-assets.py` fetches assets from (without it the script uses the Email Love file). A held-out case sets `held_out: true`, and the export then refuses to run without `figma_file`.
