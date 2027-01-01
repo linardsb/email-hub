@@ -100,6 +100,7 @@ _VOID = frozenset(
 )
 _OPAQUE = frozenset({"a", "style", "script", "title", "head"})
 _UNSUB_HREF = "{{unsubscribeUrl}}"
+_LAYOUT_WS = " \t\r\n\f\v"  # not U+00A0, which is content
 
 
 def has_unsubscribe_link(html: str) -> bool:
@@ -169,6 +170,18 @@ def _repoint(html: str) -> tuple[str, int]:
     return _ROUNDRECT_RE.sub(_point_vml_at_esp, html), count
 
 
+def _as_rendered(text: str) -> tuple[str, int]:
+    """*text* with each edge's layout whitespace as one space, and how far that shifts it.
+
+    The formatter puts a newline and an indent where a span edge has a space.
+    """
+    body = text.strip(_LAYOUT_WS)
+    lead = " " if text[0] in _LAYOUT_WS else ""
+    tail = " " if body and text[-1] in _LAYOUT_WS else ""
+    shift = len(text) - len(text.lstrip(_LAYOUT_WS)) - len(lead)
+    return f"{lead}{body}{tail}", shift
+
+
 def link_unsubscribe_text(html: str) -> str:
     """Repoint unsubscribe anchors, then link bare phrases if none exists."""
     html, repointed = _repoint(html)
@@ -186,21 +199,22 @@ def link_unsubscribe_text(html: str) -> str:
 
     def _link_line() -> None:
         nonlocal linked
-        matches = find_unsubscribe("".join(out[i] for i, _ in line))
+        rendered = [_as_rendered(out[i]) for i, _ in line]
+        matches = find_unsubscribe("".join(text for text, _ in rendered))
         linked += len(matches)
         offset = 0
-        for i, color in line:
-            text = out[i]
+        for (i, color), (text, shift) in zip(line, rendered, strict=True):
+            token = out[i]
             anchor = f'<a href="{_UNSUB_HREF}" style="color:{color};text-decoration:underline;">'
             cursor = 0
             parts: list[str] = []
             for m in matches:
-                start = max(m.start() - offset, cursor)
-                end = min(m.end() - offset, len(text))
+                start = max(m.start() - offset, 0) + shift
+                end = min(m.end() - offset, len(text)) + shift
                 if start < end:
-                    parts.append(f"{text[cursor:start]}{anchor}{text[start:end]}</a>")
+                    parts.append(f"{token[cursor:start]}{anchor}{token[start:end]}</a>")
                     cursor = end
-            out[i] = "".join(parts) + text[cursor:]
+            out[i] = "".join(parts) + token[cursor:]
             offset += len(text)
         line.clear()
 

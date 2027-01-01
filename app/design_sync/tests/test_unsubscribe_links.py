@@ -36,6 +36,7 @@ from app.design_sync.figma.layout_analyzer import (
     EmailSectionType,
     TextBlock,
 )
+from app.design_sync.html_formatter import format_email_html
 from app.design_sync.protocol import (
     DesignFileStructure,
     DesignNode,
@@ -517,27 +518,46 @@ def _styled(content: str, chars: str) -> TextBlock:
     return TextBlock("t-1", content, style_runs=(run,))
 
 
+def _visible_text(html: str) -> str:
+    return " ".join(lxml_html.fromstring(html).text_content().split())
+
+
+@pytest.mark.parametrize("formatted", [False, True], ids=["raw", "formatted"])
 @pytest.mark.parametrize(
     ("texts", "linked"),
     [
         ([_styled("You can opt out of our emails.", "opt")], "opt out"),
+        ([_styled("You can opt out of our emails.", "out")], "opt out"),
         ([_styled("Unsubscribe", "nsubscribe")], "Unsubscribe"),
         ([_styled("Do not sell my personal information. Opt out", "Opt out")], ""),
         ([_styled("You can opt\nout of our emails.", "opt")], ""),
         ([TextBlock("t-1", "You can opt"), TextBlock("t-2", "out of our emails.")], ""),
     ],
-    ids=["run-on-first-word", "run-inside-word", "privacy-control", "line-break", "two-cells"],
+    ids=[
+        "run-on-first-word",
+        "run-on-second-word",
+        "run-inside-word",
+        "privacy-control",
+        "line-break",
+        "two-cells",
+    ],
 )
 def test_phrase_is_read_across_runs_but_not_across_lines(
-    texts: list[TextBlock], linked: str
+    texts: list[TextBlock], linked: str, formatted: bool
 ) -> None:
-    """A phrase is one line's text, whatever spans it crosses."""
+    """A phrase is one line's text, whatever spans it crosses.
+
+    The pass runs on formatted HTML, where a space at a span edge is a newline.
+    """
     html = _rendered_texts(*texts)
+    if formatted:
+        html = format_email_html(html)
     out = link_unsubscribe_text(html)
     anchors = [lxml_html.fromstring(a).text_content() for a in _unsub_anchors(out)]
-    assert "".join(anchors) == linked
+    assert " ".join("".join(anchors).split()) == linked
     assert _max_anchor_depth(out) <= 1
-    assert lxml_html.fromstring(out).text_content() == lxml_html.fromstring(html).text_content()
+    assert _visible_text(out) == _visible_text(html)
+    assert link_unsubscribe_text(out) == out
 
 
 def _cta_button_html(label: str) -> str:

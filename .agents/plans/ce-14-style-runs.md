@@ -189,6 +189,7 @@ so a text without runs can show its old line breaks for up to an hour after a de
 - Tests were written by a separate session from this plan, before the change. The file is about 800 lines instead of
   200: T7 runs each of 28 fillers and branches, and D3, D5 and AC3 have tests of their own.
 - A review of the change found four more places that spoil runs; each has a test that failed first. `unsubscribe_links.py`
-  reads a line across its `<span>` tags, or a run inside "opt out" lost the unsubscribe link. `cell_line_height` ignores
+  reads a line across its `<span>` tags (and the newlines the formatter puts beside them), or a run inside "opt out" lost
+  the unsubscribe link. `cell_line_height` ignores
   a run that covers only breaks or spaces. `_typography_overrides` lets a slot's cell fit a larger run in a later text it
   also holds. `figma/tree_normalizer.py` keeps the runs of every text it merges, not only the first's (an older loss).
