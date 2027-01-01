@@ -168,8 +168,12 @@ def _parse_style_runs(node_data: RawFigmaNode) -> tuple[StyleRun, ...]:
     if not characters:
         return ()
 
-    style = node_data.get("style")
-    base_size = _float_or_none(style.get("fontSize")) if isinstance(style, dict) else None
+    style: Any = node_data.get("style")
+    base_size = (
+        _float_or_none(cast(RawFigmaTextStyle, style).get("fontSize"))
+        if isinstance(style, dict)
+        else None
+    )
     # Overrides index the raw characters; the node's text is stored stripped.
     lead = len(characters) - len(characters.lstrip())
     length = len(characters.strip())

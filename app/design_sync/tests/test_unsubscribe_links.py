@@ -22,7 +22,7 @@ import pytest
 from lxml import html as lxml_html
 
 from app.core.config import get_settings
-from app.design_sync.component_matcher import ComponentMatch, SlotFill
+from app.design_sync.component_matcher import ComponentMatch, SlotFill, match_section
 from app.design_sync.component_renderer import ComponentRenderer
 from app.design_sync.converter_service import (
     ConversionResult,
@@ -30,7 +30,12 @@ from app.design_sync.converter_service import (
     MjmlCompileResult,
 )
 from app.design_sync.email_design_document import EmailDesignDocument
-from app.design_sync.figma.layout_analyzer import ButtonElement, EmailSection, EmailSectionType
+from app.design_sync.figma.layout_analyzer import (
+    ButtonElement,
+    EmailSection,
+    EmailSectionType,
+    TextBlock,
+)
 from app.design_sync.protocol import (
     DesignFileStructure,
     DesignNode,
@@ -38,6 +43,7 @@ from app.design_sync.protocol import (
     ExtractedColor,
     ExtractedTokens,
     ExtractedTypography,
+    StyleRun,
 )
 from app.design_sync.tests.regression_runner import run_case_conversion
 from app.design_sync.unsubscribe_links import has_unsubscribe_phrase, link_unsubscribe_text
@@ -493,6 +499,45 @@ def test_canonical_ccpa_text_is_not_wrapped() -> None:
     assert _unsub_anchors(out) == [
         f'<a href="{_UNSUB_HREF}" style="color:inherit;text-decoration:underline;">Unsubscribe</a>'
     ]
+
+
+def _rendered_texts(*texts: TextBlock) -> str:
+    """Texts in a ``text-block``: ``email-footer`` ships an unsubscribe link of its own."""
+    section = EmailSection(EmailSectionType.CONTENT, "s-1", "Legal", texts=list(texts))
+    match = match_section(section, 0)
+    assert match.component_slug == "text-block"
+    html = ComponentRenderer().render_section(match).html
+    assert _UNSUB_HREF not in html
+    return html
+
+
+def _styled(content: str, chars: str) -> TextBlock:
+    start = content.index(chars)
+    run = StyleRun(start, start + len(chars), bold=True, underline=True)
+    return TextBlock("t-1", content, style_runs=(run,))
+
+
+@pytest.mark.parametrize(
+    ("texts", "linked"),
+    [
+        ([_styled("You can opt out of our emails.", "opt")], "opt out"),
+        ([_styled("Unsubscribe", "nsubscribe")], "Unsubscribe"),
+        ([_styled("Do not sell my personal information. Opt out", "Opt out")], ""),
+        ([_styled("You can opt\nout of our emails.", "opt")], ""),
+        ([TextBlock("t-1", "You can opt"), TextBlock("t-2", "out of our emails.")], ""),
+    ],
+    ids=["run-on-first-word", "run-inside-word", "privacy-control", "line-break", "two-cells"],
+)
+def test_phrase_is_read_across_runs_but_not_across_lines(
+    texts: list[TextBlock], linked: str
+) -> None:
+    """A phrase is one line's text, whatever spans it crosses."""
+    html = _rendered_texts(*texts)
+    out = link_unsubscribe_text(html)
+    anchors = [lxml_html.fromstring(a).text_content() for a in _unsub_anchors(out)]
+    assert "".join(anchors) == linked
+    assert _max_anchor_depth(out) <= 1
+    assert lxml_html.fromstring(out).text_content() == lxml_html.fromstring(html).text_content()
 
 
 def _cta_button_html(label: str) -> str:

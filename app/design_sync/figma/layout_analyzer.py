@@ -93,10 +93,14 @@ class TextBlock:
 
     @property
     def cell_line_height(self) -> float | None:
-        """Line height of the cell that holds this text, grown to fit its largest run."""
+        """Line height of the cell that holds this text, grown to fit its largest visible run."""
         if self.line_height is None or not self.font_size:
             return self.line_height
-        sizes = [r.font_size for r in self.style_runs if r.font_size is not None]
+        sizes = [
+            r.font_size
+            for r in self.style_runs
+            if r.font_size is not None and self.content[r.start : r.end].strip()
+        ]
         return self.line_height * max([1.0, *(s / self.font_size for s in sizes)])
 
 

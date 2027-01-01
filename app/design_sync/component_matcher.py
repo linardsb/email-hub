@@ -1361,8 +1361,8 @@ def _spec_label_style(text: TextBlock) -> str:
 def _spec_minitable_row(pairs: list[_SpecPair], image_urls: dict[str, str] | None) -> str:
     """Render a spec run as ONE centered horizontal ``[icon | value/label]`` row (51.4).
 
-    Each pair is an icon cell (native width) + a value/label cell (stacked via
-    :func:`_multiline_to_br`, design typography), in a content-width nested table
+    Each pair is an icon cell (native width) + a value/label cell (from
+    :func:`_text_html`, design typography), in a content-width nested table
     centered inside the column — so the row reads ``[icon] 617/Pieces  [icon]
     +260/Insiders`` like the design instead of four stacked full-width rows.
     """
@@ -2776,7 +2776,7 @@ def _footer_editorial_row(text: TextBlock, pad_bottom: int) -> str:
     stack; size ``int`` default 12; weight raw; ``_safe_color``; line-height
     ``round(px)``; align allowlist default centre; letter-spacing skipping
     ``0.0``; transform/decoration allowlist; ``mso-line-height-rule:exactly``)
-    but sources content from :func:`_render_text_runs` (style-run links) and
+    but sources content from :func:`_render_text_runs` (breaks collapsed) and
     takes an explicit ``padding-bottom`` for inter-node spacing.
     """
     decls = [f"padding:0 0 {pad_bottom}px 0"]
@@ -3349,11 +3349,17 @@ def _typography_overrides(
     if weight_text is not None and weight_text.font_weight is not None:
         overrides.append(TokenOverride("font-weight", target, str(weight_text.font_weight)))
 
-    lh_text = _first(lambda t: t.cell_line_height is not None)
-    if lh_text is not None and lh_text.cell_line_height is not None:
-        overrides.append(
-            TokenOverride("line-height", target, f"{round(lh_text.cell_line_height)}px")
-        )
+    lines = [
+        (t.line_height, t.cell_line_height)
+        for t in texts
+        if t.is_heading == is_heading
+        and t.line_height is not None
+        and t.cell_line_height is not None
+    ]
+    if lines:
+        # Texts can share the slot's cell: it also has to fit a later text's larger run.
+        line = max([lines[0][1], *(cell for own, cell in lines if cell > own)])
+        overrides.append(TokenOverride("line-height", target, f"{round(line)}px"))
 
     ls_text = _first(lambda t: t.letter_spacing not in (None, 0.0))
     if ls_text is not None and ls_text.letter_spacing is not None:

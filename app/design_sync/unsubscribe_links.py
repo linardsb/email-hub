@@ -180,15 +180,42 @@ def link_unsubscribe_text(html: str) -> str:
     stack: list[tuple[str, str | None]] = []
     out: list[str] = []
     linked = 0
+    # Texts with only <span> tags between them, as (index in ``out``, colour): a
+    # styled part of a line has its own span, and a phrase may cross its edge.
+    line: list[tuple[int, str]] = []
+
+    def _link_line() -> None:
+        nonlocal linked
+        matches = find_unsubscribe("".join(out[i] for i, _ in line))
+        linked += len(matches)
+        offset = 0
+        for i, color in line:
+            text = out[i]
+            anchor = f'<a href="{_UNSUB_HREF}" style="color:{color};text-decoration:underline;">'
+            cursor = 0
+            parts: list[str] = []
+            for m in matches:
+                start = max(m.start() - offset, cursor)
+                end = min(m.end() - offset, len(text))
+                if start < end:
+                    parts.append(f"{text[cursor:start]}{anchor}{text[start:end]}</a>")
+                    cursor = end
+            out[i] = "".join(parts) + text[cursor:]
+            offset += len(text)
+        line.clear()
+
     for token in _TOKEN_RE.split(html):
         if not token:
             continue
         if token.startswith("<!--"):
+            _link_line()
             out.append(token)
             continue
         m = _TAG_RE.fullmatch(token)
         if m:
             closing, name, attrs = m.group(1), m.group(2).lower(), m.group(3)
+            if name != "span":
+                _link_line()
             if closing:
                 for i in range(len(stack) - 1, -1, -1):
                     if stack[i][0] == name:
@@ -198,18 +225,10 @@ def link_unsubscribe_text(html: str) -> str:
                 stack.append((name, _tag_color(attrs)))
             out.append(token)
             continue
-        matches = [] if any(t in _OPAQUE for t, _ in stack) else find_unsubscribe(token)
-        if not matches:
-            out.append(token)
-            continue
-        color = next((c for _, c in reversed(stack) if c), "inherit")
-        anchor = f'<a href="{_UNSUB_HREF}" style="color:{color};text-decoration:underline;">'
-        cursor = 0
-        for m in matches:
-            out.append(f"{token[cursor : m.start()]}{anchor}{m.group(0)}</a>")
-            cursor = m.end()
-        out.append(token[cursor:])
-        linked += len(matches)
+        if not any(t in _OPAQUE for t, _ in stack):
+            line.append((len(out), next((c for _, c in reversed(stack) if c), "inherit")))
+        out.append(token)
+    _link_line()
     if linked:
         logger.info("design_sync.unsubscribe_text_linked", count=linked)
     return "".join(out)

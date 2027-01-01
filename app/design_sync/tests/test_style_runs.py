@@ -510,6 +510,42 @@ def test_line_height_without_a_larger_run_stays(
     assert _style(cell)["line-height"] == want
 
 
+@pytest.mark.parametrize("gap", ["\n", "   "], ids=["break", "spaces"])
+def test_run_without_visible_characters_leaves_the_line(gap: str) -> None:
+    """A large run on a break or on spaces draws nothing, so the line stays."""
+    content = f"One{gap}Two"
+    run = StyleRun(3, 3 + len(gap), font_size=40)
+    text = TextBlock("t-run", content, font_size=14, line_height=20, style_runs=(run,))
+    cell = _cell(_parse(_render(_two_columns(text), "column-layout-2")), content)
+    assert _style(cell)["line-height"] == "20px"
+
+
+@pytest.mark.parametrize(
+    ("later", "want"),
+    [
+        (
+            TextBlock(
+                "t-2",
+                "Only 50 left",
+                font_size=16,
+                line_height=20,
+                style_runs=(StyleRun(5, 7, font_size=40),),
+            ),
+            "50px",
+        ),
+        (TextBlock("t-2", "Only 50 left", font_size=16, line_height=30), "20px"),
+    ],
+    ids=["large-run", "own-line"],
+)
+def test_joined_bodies_fit_a_large_run_in_a_later_one(later: TextBlock, want: str) -> None:
+    """Article bodies share a cell: a later run grows its line, a later line height does not."""
+    first = TextBlock("t-1", "Plain body", font_size=16, line_height=20)
+    root = _parse(_render(_article(_HEADING, first, later), "article-card"))
+    cell = _cell(root, first.content)
+    assert cell is _cell(root, later.content), "precondition: one shared cell"
+    assert _style(cell)["line-height"] == want
+
+
 # ── T8: labels inside a link ────────────────────────────────────
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.design_sync.figma.tree_normalizer import normalize_tree
-from app.design_sync.protocol import DesignFileStructure, DesignNode, DesignNodeType
+from app.design_sync.protocol import DesignFileStructure, DesignNode, DesignNodeType, StyleRun
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -277,6 +277,24 @@ class TestMergeContiguousText:
         assert len(container.children) == 1
         assert container.children[0].text_content == "Line 1\nLine 2"
         assert stats.texts_merged == 1
+
+    def test_merged_text_keeps_runs_on_their_characters(self) -> None:
+        first = StyleRun(0, 5, bold=True)
+        second = StyleRun(4, 7, color_hex="#FF0000", font_size=20.0)
+        frame = _node(
+            "container",
+            children=[
+                _text("t1", "First line", font_size=16.0, style_runs=(first,)),
+                _text("t2", "Now 50% off", font_size=16.0, style_runs=(second,)),
+            ],
+        )
+        result, _ = normalize_tree(_struct(frame))
+        [text] = result.pages[0].children[0].children
+        content = text.text_content or ""
+        assert content == "First line\nNow 50% off"
+        assert [
+            (content[r.start : r.end], r.bold, r.color_hex, r.font_size) for r in text.style_runs
+        ] == [("First", True, None, None), ("50%", False, "#FF0000", 20.0)]
 
     def test_no_merge_different_style(self) -> None:
         frame = _node(
