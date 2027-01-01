@@ -558,8 +558,9 @@ def _score_extended_candidates(
             if keyword_hits >= 2:
                 candidates.append(("event-card", 0.83))
 
-    # col-icon: small icon image + short text group (icon-driven content block)
-    if len(images) == 1 and has_texts and 1 <= len(texts) <= CALLOUT_MAX_TEXTS:
+    # col-icon: one small icon + up to ``CALLOUT_MAX_TEXTS`` texts, with at least one text
+    # or button. ``match_section`` sends what the template cannot hold to ``td``.
+    if len(images) == 1 and len(texts) <= CALLOUT_MAX_TEXTS and (has_texts or section.buttons):
         img = images[0]
         is_icon_sized = (
             img.width is not None
@@ -757,6 +758,16 @@ _PLACEHOLDER_PATTERNS = re.compile(
 def _is_placeholder(text: str) -> bool:
     """Check if text looks like placeholder/template text."""
     return bool(_PLACEHOLDER_PATTERNS.search(text))
+
+
+def _is_sample_copy(text: str) -> bool:
+    """Whole text is blank or template copy; real copy may contain a sample phrase (#438)."""
+    text = text.strip()
+    return (
+        not text
+        or "lorem ipsum" in text.lower()
+        or _PLACEHOLDER_PATTERNS.fullmatch(text) is not None
+    )
 
 
 _HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}){1,2}$")
@@ -1390,7 +1401,6 @@ def _build_column_fill_html(
     *,
     image_urls: dict[str, str] | None = None,
     row_of: Mapping[str, int] | None = None,
-    image_align: str | None = None,
 ) -> str:
     """Build structured semantic HTML for a column group (G-REF-5).
 
@@ -1407,9 +1417,7 @@ def _build_column_fill_html(
         if isinstance(element, list):
             rows.append(_spec_minitable_row(element, image_urls))
         elif isinstance(element, ImagePlaceholder):
-            rows.append(
-                _column_image_row(element, image_urls, column_width=group.width, align=image_align)
-            )
+            rows.append(_column_image_row(element, image_urls, column_width=group.width))
         elif isinstance(element, ColumnDivider):
             row = _column_divider_row(element)
             if row:
@@ -2481,20 +2489,21 @@ def _fills_category_nav(
 
 def _fits_col_icon(section: EmailSection) -> bool:
     """Whether ``col-icon`` can hold all of the section: two icons, a label each, no button."""
-    return (
-        not section.buttons
-        and len(section.images) <= 2
-        and len(_tile_labels(section)) <= len(section.images)
-    )
+    labels = [t for t in section.texts if not _is_sample_copy(t.content)]
+    return not section.buttons and len(section.images) <= 2 and len(labels) <= len(section.images)
 
 
 def _fills_icon_callout(section: EmailSection, image_urls: dict[str, str] | None) -> list[SlotFill]:
     """Fill the ``td`` seed's ``content`` slot with a callout's whole content (#438).
 
-    One column in the design's reading order (``content_rows``), each text and
-    button in its own style, the icon aligned like the first text.
-    ``slot_type="attr"`` (CE-9): the tree bridge keeps it as an ``HtmlSlot``.
+    One row per icon, text and button in the design's reading order
+    (``content_rows``), each in its own style, the icon aligned like the content
+    under it. Every text is shown: unlike the shared column builder, no copy is
+    dropped for containing a sample phrase. ``slot_type="attr"`` (CE-9): the tree
+    bridge keeps it as an ``HtmlSlot``.
     """
+    aligns = [*(t.text_align for t in section.texts), *(b.align for b in section.buttons)]
+    align = next((a.lower() for a in aligns if a), "left")
     column = ColumnGroup(
         column_idx=1,
         node_id=section.node_id,
@@ -2502,16 +2511,24 @@ def _fills_icon_callout(section: EmailSection, image_urls: dict[str, str] | None
         texts=section.texts,
         images=section.images,
         buttons=section.buttons,
-        width=section.width,
         content_order=tuple(_row_index(section.content_rows)),
     )
-    align = next((t.text_align.lower() for t in _tile_labels(section) if t.text_align), None)
-    content = _build_column_fill_html(
-        column,
-        image_urls=image_urls,
-        image_align=align if align in ("center", "right") else "left",
-    )
-    return [SlotFill("content", content, slot_type="attr")]
+    rows: list[str] = []
+    for element in _ordered_column_elements(column):
+        if isinstance(element, ImagePlaceholder):
+            rows.append(
+                _column_image_row(
+                    element,
+                    image_urls,
+                    column_width=section.width,
+                    align=align if align in ("center", "right") else "left",
+                )
+            )
+        elif isinstance(element, TextBlock):
+            rows.append(_column_text_row(element, is_heading=element.is_heading))
+        elif isinstance(element, ButtonElement):
+            rows.append(_column_cta_row(element, column_width=section.width))
+    return [SlotFill("content", _wrap_column_table(rows), slot_type="attr")]
 
 
 def _fills_col_icon(
@@ -2528,8 +2545,8 @@ def _fills_col_icon(
     emits ``heading``/``body``) left all four unfilled by construction, so
     slate's grid leaked ``fakeimg.pl`` placeholders + "Feature icon" alts. Fill
     each column's icon (real src + derived alt) and heading from the section's
-    images and texts, real texts (``_tile_labels``, as :func:`_fits_col_icon`
-    counts them) before sample ones; unfilled ``icon_N_url`` imgs are dropped by
+    images and texts, real texts (as :func:`_fits_col_icon` counts them) before
+    sample ones; unfilled ``icon_N_url`` imgs are dropped by
     ``_strip_placeholder_urls``, and unfilled ``heading_N`` cells blank via the
     post-fill text pass. Each heading fill records its text's id, so the text's
     own style lands on its cell (#431).
@@ -2546,8 +2563,7 @@ def _fills_col_icon(
                 attr_overrides=overrides,
             )
         )
-    real = _tile_labels(section)
-    texts = sorted(section.texts, key=lambda t: t not in real)
+    texts = sorted(section.texts, key=lambda t: _is_sample_copy(t.content))
     for i, text in enumerate(texts[:2], start=1):
         fills.append(
             SlotFill(

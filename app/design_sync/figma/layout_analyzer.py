@@ -213,7 +213,7 @@ class ContentRow:
     taller one top to bottom; ``y`` and ``height`` are the row's design box
     (top of its highest item to bottom of its lowest). A callout's icon or
     button standing beside its texts counts as level with the first or last of
-    them (``_y_beside_texts``).
+    them (``_y_beside_block``).
     """
 
     node_ids: tuple[str, ...]
@@ -2187,31 +2187,32 @@ def _split_on_axis(
     return groups
 
 
-def _y_beside_texts(
+def _y_beside_block(
     item: str,
     texts: list[TextBlock],
     buttons: list[ButtonElement],
     box: dict[str, _Box],
     frames: dict[str, frozenset[str]],
 ) -> float | None:
-    """The y at which an icon or button beside a callout's texts is read, else ``None``.
+    """The y at which an icon or button beside a callout's content is read, else ``None``.
 
-    Wholly left of the texts it is read with the first one, wholly right of them
-    with the last, so it never comes between two lines because it happens to be
-    level with one. Only the texts in its nearest shared frame count: an icon in
-    a row frame stays with that row. The buttons there are part of the block it
-    stands beside, so an icon centred on texts and buttons can sit below the texts.
+    Wholly left of the block's texts it is read with the first one, wholly right
+    of them with the last, so it never comes between two lines because it happens
+    to be level with one. The block is the texts and buttons in its nearest shared
+    frame: an icon in a row frame stays with that row. A block with no text is
+    read by its buttons.
     """
-    shared = {t.node_id: len(frames[item] & frames[t.node_id]) for t in texts}
+    text_ids = [t.node_id for t in texts]
+    others = [*text_ids, *(b.node_id for b in buttons if b.node_id != item)]
+    shared = {i: len(frames[item] & frames[i]) for i in others}
     nearest = max(shared.values(), default=0)
-    lines = [box[t] for t, depth in shared.items() if depth == nearest]
-    if len(lines) < 2:
+    block = [i for i in others if shared[i] == nearest]
+    if len(block) < 2:
         return None
-    others = [b.node_id for b in buttons if b.node_id != item]
-    below = [box[b][3] for b in others if len(frames[item] & frames[b]) >= nearest]
+    lines = [box[i] for i in block if i in text_ids] or [box[i] for i in block]
     left, top, right, bottom = box[item]
     first, last = min(b[1] for b in lines), max(b[3] for b in lines)
-    if top >= max([last, *below]) or bottom <= first:
+    if top >= max(box[i][3] for i in block) or bottom <= first:
         return None
     if right <= min(b[0] for b in lines) + ROW_OVERLAP_PX:
         return first
@@ -2266,7 +2267,7 @@ def _content_rows(
     )
     if is_callout:
         for i in [images[0].node_id, *(b.node_id for b in buttons if len(buttons) == 1)]:
-            y = _y_beside_texts(i, texts, buttons, box, frames)
+            y = _y_beside_block(i, texts, buttons, box, frames)
             if y is not None:
                 left, top, right, bottom = box[i]
                 box[i] = (left, y, right, y + bottom - top)

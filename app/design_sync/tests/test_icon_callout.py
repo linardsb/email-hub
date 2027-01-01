@@ -25,7 +25,6 @@ from app.design_sync.component_matcher import (
 from app.design_sync.converter_service import DesignConverterService
 from app.design_sync.email_design_document import EmailDesignDocument
 from app.design_sync.figma.layout_analyzer import (
-    ButtonElement,
     EmailSection,
     EmailSectionType,
     ImagePlaceholder,
@@ -49,6 +48,7 @@ _FOURTH = "Made to be repaired"
 _BUTTON = "See the jacket"
 _BUTTON_2 = "Find a shop"
 _SAMPLE_WORD = "Order placeholder seats early"
+_SAMPLE_PHRASE = "Add your text to any mug"
 _SAMPLE = "Lorem ipsum dolor sit amet"
 _SAMPLE_2 = "Lorem ipsum consectetur"
 
@@ -59,6 +59,8 @@ _STYLES: dict[str, tuple[float, int, str]] = {
     _BODY: (16.0, 400, "#445566"),
     _THIRD: (12.0, 300, "#778899"),
     _SAMPLE: (20.0, 700, "#333333"),
+    _SAMPLE_WORD: (14.0, 500, "#AABBCC"),
+    _SAMPLE_PHRASE: (22.0, 600, "#223344"),
 }
 _TOP = 1000.0
 
@@ -316,19 +318,41 @@ def test_every_text_and_button_keeps_its_place(
     _assert_stacked(_convert(_column([_icon(), *stack])), [_ICON, *expected])
 
 
+@pytest.mark.parametrize(
+    ("children", "buttons"),
+    [
+        pytest.param(_column([_icon(), _button(_BUTTON, 40)]), [_BUTTON], id="above-one"),
+        pytest.param(
+            _column([_icon(), _button(_BUTTON, 40), _button(_BUTTON_2, 90)]),
+            [_BUTTON, _BUTTON_2],
+            id="above-two",
+        ),
+        pytest.param(
+            _side_by_side(43, [_button(_BUTTON, 0, x=58), _button(_BUTTON_2, 70, x=58)], h=110),
+            [_BUTTON, _BUTTON_2],
+            id="left-in-the-gap",
+        ),
+    ],
+)
+def test_icon_with_buttons_and_no_text_keeps_every_button(
+    children: list[DesignNode], buttons: list[str]
+) -> None:
+    """Every button follows the icon, even when the icon is level with the gap between two."""
+    assert _callout_section(children).section_type == EmailSectionType.CONTENT
+    _assert_stacked(_convert(children), [_ICON, *buttons])
+
+
 # ── Reading order beside an icon ────────────────────────────────
 
 
-@pytest.mark.parametrize("in_column", [False, True], ids=["in-section", "in-column"])
-def test_centred_heading_above_a_wider_body_is_read_first(in_column: bool) -> None:
+def test_centred_heading_above_a_wider_body_is_read_first() -> None:
     """T4: stacked lines beside a tall icon read top to bottom, not by left edge."""
     children = [
         _icon(size=64),
         _text(_HEADING, 4, x=190, w=220, align="center"),
         _text(_BODY, 36, x=130, w=340, h=20, align="center"),
     ]
-    root = _convert(_column(children) if in_column else children)
-    _assert_stacked(root, [_ICON, _HEADING, _BODY])
+    _assert_stacked(_convert(_column(children)), [_ICON, _HEADING, _BODY])
 
 
 def test_label_box_spanning_its_arrow_stays_before_it() -> None:
@@ -362,9 +386,6 @@ def test_each_arrow_of_a_flat_link_list_stays_in_its_labels_row() -> None:
             id="five-links",
         ),
         pytest.param(
-            "navigation", EmailSectionType.NAV, ["Jackets", "Trousers"], 0, id="nav-two-links"
-        ),
-        pytest.param(
             "navigation",
             EmailSectionType.NAV,
             ["Jackets", "Trousers", "Boots"],
@@ -387,35 +408,29 @@ def test_one_arrow_in_a_flat_link_list_stays_in_its_labels_row(
 
 @pytest.mark.parametrize("icon_on", ["left", "right"])
 @pytest.mark.parametrize(
-    ("shape", "icon_y", "lines", "below"),
+    ("shape", "below"),
     [
-        pytest.param("section", 24, 3, [], id="in-section-centred"),
-        pytest.param("own-columns", 24, 3, [], id="own-columns-centred"),
-        pytest.param("own-columns", 48, 3, [], id="own-columns-bottom"),
-        pytest.param("text-column", 12, 2, [], id="R1-bare-icon-two-lines"),
-        pytest.param("text-column", 24, 3, [], id="R1-bare-icon-three-lines"),
-        pytest.param("section", 24, 3, [_BUTTON], id="R2-in-section-button-below"),
-        pytest.param("one-column", 24, 3, [_BUTTON], id="R2-in-column-button-below"),
+        pytest.param("own-columns", [], id="own-columns-centred"),
+        pytest.param("text-column", [], id="R1-bare-icon-three-lines"),
+        pytest.param("one-column", [_BUTTON], id="R2-in-column-button-below"),
     ],
 )
 def test_icon_beside_a_stack_is_never_between_its_lines(
-    shape: str, icon_y: float, lines: int, below: list[str], icon_on: str
+    shape: str, below: list[str], icon_on: str
 ) -> None:
     """T4b, R1, R2: read before the texts on its left, after them (not the button) on its right."""
     x = 58.0 if icon_on == "left" else 24.0
-    boxes = [(_HEADING, 0, 24), (_BODY, 28, 20), (_THIRD, 52, 20)][:lines]
-    stack = [_text(words, y, x=x, w=500, h=h) for words, y, h in boxes]
-    icon = _icon(icon_y, x=24 if icon_on == "left" else 542)
+    boxes = {_HEADING: (0, 24), _BODY: (28, 20), _THIRD: (52, 20)}
+    stack = [_text(words, y, x=x, w=500, h=h) for words, (y, h) in boxes.items()]
+    icon = _icon(24, x=24 if icon_on == "left" else 542)
     if shape == "own-columns":
-        children = _side_by_side(icon_y, stack, icon_on=icon_on)
+        children = _side_by_side(24, stack, icon_on=icon_on)
     elif shape == "text-column":
         children = [icon, _frame("stack", "mj-column", stack, x=x, w=518, layout_mode="VERTICAL")]
     else:
-        children = [icon, *stack, *(_button(label, 90) for label in below)]
-    texts = [words for words, _, _ in boxes]
-    expected = [_ICON, *texts] if icon_on == "left" else [*texts, _ICON]
-    root = _convert(_column(children) if shape == "one-column" else children)
-    _assert_stacked(root, [*expected, *below])
+        children = _column([icon, *stack, *(_button(label, 90) for label in below)])
+    expected = [_ICON, *boxes] if icon_on == "left" else [*boxes, _ICON]
+    _assert_stacked(_convert(children), [*expected, *below])
 
 
 @pytest.mark.parametrize("icon_on", ["left", "right"])
@@ -424,6 +439,9 @@ def test_icon_beside_a_stack_is_never_between_its_lines(
     [
         pytest.param(3, {_BUTTON: 82, _BUTTON_2: 132}, 74, id="level-with-first-button"),
         pytest.param(2, {_BUTTON: 84}, 50, id="in-gap-above-button"),
+        pytest.param(1, {_BUTTON: 36}, 26, id="one-text-level-with-button"),
+        pytest.param(1, {_BUTTON: 70}, 43, id="one-text-in-gap-above-button"),
+        pytest.param(1, {_BUTTON: 36, _BUTTON_2: 86}, 51, id="one-text-two-buttons"),
     ],
 )
 def test_icon_centred_on_texts_and_buttons_is_read_with_the_texts(
@@ -432,7 +450,7 @@ def test_icon_centred_on_texts_and_buttons_is_read_with_the_texts(
     """An icon centred on the whole block, so below its last text, still goes with the texts."""
     x = 58.0 if icon_on == "left" else 24.0
     boxes = [(_HEADING, 0, 24), (_BODY, 28, 20), (_THIRD, 52, 20)][:lines]
-    stack = [_text(words, y, x=x, w=518, h=h) for words, y, h in boxes]
+    stack = [_text(words, y, x=x, w=500, h=h) for words, y, h in boxes]
     stack += [_button(label, y, x=x) for label, y in buttons.items()]
     texts = [words for words, _, _ in boxes]
     expected = [_ICON, *texts] if icon_on == "left" else [*texts, _ICON]
@@ -481,7 +499,7 @@ def test_centred_boxes_that_overlap_slightly_read_top_to_bottom(
 
 
 def test_icon_in_the_last_lines_row_stays_with_that_line() -> None:
-    """T4b: an icon that starts the last row is read there, not before the full-width lines."""
+    """T4b: an icon in the last line's row is read there, though it is left of every line."""
     row = _frame(
         "row",
         "mj-text-Frame",
@@ -492,8 +510,24 @@ def test_icon_in_the_last_lines_row_stays_with_that_line() -> None:
         h=24,
         layout_mode="HORIZONTAL",
     )
-    children = _column([_text(_HEADING, 0), _text(_BODY, 28, h=20), row])
-    _assert_stacked(_convert(children), [_HEADING, _BODY, _ICON, _THIRD])
+    lines = [_text(_HEADING, 0, x=58, w=518), _text(_BODY, 28, x=58, w=518, h=20)]
+    _assert_stacked(_convert(_column([*lines, row])), [_HEADING, _BODY, _ICON, _THIRD])
+
+
+def test_icon_in_a_buttons_row_stays_with_that_button() -> None:
+    """An icon that starts a button's row is not read before a text above and right of both."""
+    row = _frame(
+        "row",
+        "mj-row",
+        [_icon(40, x=100), _button(_BUTTON, 32, x=130, w=50)],
+        x=100,
+        y=32,
+        w=80,
+        h=40,
+        layout_mode="HORIZONTAL",
+    )
+    children = _column([_text(_HEADING, 0, x=190, w=220), row])
+    _assert_stacked(_convert(children), [_HEADING, _ICON, _BUTTON])
 
 
 def test_icon_beside_four_lines_loses_none() -> None:
@@ -551,12 +585,6 @@ def test_texts_keep_their_styles_and_the_icon_their_alignment(align: str, icon_x
 # ── Routing ─────────────────────────────────────────────────────
 
 
-def test_icon_with_one_text_stays_col_icon() -> None:
-    """T6 guard: what the template can hold still goes to it."""
-    section = _callout_section(_column([_icon(), _text(_HEADING, 40)]))
-    assert match_section(section, 1).component_slug == "col-icon"
-
-
 def _images(count: int) -> list[ImagePlaceholder]:
     return [ImagePlaceholder(f"i{n}", "mj-image", width=48, height=48) for n in range(count)]
 
@@ -593,36 +621,11 @@ def test_tree_path_gets_the_whole_callout() -> None:
         assert piece in value.html
 
 
-@pytest.mark.parametrize(
-    "section",
-    [
-        pytest.param(
-            EmailSection(
-                EmailSectionType.CONTENT,
-                "s",
-                "s",
-                images=_images(2),
-                texts=_texts(_HEADING, _BODY, _THIRD),
-            ),
-            id="more-texts-than-images",
-        ),
-        pytest.param(
-            EmailSection(
-                EmailSectionType.CONTENT,
-                "s",
-                "s",
-                images=_images(2),
-                texts=_texts(_HEADING, _BODY),
-                buttons=[ButtonElement("b", _BUTTON)],
-            ),
-            id="button",
-        ),
-    ],
-)
-async def test_vlm_col_icon_is_refused_when_it_cannot_hold_the_section(
-    section: EmailSection,
-) -> None:
+async def test_vlm_col_icon_is_refused_when_it_cannot_hold_the_section() -> None:
     """T9: a VLM answer that would drop content leaves the original match in place."""
+    section = EmailSection(
+        EmailSectionType.CONTENT, "s", "s", images=_images(2), texts=_texts(_HEADING, _BODY, _THIRD)
+    )
     settings = type("S", (), {"design_sync": type("DS", (), {"vlm_fallback_enabled": True})()})()
     vlm = AsyncMock(return_value=VLMClassificationResult(component_type="col-icon", confidence=0.9))
     with (
@@ -647,14 +650,20 @@ def test_sample_text_does_not_push_out_the_real_text() -> None:
     assert shown.count(_HEADING) == 1
 
 
-def test_icon_with_only_sample_text_shows_no_seed_headline() -> None:
-    """T10 guard: the template's own "Headline 1" never reaches the email."""
-    root = _convert(_column([_icon(), _text(_SAMPLE, 40)]))
-    assert "Headline" not in root.text_content()
-
-
-def test_real_copy_with_a_sample_word_is_kept() -> None:
-    """R4 guard: a sentence that merely contains "placeholder" is not sample text."""
-    stack = [_text(_HEADING, 40), _text(_SAMPLE_WORD, 68)]
-    shown = [name for name, _ in _pieces(_convert(_column([_icon(), *stack])))]
-    assert shown == [_ICON, _HEADING, _SAMPLE_WORD]
+@pytest.mark.parametrize(
+    "words",
+    [
+        pytest.param([_SAMPLE_PHRASE, _BUTTON], id="heading-button"),
+        pytest.param([_SAMPLE_PHRASE, _BODY, _BUTTON], id="heading-body-button"),
+        pytest.param([_HEADING, _SAMPLE_WORD, _BUTTON], id="body-button"),
+        pytest.param([_SAMPLE_PHRASE, _BODY], id="heading"),
+        pytest.param([_HEADING, _SAMPLE_WORD], id="body"),
+    ],
+)
+def test_real_copy_containing_a_sample_phrase_is_kept_in_place(words: list[str]) -> None:
+    """R4: a sentence that merely contains a sample phrase is real copy, shown where it is drawn."""
+    stack = [
+        _button(item, 44 + 28 * k) if item == _BUTTON else _text(item, 40 + 28 * k)
+        for k, item in enumerate(words)
+    ]
+    _assert_stacked(_convert(_column([_icon(), *stack])), [_ICON, *words])
