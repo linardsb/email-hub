@@ -196,9 +196,13 @@ so a text without runs can show its old line breaks for up to an hour after a de
 - Returned once by the factory's checks. Changes from that round:
   - A sized run writes `line-height: 1` (D3 grew the cell for a larger run, but every sized run inherited the cell's
     pixel line height and made the line taller than the cell's). Not 0, which would fit exactly: where a mail client
-    drops the doctype, a cell made only of runs would collapse. This is not the run line height under "Not doing",
+    drops the doctype, a cell made only of runs would collapse. Left over in Chromium: a larger run on a tight line
+    still adds 1px (20px in 12px text, 24px line) to 7px (40px in 12px text, 47px line); inherited it added 3 to 10px.
+    This is not the run line height under "Not doing",
     which is Figma's own value.
   - The unsubscribe link the converter adds has class `unsub-link`, which dark mode sets to the colour around it.
   - `_top_solid_hex` in `figma/service.py` reads the colour of a text, a run and a fill, so runs blend like their text.
     The DSL builder's `_color` no longer blends a node's own opacity a second time; a button's label keeps its blend.
+  - Three repeated tests are gone (among them T4 and the per-class half of T11), as the check asked.
+  - Case 10 changes in the class of its unsubscribe link as well as the style block.
   - Gate scores are in `docs/fidelity-gate.md`; they replace the ones under "Measured on the prototype".
