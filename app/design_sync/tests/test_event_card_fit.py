@@ -492,6 +492,14 @@ def test_eyebrow_stays_above_the_heading_beside_a_small_image() -> None:
     assert built.root.find_all("img", attrs={"data-node-id": "img"}), "the image is lost"
 
 
+def _groups(*groups: list[DesignNode], left: float = 0, width: float = 600) -> list[DesignNode]:
+    """A frame around each group of placed nodes."""
+    return [
+        _frame(f"g{i}", "mj-text-Frame", x=left, y=nodes[0].y or 0, w=width, h=100, children=nodes)
+        for i, nodes in enumerate(groups)
+    ]
+
+
 @pytest.mark.parametrize("pad", [0.0, 24.0])
 def test_eyebrow_group_stays_above_the_heading_group(pad: float) -> None:
     """T1, order: the heading shares its frame with the paragraph, the eyebrow has its own.
@@ -502,10 +510,7 @@ def test_eyebrow_group_stays_above_the_heading_group(pad: float) -> None:
     items = [(pad, texts[0]), *((18.0, text) for text in texts[1:]), (26.0, _cta())]
     width = 600 - 2 * pad
     eyebrow, heading, copy, button = _stack(*items, left=pad, width=width)
-    groups = [
-        _frame(f"g{i}", "mj-text-Frame", x=pad, y=nodes[0].y or 0, w=width, h=100, children=nodes)
-        for i, nodes in enumerate([[eyebrow], [heading, copy], [button]])
-    ]
+    groups = _groups([eyebrow], [heading, copy], [button], left=pad, width=width)
     sides = ("top", "right", "bottom", "left")
     stored = _store(_section(groups, **{f"padding_{side}": pad for side in sides}))
     assert len(_stored_target(stored)["child_content_groups"]) == 3, "precondition"
@@ -524,6 +529,7 @@ _PARAGRAPHS = [(_DATED, 16.0), (_PLAIN, 16.0), ("Order ahead and skip the queue.
     [
         pytest.param(1, 24, [(_HEADING, 40.0), *_PARAGRAPHS], True, id="icon-and-copy"),
         pytest.param(2, 24, [(_HEADING, 40.0), (_DATED, 16.0)], True, id="two-icons-and-copy"),
+        pytest.param(2, 24, _PARAGRAPHS[:2], False, id="two-icons-and-paragraphs"),
         pytest.param(2, 120, [(_DATED, 16.0)], False, id="two-images"),
         pytest.param(2, 120, [(_DATED, 16.0)], True, id="two-images-and-a-button"),
         pytest.param(3, 120, [(_DATED, 16.0)], False, id="three-images"),
@@ -537,8 +543,28 @@ def test_copy_beside_small_images_is_kept(
     copies = [_copy(f"t{i}", text, font) for i, (text, font) in enumerate(texts)]
     end = [(26.0, _cta())] if button else []
     built = _convert(_in_one_column(*((18.0, node) for node in (*pictures, *copies)), *end))
-    assert built.slug != "event-card"
+    assert built.slug not in {"event-card", "navigation-bar"}  # phones hide the second
     _assert_all_in_order(built, *(text for text, _ in texts), *([_CTA] if button else []))
+
+
+@pytest.mark.parametrize("button", [False, True], ids=["no-button", "button"])
+def test_grouped_article_card_keeps_its_heading(button: bool) -> None:
+    """T7: a heading only by its own frame's sizes; the section's median does not make it one."""
+    image = _image("img", w=120, h=90, name="mj-image")
+    copies = [_copy("e", "For members"), _copy("h", _HEADING, 20), _copy("p", _PLAIN)]
+    copies.append(_copy("p2", _PARAGRAPHS[2][0]))
+    placed = _stack(*((18.0, node) for node in (image, *copies, _cta())))
+    groups = _groups(placed[:1], placed[1:2], placed[2:5], *([placed[5:]] if button else []))
+    stored = _store(_section(groups))
+    target = _stored_target(stored)
+    assert len(target["child_content_groups"]) == len(groups), "precondition"
+    assert not any(t.get("is_heading") for t in target["texts"]), "precondition"
+    built = _convert_stored(stored)
+    assert built.slug == "article-card"
+    texts = ("For members", _HEADING, _PLAIN, _PARAGRAPHS[2][0])
+    _assert_nothing_lost(built, *texts, *([_CTA] if button else []))
+    style = dict(_decls(_attr(built.cell(_HEADING), "style")))
+    assert float(style["font-size"].removesuffix("px")) == 20
 
 
 def test_button_lines_up_with_the_copy_of_an_unpadded_section() -> None:

@@ -2167,10 +2167,11 @@ def _title_and_body_fills(
 
     Every text lands in one of the two. ``cell_per_text`` gives each of several
     body texts a ``<td data-node-id>`` of its own, so each keeps its own style
-    (RC-D-prime, phase-52.4b); without it they are joined by blank lines. Two
-    cases always need the cells, because the slot's shared ``_body`` style is the
-    first non-heading text's: a further heading in the body, and a body below an
-    eyebrow (RC-F6). ``cell_class`` is for those cells.
+    (RC-D-prime, phase-52.4b); without it they are joined by blank lines. Where the
+    slot's shared ``_body`` style, the first non-heading text's, would be wrong they
+    always get the cells: with a further heading in the body, below an eyebrow
+    (RC-F6), and with content groups, which mark headings of their own.
+    ``cell_class`` is for those cells.
     """
     fills: list[SlotFill] = []
     above = _pre_heading_body_texts(section)
@@ -2178,7 +2179,8 @@ def _title_and_body_fills(
         rows = _pre_heading_rows_html(above, cell_class=cell_class)
         fills.append(SlotFill("heading", _text_html(title), stacked_before=rows))
     body = _texts_besides_title(section)[len(above) :]
-    if above or any(t.is_heading for t in body) or (cell_per_text and len(body) > 1):
+    own_cells = bool(above or section.child_content_groups) or any(t.is_heading for t in body)
+    if own_cells or (cell_per_text and len(body) > 1):
         value = _per_node_body_html(body, section, cell_class=cell_class) if body else ""
     else:
         value = "<br><br>".join(_text_html(t) for t in body)
@@ -2425,7 +2427,7 @@ def _fills_article_card(
             )
         )
         fills.append(SlotFill("image_alt", _derive_image_alt(img)))
-    # Of the templates filled here, only article-card turns dark.
+    # Of the templates with these two slots, only article-card turns dark.
     dark = "dark-text" if slug == "article-card" else ""
     fills.extend(_title_and_body_fills(section, "body_text", cell_per_text=False, cell_class=dark))
     if section.buttons:
@@ -2560,20 +2562,20 @@ def _fits_col_icon(section: EmailSection) -> bool:
 
 
 def _drops_copy(slug: str, section: EmailSection) -> bool:
-    """Whether an image-led template would lose the section's copy or button.
+    """Whether an image-led template would lose or misuse the section's copy.
 
-    The image grid and gallery show images only; a label under them, shorter than
-    ``_SPEC_LABEL_MAX_CHARS``, still goes unshown. The link bar shows either the
-    buttons or the texts that are not headings. A navigation section is a link bar
-    by its type and keeps it.
+    The image grid and gallery show images only. The link bar makes a link of each
+    button, or else of each text that is not a heading, and phones hide it. So they
+    fit labels (``_SPEC_LABEL_MAX_CHARS``), not a button or running copy beside the
+    images. A navigation section is a link bar by its type and keeps it.
     """
-    if slug in ("image-grid", "image-gallery"):
-        return bool(section.buttons) or any(
-            len(t.content) >= _SPEC_LABEL_MAX_CHARS for t in section.texts
-        )
-    if slug != "navigation-bar" or section.section_type == EmailSectionType.NAV:
+    if slug not in ("image-grid", "image-gallery", "navigation-bar"):
         return False
-    return bool(section.buttons) or len({t.is_heading for t in section.texts}) > 1
+    if section.section_type == EmailSectionType.NAV:
+        return False
+    if section.buttons or any(len(t.content) >= _SPEC_LABEL_MAX_CHARS for t in section.texts):
+        return True
+    return slug == "navigation-bar" and len({t.is_heading for t in section.texts}) > 1
 
 
 def _fills_icon_callout(section: EmailSection, image_urls: dict[str, str] | None) -> list[SlotFill]:

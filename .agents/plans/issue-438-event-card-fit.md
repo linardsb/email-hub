@@ -39,7 +39,8 @@
 - D7: In the body slot, the gap below a **heading** is the design's; `_paragraph_gap` is the fallback. Gaps between
   plain paragraphs do not change.
 - D8: Nothing is lost in the text section and the article card. `_title_text` names the one text in the heading slot;
-  every other text goes to the body, or above the title when it comes first. A heading in the body gets its own cell.
+  every other text goes to the body, or above the title when it comes first (sections without content groups). A
+  heading in the body gets its own cell.
   `category-nav` is not chosen when the section has a button or more than three texts: its template shows three.
 - D9: Tolerance for the 26px gap: **±2px**, from the paragraph's last line box to the button's top edge at 640px. The
   test asserts the exact padding.
@@ -57,8 +58,9 @@
   heading slot only when it comes first; otherwise every text stays in the body, in the design's order.
 - Found by the independent review: a dated section with small images fell to the image grid, the gallery or the link
   bar, which drop copy and buttons. Such a section now renders as the one stacked column #659 built
-  (`_drops_copy` -> `_fills_icon_callout`). A label under 40 characters beside two or more images is still not shown,
-  as before; existing tests hold that.
+  (`_drops_copy` -> `_fills_icon_callout`), dated or not, so images that stood side by side above a button now stack.
+  A text under 40 characters beside two or more images, with no button, is not shown. That is how the same section
+  without a date already rendered, and existing tests hold it; a dated one lost its event card's line to it.
 - Found by the same review: in a section with no side padding the texts' 24px inset is shrunk to the design's width, and
   the button row was left out of it. The row now shrinks with them.
 
