@@ -35,10 +35,10 @@ Older faults the new route exposes, fixed where they live:
 - **Order in a row.** The y split that makes rows is a helper (`_split_on_axis`) used on x and then on y again,
   so items stacked beside a taller one read top to bottom. A label box spanning its arrow stays label, arrow;
   stacked boxes that overlap by less than half the shorter one are separate lines.
-- **Icon beside the texts.** `_y_beside_texts`: in a callout (one image, at most `CALLOUT_MAX_TEXTS` texts, no
-  second column), an icon or single button wholly left of two or more texts is read with the first, wholly right
+- **Icon beside the texts.** `_y_beside_texts`: in a callout (not a navigation section, one image, at most
+  `CALLOUT_MAX_TEXTS` texts, no second column), an icon or single button wholly left of two or more texts is read with the first, wholly right
   of them with the last. Only the texts in its nearest shared frame count, so an arrow in a row frame stays with
-  its row. Longer lists keep their rows, which #598's link list reads.
+  its row; the buttons there count as part of the block the icon stands beside. Longer lists keep their rows, which #598's link list reads.
 - **Columns.** A single `ColumnGroup` no longer splits the section: an icon beside one column frame is ordered
   against that column's texts.
 - **Sample copy.** `_fills_col_icon` puts real texts first and sample ones after, so a real text that only

@@ -526,7 +526,7 @@ def analyze_layout(
         texts = _detect_content_hierarchy(_extract_texts(node, exclude_node_ids=button_node_ids))
         images = _extract_images(node, exclude_node_ids=button_node_ids)
         roles = _compute_content_roles(texts, images, buttons)
-        content_rows = _content_rows(node, texts, images, buttons, col_groups)
+        content_rows = _content_rows(node, section_type, texts, images, buttons, col_groups)
 
         # Extract child content groups (preserves parent-child structure)
         child_groups = _extract_content_groups(node, button_name_hints=button_name_hints)
@@ -2188,22 +2188,30 @@ def _split_on_axis(
 
 
 def _y_beside_texts(
-    item: str, texts: list[TextBlock], box: dict[str, _Box], frames: dict[str, frozenset[str]]
+    item: str,
+    texts: list[TextBlock],
+    buttons: list[ButtonElement],
+    box: dict[str, _Box],
+    frames: dict[str, frozenset[str]],
 ) -> float | None:
     """The y at which an icon or button beside a callout's texts is read, else ``None``.
 
     Wholly left of the texts it is read with the first one, wholly right of them
     with the last, so it never comes between two lines because it happens to be
     level with one. Only the texts in its nearest shared frame count: an icon in
-    a row frame stays with that row.
+    a row frame stays with that row. The buttons there are part of the block it
+    stands beside, so an icon centred on texts and buttons can sit below the texts.
     """
     shared = {t.node_id: len(frames[item] & frames[t.node_id]) for t in texts}
-    lines = [box[t] for t, depth in shared.items() if depth == max(shared.values())]
+    nearest = max(shared.values(), default=0)
+    lines = [box[t] for t, depth in shared.items() if depth == nearest]
     if len(lines) < 2:
         return None
+    others = [b.node_id for b in buttons if b.node_id != item]
+    below = [box[b][3] for b in others if len(frames[item] & frames[b]) >= nearest]
     left, top, right, bottom = box[item]
     first, last = min(b[1] for b in lines), max(b[3] for b in lines)
-    if top >= last or bottom <= first:
+    if top >= max([last, *below]) or bottom <= first:
         return None
     if right <= min(b[0] for b in lines) + ROW_OVERLAP_PX:
         return first
@@ -2214,6 +2222,7 @@ def _y_beside_texts(
 
 def _content_rows(
     node: DesignNode,
+    section_type: EmailSectionType,
     texts: list[TextBlock],
     images: list[ImagePlaceholder],
     buttons: list[ButtonElement],
@@ -2249,9 +2258,15 @@ def _content_rows(
         box[i] = (x, n.y, x + width, n.y + n.height)
 
     several_columns = len(col_groups) > 1
-    if len(images) == 1 and len(texts) <= CALLOUT_MAX_TEXTS and not several_columns:
+    is_callout = (
+        section_type is not EmailSectionType.NAV  # its texts are links, one per row
+        and len(images) == 1
+        and len(texts) <= CALLOUT_MAX_TEXTS
+        and not several_columns
+    )
+    if is_callout:
         for i in [images[0].node_id, *(b.node_id for b in buttons if len(buttons) == 1)]:
-            y = _y_beside_texts(i, texts, box, frames)
+            y = _y_beside_texts(i, texts, buttons, box, frames)
             if y is not None:
                 left, top, right, bottom = box[i]
                 box[i] = (left, y, right, y + bottom - top)

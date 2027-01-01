@@ -160,7 +160,7 @@ def _column(children: list[DesignNode]) -> list[DesignNode]:
 
 
 def _side_by_side(
-    icon_y: float, stack: list[DesignNode], *, icon_on: str = "left"
+    icon_y: float, stack: list[DesignNode], *, icon_on: str = "left", h: float = 108.0
 ) -> list[DesignNode]:
     """An icon column beside a column of lines, nested as in case 9 (node 2833:2109)."""
     icon_x, stack_x = (24.0, 58.0) if icon_on == "left" else (542.0, 24.0)
@@ -169,13 +169,15 @@ def _side_by_side(
     )
     icon_col = _frame("icon-col", "mj-column", [icon_frame], x=icon_x, y=icon_y, w=34, h=24)
     stack_col = _frame(
-        "stack-col", "mj-column", stack, x=stack_x, w=518, h=108, layout_mode="VERTICAL"
+        "stack-col", "mj-column", stack, x=stack_x, w=518, h=h, layout_mode="VERTICAL"
     )
     columns = [icon_col, stack_col] if icon_on == "left" else [stack_col, icon_col]
     return [_frame("group", "mj-group", columns, x=24, w=552, layout_mode="HORIZONTAL")]
 
 
-def _structure(children: list[DesignNode], *, fill: str | None = None) -> DesignFileStructure:
+def _structure(
+    children: list[DesignNode], *, fill: str | None = None, name: str = "mj-section"
+) -> DesignFileStructure:
     """An email whose middle section, ``callout``, holds ``children``."""
 
     def copy(node_id: str, y: float, words: str) -> DesignNode:
@@ -184,15 +186,15 @@ def _structure(children: list[DesignNode], *, fill: str | None = None) -> Design
 
     sections = [
         copy("top", -1000, "A paragraph of body copy that opens the email."),
-        _frame("callout", "mj-section", children, fill=fill),
+        _frame("callout", name, children, fill=fill),
         copy("bottom", 500, "A closing paragraph of body copy for the email."),
     ]
     page = DesignNode(id="page", name="Email", type=DesignNodeType.PAGE, children=sections)
     return DesignFileStructure(file_name="icon-callout", pages=[page])
 
 
-def _callout_section(children: list[DesignNode]) -> EmailSection:
-    sections = {s.node_id: s for s in analyze_layout(_structure(children)).sections}
+def _callout_section(children: list[DesignNode], *, name: str = "mj-section") -> EmailSection:
+    sections = {s.node_id: s for s in analyze_layout(_structure(children, name=name)).sections}
     assert "callout" in sections
     return sections["callout"]
 
@@ -349,12 +351,37 @@ def test_each_arrow_of_a_flat_link_list_stays_in_its_labels_row() -> None:
     assert [row.node_ids for row in section.content_rows] == [(a.id, b.id) for a, b in rows]
 
 
-def test_one_arrow_in_a_flat_link_list_stays_in_its_labels_row() -> None:
-    """R3 guard: an arrow on the middle link of five is that link's, not the whole list's."""
-    words = ("Jackets", "Boots", "Tents", "Stoves", "Repairs")
+@pytest.mark.parametrize(
+    ("name", "section_type", "words", "arrow_on"),
+    [
+        pytest.param(
+            "mj-section",
+            EmailSectionType.CONTENT,
+            ["Jackets", "Trousers", "Boots", "Tents", "Repairs"],
+            2,
+            id="five-links",
+        ),
+        pytest.param(
+            "navigation", EmailSectionType.NAV, ["Jackets", "Trousers"], 0, id="nav-two-links"
+        ),
+        pytest.param(
+            "navigation",
+            EmailSectionType.NAV,
+            ["Jackets", "Trousers", "Boots"],
+            1,
+            id="nav-three-links",
+        ),
+    ],
+)
+def test_one_arrow_in_a_flat_link_list_stays_in_its_labels_row(
+    name: str, section_type: EmailSectionType, words: list[str], arrow_on: int
+) -> None:
+    """R3 guard: an arrow level with one link is that link's, not the whole list's."""
     labels = [_text(w, 60 * k, w=100, h=46) for k, w in enumerate(words)]
-    section = _callout_section(_column([*labels, _icon(133, x=130, size=20)]))
-    expected = [(n.id, "icon") if k == 2 else (n.id,) for k, n in enumerate(labels)]
+    arrow = _icon(60 * arrow_on + 13, x=130, size=20)
+    section = _callout_section(_column([*labels, arrow]), name=name)
+    assert section.section_type == section_type
+    expected = [(n.id, "icon") if k == arrow_on else (n.id,) for k, n in enumerate(labels)]
     assert [row.node_ids for row in section.content_rows] == expected
 
 
@@ -389,6 +416,28 @@ def test_icon_beside_a_stack_is_never_between_its_lines(
     expected = [_ICON, *texts] if icon_on == "left" else [*texts, _ICON]
     root = _convert(_column(children) if shape == "one-column" else children)
     _assert_stacked(root, [*expected, *below])
+
+
+@pytest.mark.parametrize("icon_on", ["left", "right"])
+@pytest.mark.parametrize(
+    ("lines", "buttons", "icon_y"),
+    [
+        pytest.param(3, {_BUTTON: 82, _BUTTON_2: 132}, 74, id="level-with-first-button"),
+        pytest.param(2, {_BUTTON: 84}, 50, id="in-gap-above-button"),
+    ],
+)
+def test_icon_centred_on_texts_and_buttons_is_read_with_the_texts(
+    lines: int, buttons: dict[str, float], icon_y: float, icon_on: str
+) -> None:
+    """An icon centred on the whole block, so below its last text, still goes with the texts."""
+    x = 58.0 if icon_on == "left" else 24.0
+    boxes = [(_HEADING, 0, 24), (_BODY, 28, 20), (_THIRD, 52, 20)][:lines]
+    stack = [_text(words, y, x=x, w=518, h=h) for words, y, h in boxes]
+    stack += [_button(label, y, x=x) for label, y in buttons.items()]
+    texts = [words for words, _, _ in boxes]
+    expected = [_ICON, *texts] if icon_on == "left" else [*texts, _ICON]
+    children = _side_by_side(icon_y, stack, icon_on=icon_on, h=max(buttons.values()) + 40)
+    _assert_stacked(_convert(children), [*expected, *buttons])
 
 
 def test_button_beside_a_stack_is_read_after_it() -> None:
