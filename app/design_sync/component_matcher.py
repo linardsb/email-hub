@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, TypeGuard
 
 from app.core.logging import get_logger
 from app.design_sync.figma.layout_analyzer import (
+    CALLOUT_MAX_TEXTS,
     ROW_OVERLAP_PX,
     ButtonElement,
     ColumnDivider,
@@ -558,7 +559,7 @@ def _score_extended_candidates(
                 candidates.append(("event-card", 0.83))
 
     # col-icon: small icon image + short text group (icon-driven content block)
-    if len(images) == 1 and has_texts and 1 <= len(texts) <= 3:
+    if len(images) == 1 and has_texts and 1 <= len(texts) <= CALLOUT_MAX_TEXTS:
         img = images[0]
         is_icon_sized = (
             img.width is not None
@@ -2508,7 +2509,7 @@ def _fills_icon_callout(section: EmailSection, image_urls: dict[str, str] | None
     content = _build_column_fill_html(
         column,
         image_urls=image_urls,
-        image_align=align if align in ("center", "right") else None,
+        image_align=align if align in ("center", "right") else "left",
     )
     return [SlotFill("content", content, slot_type="attr")]
 
@@ -2527,8 +2528,8 @@ def _fills_col_icon(
     emits ``heading``/``body``) left all four unfilled by construction, so
     slate's grid leaked ``fakeimg.pl`` placeholders + "Feature icon" alts. Fill
     each column's icon (real src + derived alt) and heading from the section's
-    images and real texts (``_tile_labels``, as :func:`_fits_col_icon` counts
-    them); unfilled ``icon_N_url`` imgs are dropped by
+    images and texts, real texts (``_tile_labels``, as :func:`_fits_col_icon`
+    counts them) before sample ones; unfilled ``icon_N_url`` imgs are dropped by
     ``_strip_placeholder_urls``, and unfilled ``heading_N`` cells blank via the
     post-fill text pass. Each heading fill records its text's id, so the text's
     own style lands on its cell (#431).
@@ -2545,7 +2546,9 @@ def _fills_col_icon(
                 attr_overrides=overrides,
             )
         )
-    for i, text in enumerate(_tile_labels(section)[:2], start=1):
+    real = _tile_labels(section)
+    texts = sorted(section.texts, key=lambda t: t not in real)
+    for i, text in enumerate(texts[:2], start=1):
         fills.append(
             SlotFill(
                 f"heading_{i}", _safe_text(text.content), attr_overrides=_text_node_id_attrs(text)

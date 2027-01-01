@@ -17,7 +17,7 @@ Older faults the new route exposes, fixed where they live:
 |---|---|
 | The section's fill repaints the first button and the surface stays unpainted: a link counted as a button only when it had a CTA `data-slot`, which links built by the matcher do not have | `component_renderer._first_bg_is_overlay_or_cta` |
 | Inside one visual row, items sort by x only: with a 64px icon beside a centred heading over a wider body, the order is icon, body, heading | `layout_analyzer._content_rows` |
-| An icon centred beside three stacked lines overlaps only the middle one, so it reads between the heading and the body (found while building, not in the first plan) | `layout_analyzer._content_rows` |
+| An icon centred beside stacked lines can overlap only one of them, so it reads between the heading and the body (found while building, not in the first plan) | `layout_analyzer._content_rows` |
 
 ## Design
 
@@ -32,13 +32,17 @@ Older faults the new route exposes, fixed where they live:
   `col-icon` that does not fit goes to `td`, filled by `_fills_icon_callout`.
 - **Fill.** The section becomes one `ColumnGroup` in `content_rows` order, built by `_build_column_fill_html`.
   The icon follows the first text's `center` or `right` alignment (`image_align`).
-- **Order in a row.** The y split that makes rows is a helper used on x and then on y again, so items stacked
-  beside a taller one read top to bottom. A label box spanning its arrow stays label, arrow.
-- **Icon beside a stack.** `_y_beside_stack`: a column's only image, wholly left or right of a stack of two or more lines, is
-  levelled with the stack's first line (left) or last line (right) before the rows are made. The stack is what
-  shares the image's nearest frame, so an arrow in a row frame stays with its row. Lines with no frame of
-  their own count as a stack only when the image is centred on them. Each row still holds one line, so #598's
-  link list, which wants one text per row, keeps matching.
+- **Order in a row.** The y split that makes rows is a helper (`_split_on_axis`) used on x and then on y again,
+  so items stacked beside a taller one read top to bottom. A label box spanning its arrow stays label, arrow;
+  stacked boxes that overlap by less than half the shorter one are separate lines.
+- **Icon beside the texts.** `_y_beside_texts`: in a callout (one image, at most `CALLOUT_MAX_TEXTS` texts, no
+  second column), an icon or single button wholly left of two or more texts is read with the first, wholly right
+  of them with the last. Only the texts in its nearest shared frame count, so an arrow in a row frame stays with
+  its row. Longer lists keep their rows, which #598's link list reads.
+- **Columns.** A single `ColumnGroup` no longer splits the section: an icon beside one column frame is ordered
+  against that column's texts.
+- **Sample copy.** `_fills_col_icon` puts real texts first and sample ones after, so a real text that only
+  contains a sample phrase still shows, as before.
 - No schema change, no new seed.
 
 ## Tasks
@@ -46,7 +50,7 @@ Older faults the new route exposes, fixed where they live:
 | # | File | Change |
 |---|---|---|
 | 1 | `app/design_sync/tests/test_icon_callout.py` | Failing tests, written by a separate agent before the fix |
-| 2 | `app/design_sync/figma/layout_analyzer.py` | `_split_on_axis`, `_y_beside_stack`, `_content_rows` |
+| 2 | `app/design_sync/figma/layout_analyzer.py` | `CALLOUT_MAX_TEXTS`, `_split_on_axis`, `_y_beside_texts`, `_content_rows` |
 | 3 | `app/design_sync/component_matcher.py` | `_fits_col_icon`, `_fills_icon_callout`, the shared `td` return, the VLM refusal |
 | 4 | `app/design_sync/component_renderer.py` | a painted link is always CTA chrome |
 | 5 | `test_component_matcher.py::test_icon_image_matches_col_icon`, `test_style_follows_text.py::test_padded_col_icon_fits_its_container` | The first asserted the fault; the second only needs a section that routes to `col-icon` |

@@ -8,6 +8,7 @@ the assertions read the callout's part of the final HTML.
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from unittest.mock import AsyncMock, patch
 
@@ -47,6 +48,7 @@ _THIRD = "Tested in the far north"
 _FOURTH = "Made to be repaired"
 _BUTTON = "See the jacket"
 _BUTTON_2 = "Find a shop"
+_SAMPLE_WORD = "Order placeholder seats early"
 _SAMPLE = "Lorem ipsum dolor sit amet"
 _SAMPLE_2 = "Lorem ipsum consectetur"
 
@@ -129,21 +131,27 @@ def _icon(
 
 
 def _button(
-    label: str, y: float, *, fill: str = "#AA1100", label_colour: str = "#FFFFFF"
+    label: str,
+    y: float,
+    *,
+    x: float = 24.0,
+    w: float = 160.0,
+    fill: str = "#AA1100",
+    label_colour: str = "#FFFFFF",
 ) -> DesignNode:
     text = DesignNode(
         id=f"label:{label}",
         name="mj-text",
         type=DesignNodeType.TEXT,
-        x=44,
+        x=x + 20,
         y=_TOP + y + 10,
-        width=120,
+        width=w - 40,
         height=20,
         text_content=label,
         text_color=label_colour,
         font_size=16.0,
     )
-    return _frame(f"button:{label}", "mj-button", [text], x=24, y=y, w=160, h=40, fill=fill)
+    return _frame(f"button:{label}", "mj-button", [text], x=x, y=y, w=w, h=40, fill=fill)
 
 
 def _column(children: list[DesignNode]) -> list[DesignNode]:
@@ -341,32 +349,86 @@ def test_each_arrow_of_a_flat_link_list_stays_in_its_labels_row() -> None:
     assert [row.node_ids for row in section.content_rows] == [(a.id, b.id) for a, b in rows]
 
 
+def test_one_arrow_in_a_flat_link_list_stays_in_its_labels_row() -> None:
+    """R3 guard: an arrow on the middle link of five is that link's, not the whole list's."""
+    words = ("Jackets", "Boots", "Tents", "Stoves", "Repairs")
+    labels = [_text(w, 60 * k, w=100, h=46) for k, w in enumerate(words)]
+    section = _callout_section(_column([*labels, _icon(133, x=130, size=20)]))
+    expected = [(n.id, "icon") if k == 2 else (n.id,) for k, n in enumerate(labels)]
+    assert [row.node_ids for row in section.content_rows] == expected
+
+
 @pytest.mark.parametrize("icon_on", ["left", "right"])
 @pytest.mark.parametrize(
-    ("frames", "icon_y"),
+    ("shape", "icon_y", "lines", "below"),
     [
-        pytest.param(False, 24, id="in-section-centred"),
-        pytest.param(True, 24, id="own-columns-centred"),
-        pytest.param(True, 48, id="own-columns-bottom"),
+        pytest.param("section", 24, 3, [], id="in-section-centred"),
+        pytest.param("own-columns", 24, 3, [], id="own-columns-centred"),
+        pytest.param("own-columns", 48, 3, [], id="own-columns-bottom"),
+        pytest.param("text-column", 12, 2, [], id="R1-bare-icon-two-lines"),
+        pytest.param("text-column", 24, 3, [], id="R1-bare-icon-three-lines"),
+        pytest.param("section", 24, 3, [_BUTTON], id="R2-in-section-button-below"),
+        pytest.param("one-column", 24, 3, [_BUTTON], id="R2-in-column-button-below"),
     ],
 )
 def test_icon_beside_a_stack_is_never_between_its_lines(
-    frames: bool, icon_y: float, icon_on: str
+    shape: str, icon_y: float, lines: int, below: list[str], icon_on: str
 ) -> None:
-    """T4b: read before the whole stack on its left, after it on its right."""
+    """T4b, R1, R2: read before the texts on its left, after them (not the button) on its right."""
     x = 58.0 if icon_on == "left" else 24.0
-    stack = [
-        _text(_HEADING, 0, x=x, w=500, h=24),
-        _text(_BODY, 28, x=x, w=500, h=20),
-        _text(_THIRD, 52, x=x, w=500, h=20),
-    ]
-    if frames:
+    boxes = [(_HEADING, 0, 24), (_BODY, 28, 20), (_THIRD, 52, 20)][:lines]
+    stack = [_text(words, y, x=x, w=500, h=h) for words, y, h in boxes]
+    icon = _icon(icon_y, x=24 if icon_on == "left" else 542)
+    if shape == "own-columns":
         children = _side_by_side(icon_y, stack, icon_on=icon_on)
+    elif shape == "text-column":
+        children = [icon, _frame("stack", "mj-column", stack, x=x, w=518, layout_mode="VERTICAL")]
     else:
-        children = [_icon(icon_y, x=24 if icon_on == "left" else 542), *stack]
-    lines = [_HEADING, _BODY, _THIRD]
-    expected = [_ICON, *lines] if icon_on == "left" else [*lines, _ICON]
-    _assert_stacked(_convert(children), expected)
+        children = [icon, *stack, *(_button(label, 90) for label in below)]
+    texts = [words for words, _, _ in boxes]
+    expected = [_ICON, *texts] if icon_on == "left" else [*texts, _ICON]
+    root = _convert(_column(children) if shape == "one-column" else children)
+    _assert_stacked(root, [*expected, *below])
+
+
+def test_button_beside_a_stack_is_read_after_it() -> None:
+    """R7: a button right of the texts, level with the middle one, follows them all."""
+    boxes = [(_HEADING, 0, 40), (_BODY, 48, 48), (_THIRD, 104, 40)]
+    stack = [_text(words, y, x=58, w=342, h=h) for words, y, h in boxes]
+    (group,) = _side_by_side(60, stack)
+    group = dataclasses.replace(group, children=[*group.children, _button(_BUTTON, 52, x=420)])
+    _assert_stacked(_convert([group]), [_ICON, _HEADING, _BODY, _THIRD, _BUTTON])
+
+
+@pytest.mark.parametrize(
+    ("stack", "expected"),
+    [
+        pytest.param(
+            [_text(_HEADING, 40, x=190, w=220, h=28), _text(_BODY, 64, x=130, w=340)],
+            [_HEADING, _BODY],
+            id="heading-body",
+        ),
+        pytest.param(
+            [
+                _text(_HEADING, 40, x=190, w=220),
+                _text(_BODY, 72, x=190, w=220),
+                _button(_BUTTON, 92, x=150, w=300),
+            ],
+            [_HEADING, _BODY, _BUTTON],
+            id="body-button",
+        ),
+        pytest.param(
+            [_text(_HEADING, 22, x=190, w=220), _text(_BODY, 60, x=130, w=340)],
+            [_HEADING, _BODY],
+            id="icon-heading",
+        ),
+    ],
+)
+def test_centred_boxes_that_overlap_slightly_read_top_to_bottom(
+    stack: list[DesignNode], expected: list[str]
+) -> None:
+    """R6: a few pixels of overlap between stacked boxes do not make them one row."""
+    _assert_stacked(_convert(_column([_icon(x=288), *stack])), [_ICON, *expected])
 
 
 def test_icon_in_the_last_lines_row_stays_with_that_line() -> None:
@@ -423,7 +485,7 @@ def test_section_fill_and_button_colours_stay_apart() -> None:
     assert surface == ("#f4f4f4", "#f4f4f4")
 
 
-@pytest.mark.parametrize(("align", "icon_x"), [("center", 288.0), ("right", 552.0)])
+@pytest.mark.parametrize(("align", "icon_x"), [("left", 24.0), ("center", 288.0), ("right", 552.0)])
 def test_texts_keep_their_styles_and_the_icon_their_alignment(align: str, icon_x: float) -> None:
     """T7: size, weight, colour and alignment per text; the icon is aligned with them."""
     lines = {_HEADING: 40, _BODY: 68, _THIRD: 96}
@@ -540,3 +602,10 @@ def test_icon_with_only_sample_text_shows_no_seed_headline() -> None:
     """T10 guard: the template's own "Headline 1" never reaches the email."""
     root = _convert(_column([_icon(), _text(_SAMPLE, 40)]))
     assert "Headline" not in root.text_content()
+
+
+def test_real_copy_with_a_sample_word_is_kept() -> None:
+    """R4 guard: a sentence that merely contains "placeholder" is not sample text."""
+    stack = [_text(_HEADING, 40), _text(_SAMPLE_WORD, 68)]
+    shown = [name for name, _ in _pieces(_convert(_column([_icon(), *stack])))]
+    assert shown == [_ICON, _HEADING, _SAMPLE_WORD]
