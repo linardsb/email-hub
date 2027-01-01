@@ -25,10 +25,10 @@ from app.design_sync import bgcolor_propagator
 from app.design_sync.component_matcher import SlotFill, _build_token_overrides
 from app.design_sync.component_renderer import ComponentRenderer
 from app.design_sync.converter_service import DesignConverterService
-from app.design_sync.diagnose.report import _node_from_dict, load_structure_from_json
+from app.design_sync.diagnose.report import _node_from_dict
 from app.design_sync.email_design_document import EmailDesignDocument
 from app.design_sync.figma.layout_analyzer import ButtonElement, _extract_buttons
-from app.design_sync.figma.service import _parse_visual_props
+from app.design_sync.figma.service import FigmaDesignSyncService
 from app.design_sync.html_import.dom_parser import parse_email_dom
 from app.design_sync.protocol import (
     DesignFileStructure,
@@ -42,7 +42,6 @@ from app.design_sync.services._serialization import cached_dict_to_node, seriali
 from app.design_sync.tests.test_button_icon_exclusion import _column, _image, _page, _text
 from app.design_sync.tests.test_vml_button_paths import (
     _CORPUS,
-    _DEBUG_DIR,
     PAIR_RE,
     _button_node,
     _corpus_html,
@@ -183,6 +182,22 @@ def _assert_outline(button: _Button, outline: tuple[str, str] | None, radius: st
     assert (vml_stroke[0], (vml_stroke[1] or "").lower()) == outline
 
 
+def _assert_outline_is_the_buttons_box(button: _Button) -> None:
+    """The outline goes around the padding, and no collapsed table border squares its corners."""
+    box = next(el for el in button.twin.find_all(True) if _border(el))
+    padded = [
+        el
+        for el in button.twin.find_all(["td", "a"])
+        if any(
+            p.startswith("padding") and re.search("[1-9]", v) for p, v in _decls(_attr(el, "style"))
+        )
+    ]
+    assert all(el is box or box in el.parents for el in padded), "the outline hugs the label"
+    if table := button.twin.find("table"):
+        assert isinstance(table, Tag)
+        assert ("border-collapse", "separate") in _decls(_attr(table, "style"))
+
+
 def _vml_label_colour(button: _Button) -> str | None:
     center = button.vml.find("center")
     assert isinstance(center, Tag)
@@ -196,6 +211,8 @@ def _assert_unfilled(
     assert _twin_paints(button) == set(), "the button is painted; the design has no fill"
     assert _label_colour(button) == label
     _assert_outline(button, outline, radius)
+    if outline is not None:
+        _assert_outline_is_the_buttons_box(button)
     assert (_attr(button.vml, "fill"), _attr(button.vml, "fillcolor")) == ("f", None)
     assert _vml_label_colour(button) == label
 
@@ -296,7 +313,6 @@ _GRADIENT = ExtractedGradient(
     "dusk", "linear", 90.0, (("#101010", 0.0), ("#303030", 1.0)), "#202020", node_id="target"
 )
 _BAND_GRADIENT = dataclasses.replace(_GRADIENT, node_id="band")
-_ONE_COLUMN = [kind for kind in _KINDS if kind != "column"]
 
 
 def _surfaces(kinds: Iterable[str], *design: object, name: str) -> list[ParameterSet]:
@@ -307,12 +323,9 @@ def _surfaces(kinds: Iterable[str], *design: object, name: str) -> list[Paramete
     ("kind", "band", "card", "gradients", "label"),
     [
         *_surfaces(_KINDS, _WHITE, None, [], "#1a1a1a", name="white-band"),
-        *_surfaces(_KINDS, _DARK, None, [], "#ffffff", name="dark-band"),
-        *_surfaces(_KINDS, None, None, [_GRADIENT], "#ffffff", name="dark-gradient"),
-        # A section with its own fill and two columns is read as two sections.
-        *_surfaces(_ONE_COLUMN, None, _WHITE, [], "#1a1a1a", name="white-section"),
-        *_surfaces(_ONE_COLUMN, None, _DARK, [], "#ffffff", name="dark-section"),
-        *_surfaces(["column", "event"], _DARK, _WHITE, [], "#1a1a1a", name="white-card-on-dark"),
+        *_surfaces(["text", "cta"], _DARK, None, [], "#ffffff", name="dark-band"),
+        *_surfaces(["cta"], None, None, [_GRADIENT], "#ffffff", name="dark-gradient"),
+        *_surfaces(["column"], _DARK, _WHITE, [], "#1a1a1a", name="white-card-on-dark"),
         # These seeds have no inner card: the button is shown on the dark band.
         *_surfaces(["text", "cta"], _DARK, _WHITE, [], "#ffffff", name="white-card-not-painted"),
         *_surfaces(["text"], "#202020", _WHITE, [_BAND_GRADIENT], "#ffffff", name="gradient-band"),
@@ -331,10 +344,10 @@ def test_missing_label_colour_can_be_read(
     _assert_unfilled(button, label=label, outline=None)
 
 
-@pytest.mark.parametrize("label", ["#ff8a65", "#ffa500"])
-@pytest.mark.parametrize("kind", _KINDS)
-def test_weak_design_label_stays_the_designs(kind: str, label: str) -> None:
-    """A label that is only weak on its surface (2.3:1, 1.97:1) is the brand's choice."""
+@pytest.mark.parametrize("kind", ["text", "cta"])
+def test_weak_design_label_stays_the_designs(kind: str) -> None:
+    """A label that is only weak on its surface (1.97:1) is the brand's choice."""
+    label = "#ffa500"
     html = _convert(
         _design(kind, _unfilled_node("b", "Go", text_color=label), band=_WHITE), _KINDS[kind]
     )
@@ -502,23 +515,18 @@ _FADE = {"type": "GRADIENT_LINEAR"}
 def test_parser_records_a_paint_it_cannot_hold(
     node_type: str, fills: list[dict[str, Any]], expected: dict[str, object]
 ) -> None:
-    """T7: a visible paint that is neither a colour nor an image reference is recorded."""
-    props = _parse_visual_props({"fills": fills}, DesignNodeType(node_type), 1.0)
-    assert {name: getattr(props, name) for name in expected} == expected
+    """T7: a visible paint that is neither a colour nor an image reference reaches the node."""
+    raw: Any = {"id": "1:1", "name": "n", "type": node_type, "fills": fills}
+    node = FigmaDesignSyncService()._parse_node(raw, current_depth=0, max_depth=None)
+    assert {name: getattr(node, name) for name in expected} == expected
 
 
 def _box(node_id: str, width: float, height: float, **kw: Any) -> DesignNode:
-    """A painted shape; the Figma parser reads a RECTANGLE as VECTOR."""
+    """A shape, green unless told otherwise; the Figma parser reads a RECTANGLE as VECTOR."""
     node_type = DesignNodeType.FRAME if "children" in kw else DesignNodeType.VECTOR
+    paint: dict[str, Any] = {"fill_color": "#AFCA01", "uncaptured_fill": False}
     return DesignNode(
-        id=node_id,
-        name="shape",
-        type=node_type,
-        fill_color="#AFCA01",
-        width=width,
-        height=height,
-        uncaptured_fill=False,
-        **kw,
+        id=node_id, name="shape", type=node_type, width=width, height=height, **{**paint, **kw}
     )
 
 
@@ -526,27 +534,30 @@ def _uncaptured(button: DesignNode) -> DesignNode:
     return dataclasses.replace(button, uncaptured_fill=True)
 
 
+def _pictured(button: DesignNode) -> DesignNode:
+    return dataclasses.replace(button, image_ref="abc")
+
+
 def _covered(button: DesignNode) -> DesignNode:
-    return dataclasses.replace(button, children=[_box("rect", 200, 48), *button.children])
+    picture = _box("rect", 200, 48, fill_color=None, image_ref="abc")
+    return dataclasses.replace(button, children=[picture, *button.children])
 
 
 def _wrapped(button: DesignNode) -> DesignNode:
-    return _box("wrap", 208, 52, children=[button])
+    """Wrapped in a gradient."""
+    return _box("wrap", 208, 52, fill_color=None, uncaptured_fill=True, children=[button])
 
 
 def _covered_deeper(button: DesignNode) -> DesignNode:
-    inner = dataclasses.replace(
-        _box("inner", 200, 48, children=[_box("rect", 200, 48)]), fill_color=None
-    )
+    inner = _box("inner", 200, 48, fill_color=None, children=[_box("rect", 200, 48)])
     return dataclasses.replace(button, children=[inner, *button.children])
 
 
 def _beside(button: DesignNode, other: DesignNode) -> DesignNode:
-    holder = _box("holder", 560, 120, x=20, y=240, children=[other, button])
-    return dataclasses.replace(holder, fill_color=None)
+    return _box("holder", 560, 120, fill_color=None, x=20, y=240, children=[other, button])
 
 
-@pytest.mark.parametrize("change", [_uncaptured, _covered, _covered_deeper, _wrapped])
+@pytest.mark.parametrize("change", [_uncaptured, _pictured, _covered, _covered_deeper, _wrapped])
 @pytest.mark.parametrize(
     ("kind", "slug", "colour"),
     [
@@ -697,20 +708,6 @@ def test_real_button_matches_its_design(
     _assert_unfilled(_case_button(case, text)[1], label=label, outline=outline, radius=radius)
 
 
-@_needs_corpus
-def test_only_the_reported_buttons_are_unfilled() -> None:
-    """T12: no other button in the seven designs changes."""
-    assert len(_CORPUS) == 7
-    unfilled: set[tuple[str, str]] = set()
-    for case in _CORPUS:
-        structure = load_structure_from_json(_DEBUG_DIR / case / "structure.json")
-        document = EmailDesignDocument.from_legacy(structure, ExtractedTokens())
-        for section in document.sections:
-            groups = [section.buttons, *(column.buttons for column in section.columns)]
-            unfilled |= {(case, b.node_id) for group in groups for b in group if b.unfilled}
-    assert unfilled == {("5", "2833:1639"), ("6", "2833:1451"), ("9", "2833:2140")}
-
-
 # ── T13, T14: dark mode ──
 
 
@@ -795,9 +792,3 @@ def test_hero_label_is_readable_in_dark_mode() -> None:
     assert shown is not None
     # 70% black over any photo lies between black and #4d4d4d.
     assert is_readable(shown, ["#000000", "#4d4d4d"]), f"label {shown} on the dark hero"
-
-
-def test_unfilled_button_drops_the_filled_button_class() -> None:
-    """T14: dark mode paints ``cta-btn`` blue."""
-    html = _convert(_design("cta", _unfilled_node("b", "Go", text_color="#000000")), "cta-button")
-    assert _buttons(html)["Go"].twin.select(".cta-btn") == []

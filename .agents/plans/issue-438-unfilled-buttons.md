@@ -78,7 +78,7 @@ value. Everything whose fill is merely unknown keeps today's HTML.
    DSL golden, the content-check allow-list, the g5 ledger note.
 
 ## Tests
-**Seams**: `match_section` then `ComponentRenderer.render_section`; `_parse_visual_props`; `DocumentButton`; the full
+**Seams**: `match_section` then `ComponentRenderer.render_section`; `FigmaDesignSyncService._parse_node`; `DocumentButton`; the full
 case conversion. New file `app/design_sync/tests/test_unfilled_buttons.py`. Designs are `DesignNode` trees, never email
 HTML.
 
@@ -86,19 +86,19 @@ HTML.
 |---|---|---|---|---|
 | T1 | text section and column button (parametrised) | no fill, 2px outline | no background on the anchor; `border:2px solid` design colour; Outlook `fill="f"`, same stroke and label colour | acceptance |
 | T2 | same two | no fill, no outline | no background, no border; `fill="f"`, `stroke="f"` | invariant |
-| T3 | same two, on a white section, a `#2B2B2B` one, a white card on a dark band, and a dark gradient with no solid | no fill, no label colour | label `#1a1a1a`, `#ffffff`, `#1a1a1a`, `#ffffff`; the same in the Outlook `<center>` | invariant |
+| T3 | same two, on a white band, a `#2B2B2B` one, a white card on a dark band, and a dark gradient with no solid | no fill, no label colour | label `#1a1a1a`, `#ffffff`, `#1a1a1a`, `#ffffff`; the same in the Outlook `<center>` | invariant |
 | T4 | template buttons from Figma trees: `event-card` or `article-card` (fill on the anchor), `cta-button` (fill on the table) | T1 to T3 | as T1 to T3, and no seed colour left in the button | acceptance |
-| T5 | every slug in `_cta_slugs()`, with and without an outline | nothing of the seed's fill or border survives | no `bgcolor` or background inside the twin; one border with the design's stroke, or none; label = design colour in both views | desired outcome |
+| T5 | every slug in `_cta_slugs()`, with and without an outline | nothing of the seed's fill or border survives | no `bgcolor` or background inside the twin; one border with the design's stroke around the padding, with `border-collapse:separate` on a table, or none; label = design colour in both views | desired outcome |
 | T6 | `hero-block` | unfilled, no label colour | label `#ffffff` | D5 |
-| T7 | `_parse_visual_props` | gradient only; image on INSTANCE; image with no `imageRef`; gradient over a solid; hidden gradient; image on FRAME | True; True; True; `fill_color` set; False; False with `image_ref` set | invariant |
-| T8 | text section, column and template | a button with an uncaptured paint, one with a covering RECTANGLE, one tightly wrapped by a filled frame | HTML as on `d1835b21`; Outlook `fillcolor` equals the HTML colour | invariant |
+| T7 | the Figma parser, raw node to `DesignNode` | gradient only; image on INSTANCE; image with no `imageRef`; gradient over a solid; hidden gradient; image on FRAME | True; True; True; `fill_color` set; False; False with `image_ref` set | invariant |
+| T8 | text section, column and template | a button with an uncaptured paint or an image, one covered by an image or solid RECTANGLE, one tightly wrapped by a gradient frame | HTML as on `d1835b21`; Outlook `fillcolor` equals the HTML colour | invariant |
 | T8b | `_node_from_dict` then text section | a stored node without the key (an old snapshot) | `unfilled` False; HTML as on `d1835b21` | D1b |
 | T9 | `DocumentButton` and both schemas | `unfilled` survives to_json, from_json and to_button_element; a button without the key | True; False, and it renders as on `d1835b21` | D1 |
 | T10 | HTML importer button (bg-coloured `<a>`) from an existing importer fixture | not unfilled | `unfilled` False | D1 |
 | T11 | filled button beside an unfilled one in one text section | no leak either way | each keeps its own fill, stroke and corners | invariant |
 | T12 | case 5, 6 and 9 conversion | the three named buttons, both views | no fill; outline and label from the item's table | acceptance |
 | T13 | `keep_unfilled_labels_readable` through case 5; through a light inner card inside a column section | flipped surface; dark-painted card | case 5 anchor carries `dark-text`; label readable on the colour the CSS gives its surface in every case | D6 |
-| T14 | `cta-button` with an unfilled button | dark mode | no element of the button carries `cta-btn` | D6 |
+| T14 | `cta-button` with an unfilled button | dark mode | label readable on a surface that stays white, which a kept `cta-btn` breaks (the last T13 row) | D6 |
 
 ## Found in the build
 - A template can paint another surface than the design has: `text-block` and `cta-button` draw no nested card,
