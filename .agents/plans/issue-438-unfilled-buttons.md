@@ -103,7 +103,7 @@ HTML.
 ## Found in the build
 - A template can paint another surface than the design has: `text-block` and `cta-button` draw no nested card,
   `cta-pair` stays white on a dark section, the page shows through an unfilled section. So the last word on a label
-  falls on the assembled email: below 2:1 on the surface really painted, it becomes `#1a1a1a` or `#ffffff`. Above
+  falls on the assembled email: below 1.7:1 on the surface really painted, it becomes `#1a1a1a` or `#ffffff`. Above
   that the design's own colour stays, also where it is under 3:1.
 - A rectangle behind the button's frame, or deeper inside it, also counts as its fill.
 - The email's stylesheet collapses table borders, and a collapsed border ignores `border-radius`. A seed whose button

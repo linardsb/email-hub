@@ -2040,11 +2040,18 @@ def _shapes_in(node: DesignNode) -> Iterator[DesignNode]:
             yield from _shapes_in(child)
 
 
-def _same_place(a: DesignNode, b: DesignNode) -> bool:
-    """Whether two nodes start at the same point, within a few pixels."""
-    if a.x is None or a.y is None or b.x is None or b.y is None:
+def _centre(node: DesignNode) -> tuple[float, float] | None:
+    if node.x is None or node.y is None or node.width is None or node.height is None:
+        return None
+    return node.x + node.width / 2, node.y + node.height / 2
+
+
+def _same_centre(a: DesignNode, b: DesignNode) -> bool:
+    """Whether two boxes share their centre, within a few pixels. Unknown places do not."""
+    at, other = _centre(a), _centre(b)
+    if at is None or other is None:
         return False
-    return abs(a.x - b.x) <= 4 and abs(a.y - b.y) <= 4
+    return max(abs(at[0] - other[0]), abs(at[1] - other[1])) <= 4
 
 
 def _has_no_fill(node: DesignNode, ancestors: tuple[DesignNode, ...]) -> bool:
@@ -2056,7 +2063,7 @@ def _has_no_fill(node: DesignNode, ancestors: tuple[DesignNode, ...]) -> bool:
     if node.uncaptured_fill is not False or node.fill_color or node.image_ref:
         return False
     siblings = ancestors[-1].children if ancestors else []
-    behind = [s for s in siblings if s is not node and s.visible and _same_place(s, node)]
+    behind = [s for s in siblings if s is not node and s.visible and _same_centre(s, node)]
     return not any(_paints_box_of(s, node) for s in (*ancestors, *behind, *_shapes_in(node)))
 
 

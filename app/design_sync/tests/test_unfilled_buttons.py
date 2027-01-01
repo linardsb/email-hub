@@ -295,6 +295,7 @@ _BLACK_PAGE = [ExtractedColor("Background", "#111111")]
 _GRADIENT = ExtractedGradient(
     "dusk", "linear", 90.0, (("#101010", 0.0), ("#303030", 1.0)), "#202020", node_id="target"
 )
+_BAND_GRADIENT = dataclasses.replace(_GRADIENT, node_id="band")
 _ONE_COLUMN = [kind for kind in _KINDS if kind != "column"]
 
 
@@ -314,6 +315,7 @@ def _surfaces(kinds: Iterable[str], *design: object, name: str) -> list[Paramete
         *_surfaces(["column", "event"], _DARK, _WHITE, [], "#1a1a1a", name="white-card-on-dark"),
         # These seeds have no inner card: the button is shown on the dark band.
         *_surfaces(["text", "cta"], _DARK, _WHITE, [], "#ffffff", name="white-card-not-painted"),
+        *_surfaces(["text"], "#202020", _WHITE, [_BAND_GRADIENT], "#ffffff", name="gradient-band"),
     ],
 )
 def test_missing_label_colour_can_be_read(
@@ -324,17 +326,19 @@ def test_missing_label_colour_can_be_read(
     html = _convert(_design(kind, node, band=band, card=card), _KINDS[kind], gradients)
     button = _buttons(html)["Go"]
     surface = _surface_colour(button)
+    assert ("linear-gradient" in html) is bool(gradients), "precondition: the gradient's place"
     assert is_readable(label, [surface]), f"precondition: {label} on {surface}"
     _assert_unfilled(button, label=label, outline=None)
 
 
+@pytest.mark.parametrize("label", ["#ff8a65", "#ffa500"])
 @pytest.mark.parametrize("kind", _KINDS)
-def test_weak_design_label_stays_the_designs(kind: str) -> None:
-    """A label that is only weak on its surface (2.3:1) is the brand's choice."""
+def test_weak_design_label_stays_the_designs(kind: str, label: str) -> None:
+    """A label that is only weak on its surface (2.3:1, 1.97:1) is the brand's choice."""
     html = _convert(
-        _design(kind, _unfilled_node("b", "Go", text_color="#FF8A65"), band=_WHITE), _KINDS[kind]
+        _design(kind, _unfilled_node("b", "Go", text_color=label), band=_WHITE), _KINDS[kind]
     )
-    _assert_unfilled(_buttons(html)["Go"], label="#ff8a65", outline=None)
+    _assert_unfilled(_buttons(html)["Go"], label=label, outline=None)
 
 
 def _assert_visible(button: _Button) -> None:
@@ -354,6 +358,8 @@ def _assert_visible(button: _Button) -> None:
         pytest.param("cta-pair", "AB", None, None, _DARK, [], id="pair-missing-labels"),
         pytest.param("text-block", "A", "#000000", _DARK, _WHITE, [], id="text-card-not-painted"),
         pytest.param("cta-button", "A", "#000000", _DARK, _WHITE, [], id="cta-card-not-painted"),
+        pytest.param("text-block", "A", "#000000", "#333333", _WHITE, [], id="text-on-dark-grey"),
+        pytest.param("cta-button", "A", "#000000", "#333333", _WHITE, [], id="cta-on-dark-grey"),
         pytest.param("cta-button", "A", None, None, None, _BLACK_PAGE, id="dark-page"),
     ],
 )
@@ -571,10 +577,15 @@ def test_paint_elsewhere_does_not_count_as_the_buttons_fill() -> None:
     # The converter reads the loose rectangle as an image, hence the article card.
     [("column", "column-layout-2", _BLUE), ("text", "article-card", "#e84e0f")],
 )
-def test_rectangle_behind_the_button_is_its_fill(kind: str, slug: str, colour: str) -> None:
+@pytest.mark.parametrize(
+    ("x", "y", "width", "height"), [(0, 0, 200, 48), (5, 2, 190, 44)], ids=["same-box", "inset"]
+)
+def test_rectangle_behind_the_button_is_its_fill(
+    kind: str, slug: str, colour: str, x: float, y: float, width: float, height: float
+) -> None:
     """T8: the rectangle and the button frame lie on each other in the same parent."""
-    button = dataclasses.replace(_unfilled_node("b", "Go", text_color=None), x=40, y=260)
-    node = _beside(button, _box("rect", 200, 48, x=40, y=260))
+    button = _unfilled_node("b", "Go", text_color=None, width=width, height=height)
+    node = _beside(dataclasses.replace(button, x=x, y=y), _box("rect", 200, 48, x=0, y=0))
     _assert_keeps_fill(_buttons(_convert(_design(kind, node), slug))["Go"], colour)
 
 

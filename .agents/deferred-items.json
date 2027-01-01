@@ -1211,7 +1211,7 @@
       "severity": "speculative",
       "introduced": "2027-01-01",
       "introduced_commit": "785f944c",
-      "summary": "_has_no_fill counts a painted frame around the button as its fill when the two boxes match within 0.9. An outlined button in a white frame of about its own size therefore keeps today's fill, and a small unpainted frame inside a padded painted one renders transparent. No corpus case has either shape.",
+      "summary": "_has_no_fill counts a painted frame around the button as its fill when the two boxes match within 0.9. An outlined button in a white frame of about its own size therefore keeps today's fill, and a small unpainted frame inside a padded painted one, or in front of a clearly larger rectangle, renders transparent. So does one whose rectangle sits beside its parent, not beside itself. No corpus case has either shape.",
       "code_refs": [
         "app/design_sync/figma/layout_analyzer.py (_has_no_fill, _paints_box_of, _SAME_BOX_RATIO)"
       ],

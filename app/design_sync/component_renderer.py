@@ -353,9 +353,9 @@ _DARK_BACKGROUND_RULE_RE = re.compile(
     r"([^{}]+)\{\s*background-color:\s*(#[0-9a-fA-F]{3,6}|rgba\(0,\s*0,\s*0\b)[^;{}]*!important"
 )
 _BACKGROUND_DECL_RE = re.compile(r"(?<![-\w])background(?:-color)?\s*:\s*(#[0-9a-fA-F]{3,6}\b)?")
-# Below this a label is as good as invisible. Above it the design's own colour stays,
-# also where it is under the 3:1 that ``is_readable`` asks.
-_MIN_VISIBLE_CONTRAST = 2.0
+# Below this a label is as good as invisible: black on #333333 has 1.66. Above it the
+# design's own colour stays, such as orange #ffa500 on white with 1.97.
+_MIN_VISIBLE_CONTRAST = 1.7
 _RULE_CLASS_RE = re.compile(r"\.([\w-]+)\s*(?:,|$)")
 _CLASS_ATTR_RE = re.compile(r'\bclass="([^"]*)"')
 _TAG_STRIP_RE = re.compile(r"<[^>]+>")
@@ -425,9 +425,11 @@ def _surface_behind(scan: str, end: int, repaints: dict[str, str]) -> str | None
     """
     for box in _open_tags(scan, _BOX_TAG_RE, 0, end):
         tag = box.group(0)
-        if "background-image" in tag:
-            return None  # the image covers the colour
+        if "background-image" in tag and "url(" in tag:
+            return None
         classes = m.group(1).split() if (m := _CLASS_ATTR_RE.search(tag)) else []
+        if "background-image" in tag:
+            classes = []  # a gradient covers the repainted colour and looks like its own
         if repaint := next((repaints[name] for name in classes if name in repaints), None):
             return repaint
         if own := _BACKGROUND_DECL_RE.search(tag):
