@@ -124,6 +124,33 @@ CE-16's gains on case 10 (`2833:1176` +0.0161, `2833:1197` +0.0075) are still no
 
 **#598 stamp (2026-12-24, branch commit `45553391`).** Case 5 only, from the check run on that commit (`FROM=`), which passed on the old baseline. Stacked links with icons render as one table row per link instead of one hidden centred row. Observed: 5 `2833:1660` 0.8871 to 0.9886; every other case 5 section +0.0000. Case 10's CE-16 gains above are still not stamped.
 
+**#431 stamp (2026-12-31, branch commit `7286a1c8`).** Cases 6, 9 and reframe. Design text styles now reach event-card and col-icon cells; event-card takes the band colour; col-icon takes the section's colour and padding. The check run on that commit failed on one section, reframe `2833:1566`, a drop Linards accepted on 31 Dec 2026 (the reframe card's #F1F4F9 fill, which would carry the now design-styled text, belongs to #438).
+
+- **No `FROM=`.** The baseline still named the Playwright 1.63.0 image: #625 moved `uv.lock` to 1.66.1 without a stamp, and `restamp --from` refuses a scores file from another image. The stamp rendered the three cases again in the 1.66.1 image; its scores equal the check run's for all three (observed). The baseline's `environment` is now 1.66.1.
+- **Cases 5, 7, 8 and 10 keep their scores.** In the 1.66.1 check run, 5 and 7 equal the baseline exactly, 8 differs by +0.0001 on one section, and 10 differs only by the CE-16 gains named above, still not stamped (observed).
+- **Every section that moves** in the three re-stamped cases (observed; "main" is the gate on `c8677753` in the same image):
+
+| Case | Section | Stamped | `main` | New | Why |
+|---|---|---|---|---|---|
+| 6 | `2833:1445` | 0.5660 | 0.5658 | 0.8527 | target: the event card takes the band colour and the design's text styles |
+| 6 | `2833:1425` | 0.9910 | 0.9870 | 0.9870 | earlier change, never stamped |
+| 6 | `2833:1442` | 0.8609 | 0.8610 | 0.8610 | earlier change, never stamped |
+| 9 | `2833:2109` | 0.3147 | 0.3147 | 0.9442 | target: col-icon shows its band colour, padding and text style |
+| 9 | `2833:2132` | 0.8738 | 0.8742 | 0.8733 | outline button gains its 2px border |
+| 9 | `2833:2074` | 0.8352 | 0.9988 | 0.9988 | earlier change, never stamped |
+| 9 | `2833:2079` | 0.9964 | 0.9956 | 0.9956 | earlier change, never stamped |
+| 9 | `2833:2085` | 0.9095 | 0.9092 | 0.9092 | earlier change, never stamped |
+| 9 | `2833:2089` | 0.9452 | 0.9447 | 0.9447 | earlier change, never stamped |
+| 9 | `2833:2117` | 0.8798 | 0.8939 | 0.8939 | earlier change, never stamped |
+| reframe | `2833:1566` | 0.9404 | 0.9430 | 0.9323 | accepted drop: text now design-styled on a white card; the #F1F4F9 card fill is #438 |
+| reframe | `2833:1577` | 0.9399 | 0.9690 | 0.9774 | HTML unchanged; moves with the event card above it, which is 8px taller |
+| reframe | `2833:1582` | 0.9381 | 0.9381 | 0.9368 | HTML unchanged, as above |
+| reframe | `2833:1597` | 0.9796 | 0.9965 | 0.9900 | HTML unchanged, as above; likely the crop rounding described in `docs/o1-spike.md` |
+| reframe | `2833:1492` | 0.9647 | 0.9896 | 0.9896 | earlier change, never stamped |
+| reframe | `2833:1561` | 0.9765 | 0.9797 | 0.9797 | earlier change, never stamped |
+
+The sections holding reframe's two buttons (`2833:1553`, `2833:1589`) take the design's unequal corners and move by −0.0002 each.
+
 ## Adding a case (CE-3, CE-5)
 
 1. Commit `data/debug/<case>/structure.json`, `tokens.json` and `manifest.yaml`. `structure.json` needs exactly one page holding one root frame, with a position and a width; anything else raises `GateError`. In the manifest, `figma_file` is the Figma file key that `scripts/export-case-assets.py` fetches assets from (without it the script uses the Email Love file). A held-out case sets `held_out: true`, and the export then refuses to run without `figma_file`.

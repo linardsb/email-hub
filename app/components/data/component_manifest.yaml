@@ -645,7 +645,7 @@ components:
 
   - slug: col-icon
     name: Column Icon
-    description: "Two-column layout with icon-sized imagery (244px columns)."
+    description: "Two-column layout with icon-sized imagery (columns up to 244px)."
     category: structure
     compatibility: full
     slot_definitions:

@@ -413,3 +413,24 @@ In the template table, a template listed only against held-out cases is one the 
 | 7 | 14 | td | _image_* | 2833:2066 | border-top-left-radius | 6px | 0px | plumbing |
 | 7 | 14 | td | _image_* | 2833:2066 | border-bottom-left-radius | 6px | 0px | plumbing |
 | 7 | 14 | td | _body | 2833:2062 | line-height | 22px | 21px | plumbing |
+
+## 11. Re-count after #431 (2026-12-31)
+
+`uv run python scripts/style_override_census.py` on `main` @ `c8677753` and again with #431's change on top. Counts are observed from those two runs.
+
+| | `c8677753` | with #431 |
+|---|---|---|
+| Overrides emitted | 982 | 914 |
+| No-op | 536 | 416 |
+| Lost | 76 | 23 |
+
+- **76, not 82, on `c8677753`:** #598 sends the stacked link list that was read as a `navigation-bar` to its own rows, so that template's 6 losses are gone.
+- **#431 recovers the 53 losses in templates and in the `_cta` step:** `event-card` 36, `cta-button` 8, `col-icon` 7, `article-card` 2.
+  - Each design text in an `event-card` or `col-icon` slot now has its own cell carrying the text's node id, and its `_text_<node_id>` styles land there. No `data-role` attribute was added: a role would carry only the first text's values.
+  - The `_cta` step inserts the border and per-corner radius properties as well as replacing them.
+  - 68 fewer overrides are emitted: the per-node styles now follow the cells the fills create, so styles for texts with no cell of their own are no longer emitted.
+- **The 23 left are excluded from #431 by Linards (28 Dec 2026).** They are in HTML the matcher builds:
+  - 16 image corners in `_column_image_row` (`column-layout-2/3/4`);
+  - 6 image corners in `_card_image_row` (`td`, case 7);
+  - 1 line height in `_card_text_row` (`td`, case 7: 21px against 22px).
+- Section 10 above lists the rows as they were on 2026-12-24.
