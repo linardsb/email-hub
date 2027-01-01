@@ -27,6 +27,7 @@ from app.design_sync.sibling_detector import RepeatingGroup
 logger = get_logger(__name__)
 
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
+_BR_RE = re.compile(r"(?:<br ?/?>)+")
 
 # Hex color pattern for validation
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -170,7 +171,7 @@ def _paired_image_slot_id(
 def _fill_to_slot_value(fill: SlotFill, section: EmailSection) -> SlotValue | None:
     """Convert a single SlotFill to its typed SlotValue."""
     if fill.slot_type == "text":
-        text = _HTML_TAG_RE.sub("", fill.value).strip()
+        text = _HTML_TAG_RE.sub("", _BR_RE.sub(" ", fill.value)).strip()
         if not text:
             # F2: an empty fill (e.g. the blanked social-icons ``social_label``)
             # can't be a TextSlot (``min_length=1``). Skip it (return None) rather

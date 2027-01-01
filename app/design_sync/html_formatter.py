@@ -144,6 +144,8 @@ def format_email_html(html: str, indent_size: int = 2) -> str:
         if not stripped:
             if token:
                 prev_raw = token
+                if inline_parts is not None and "\n" not in token:
+                    inline_parts.append(" ")
             continue
         touches = prev_flow and prev_raw[-1:] not in _ASCII_WS and token[:1] not in _ASCII_WS
         prev_raw = token
@@ -191,7 +193,7 @@ def format_email_html(html: str, indent_size: int = 2) -> str:
                     inline_depth += 1
                 inline_parts.append(stripped)
             else:
-                inline_parts.append(stripped)
+                inline_parts.append(_keep_edge_space(token, stripped))
             continue
 
         # ── DOCTYPE ───────────────────────────────────────────────────
@@ -280,6 +282,14 @@ def format_email_html(html: str, indent_size: int = 2) -> str:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _keep_edge_space(token: str, stripped: str) -> str:
+    """``stripped`` with one space kept where ``token`` has a same-line space at an edge."""
+    lead, _, tail = token.partition(stripped)
+    before = " " if lead and "\n" not in lead else ""
+    after = " " if tail and "\n" not in tail else ""
+    return f"{before}{stripped}{after}"
 
 
 def _pad(level: int, size: int) -> str:

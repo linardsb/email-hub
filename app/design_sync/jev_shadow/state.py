@@ -258,7 +258,7 @@ def _text_style(node: DesignNode) -> tuple[str, str]:
     for run in node.style_runs:
         for i in range(run.start, min(run.end, len(text))):
             sizes[i] = run.font_size or node.font_size
-            bold[i] = run.bold
+            bold[i] = run.bold if run.font_weight is None else run.font_weight >= _BOLD_MIN
     [(size, _count)] = Counter(sizes).most_common(1)
     weight = "bold" if all(bold) else "partly bold" if any(bold) else "regular"
     return _NEUTRAL_SIZES[_text_size_bucket(size)], weight
