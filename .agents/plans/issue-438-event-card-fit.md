@@ -74,6 +74,8 @@
 | `phase-53g-g3-template-cta-padding-uncovered` | carry forward | Template button padding is not touched |
 | `phase-53g-g5-pill-white-on-light-latent` | carry forward | Label colour is not touched |
 | `ce-9-c6-mobile-page-overflow` | carry forward | Exists before and after |
+| `issue-438-dateline-teaser-becomes-event-card` | new | A bare date still makes an event card; the card has no image slot |
+| `issue-438-labelled-places-in-phone-hidden-link-bar` | new | The link bar hides on phones |
 
 ## Tests (`app/design_sync/tests/test_event_card_fit.py`, written by a separate agent)
 | # | Design | Expected |

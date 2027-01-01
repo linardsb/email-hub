@@ -1808,6 +1808,36 @@
       "symptom_if_broken": "In the case 9 baseline the text after 'The task:' is bold and the copyright sign is larger than the line it starts. In the reframe baseline the texts after 'Time:' and 'Location:' are bold. New syncs are not affected.",
       "closes_when": "The cases are pulled from Figma again and re-synced (needs a FIGMA_TOKEN), and the baselines show 2833:2116, 2833:1574 and 2833:1576 in two weights.",
       "notes": "Do not add the fields to structure.json by hand. test_weight_family_and_letter_spacing_survive_to_the_span and test_runs_hold_the_characters_they_hold_in_figma (app/design_sync/tests/test_style_runs.py) cover both on raw Figma nodes."
+    },
+    {
+      "id": "issue-438-dateline-teaser-becomes-event-card",
+      "phase": "issue-438",
+      "title": "A bare date on its own line makes an article teaser an event card",
+      "status": "deferred",
+      "severity": "speculative",
+      "introduced": "2027-01-01",
+      "introduced_commit": "fe2d75ed",
+      "summary": "_event_detail cannot tell a dateline from an event's date, so a teaser with a small image and a line such as 'June 12' becomes an event card. The card has no image slot and a fixed order (name, date, place, description), so the image is lost and the texts can change places. The old rule did this for month-first dates; a day-first date ('23 October') used to keep its image. No corpus case has the shape.",
+      "code_refs": [
+        "app/design_sync/component_matcher.py (_event_detail, _score_extended_candidates, _fills_event_card)"
+      ],
+      "symptom_if_broken": "An article teaser with a dateline renders without its image, or with its date moved under the title.",
+      "closes_when": "A dated section with an image keeps the image and the design's order, or the event card gains an image slot."
+    },
+    {
+      "id": "issue-438-labelled-places-in-phone-hidden-link-bar",
+      "phase": "issue-438",
+      "title": "Three labelled places beside two small icons become a link bar phones hide",
+      "status": "deferred",
+      "severity": "speculative",
+      "introduced": "2027-01-01",
+      "introduced_commit": "fe2d75ed",
+      "summary": "Two small icons with three short texts that hold no digit, such as 'Where: The Shard', match navigation-bar. That template's row has the class 'hide', so phones do not show it. The old keyword rule made the section an event card. _drops_copy counts a short text as copy only when it has a figure in it. No corpus case has the shape.",
+      "code_refs": [
+        "app/design_sync/component_matcher.py (_drops_copy, _score_candidates)"
+      ],
+      "symptom_if_broken": "A section with icons and short labelled lines is in the HTML but missing on phones.",
+      "closes_when": "Short labelled lines beside icons render in a row phones show."
     }
   ],
   "tooling_followups": [
