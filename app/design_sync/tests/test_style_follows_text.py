@@ -453,10 +453,7 @@ def test_padded_col_icon_fits_its_container() -> None:
         EmailSectionType.CONTENT,
         "s-icon",
         "Icon",
-        texts=[
-            _text("t-one", "Fast setup.", 16, 600, "#f9f9f9"),
-            _text("t-two", "Light pack.", 16, 600, "#f9f9f9"),
-        ],
+        texts=[_text("t-one", "Fast setup.", 16, 600, "#f9f9f9")],
         images=[ImagePlaceholder("i-icon", "Icon", width=40, height=40)],
         container_bg="#2B2B2B",
         padding_top=22,

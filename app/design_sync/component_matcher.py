@@ -141,33 +141,31 @@ def match_section(
 
     slug, confidence = _match_by_type(section)
 
-    # CE-8: a peeled image + caption column that the type match sends to a
-    # background-image seed renders as an <img> cell in the generic
-    # single-cell seed instead; other slugs (article-card, logo-header) stay.
+    single_cell: list[SlotFill] | None = None
     if slug in _BG_IMAGE_SLUGS and _is_image_caption_column(section):
-        fills = _fills_image_caption_column(section, image_urls)
+        # CE-8: a peeled image + caption column that the type match sends to a
+        # background-image seed renders as an <img> cell in the generic
+        # single-cell seed instead; other slugs (article-card, logo-header) stay.
+        single_cell = _fills_image_caption_column(section, image_urls)
+    elif slug == "navigation-bar" and _is_stacked_link_list(section):
+        # #598: links stacked one per row with small icons are matched as a
+        # navigation bar (one centred row, hidden on phones); the design's rows
+        # say they are a list, so they render as one row per link instead.
+        single_cell = _fills_stacked_link_list(section, image_urls)
+    elif slug == "col-icon" and not _fits_col_icon(section):
+        # #438: the icon grid drops what it has no slot for, so a callout with
+        # more than an icon and its label renders as one stacked column.
+        single_cell = _fills_icon_callout(section, image_urls)
+    if single_cell is not None:
         return ComponentMatch(
             section_idx=idx,
             section=section,
             component_slug="td",
-            slot_fills=fills,
-            token_overrides=_build_token_overrides(section, gradients=gradients, fills=fills),
+            slot_fills=single_cell,
+            token_overrides=_build_token_overrides(section, gradients=gradients, fills=single_cell),
             spacing_after=section.spacing_after,
         )
 
-    # #598: links stacked one per row with small icons are matched as a
-    # navigation bar (one centred row, hidden on phones); the design's rows
-    # say they are a list, so they render as one row per link instead.
-    if slug == "navigation-bar" and _is_stacked_link_list(section):
-        fills = _fills_stacked_link_list(section, image_urls)
-        return ComponentMatch(
-            section_idx=idx,
-            section=section,
-            component_slug="td",
-            slot_fills=fills,
-            token_overrides=_build_token_overrides(section, gradients=gradients, fills=fills),
-            spacing_after=section.spacing_after,
-        )
     fills = _build_slot_fills(
         slug, section, container_width, image_urls=image_urls, design_system=design_system
     )
@@ -274,6 +272,9 @@ async def match_section_with_vlm_fallback(
         return match
     if new_slug in _BG_IMAGE_SLUGS and section.peel_row_id is not None:
         # CE-8: a background-image seed never fits one column of a peeled row.
+        return match
+    if new_slug == "col-icon" and not _fits_col_icon(section):
+        # #438: the icon grid would drop the content it has no slot for.
         return match
     fills = _build_slot_fills(
         new_slug, section, container_width, image_urls=image_urls, design_system=design_system
@@ -1388,6 +1389,7 @@ def _build_column_fill_html(
     *,
     image_urls: dict[str, str] | None = None,
     row_of: Mapping[str, int] | None = None,
+    image_align: str | None = None,
 ) -> str:
     """Build structured semantic HTML for a column group (G-REF-5).
 
@@ -1404,7 +1406,9 @@ def _build_column_fill_html(
         if isinstance(element, list):
             rows.append(_spec_minitable_row(element, image_urls))
         elif isinstance(element, ImagePlaceholder):
-            rows.append(_column_image_row(element, image_urls, column_width=group.width))
+            rows.append(
+                _column_image_row(element, image_urls, column_width=group.width, align=image_align)
+            )
         elif isinstance(element, ColumnDivider):
             row = _column_divider_row(element)
             if row:
@@ -2474,6 +2478,41 @@ def _fills_category_nav(
     return fills
 
 
+def _fits_col_icon(section: EmailSection) -> bool:
+    """Whether ``col-icon`` can hold all of the section: two icons, a label each, no button."""
+    return (
+        not section.buttons
+        and len(section.images) <= 2
+        and len(_tile_labels(section)) <= len(section.images)
+    )
+
+
+def _fills_icon_callout(section: EmailSection, image_urls: dict[str, str] | None) -> list[SlotFill]:
+    """Fill the ``td`` seed's ``content`` slot with a callout's whole content (#438).
+
+    One column in the design's reading order (``content_rows``), each text and
+    button in its own style, the icon aligned like the first text.
+    ``slot_type="attr"`` (CE-9): the tree bridge keeps it as an ``HtmlSlot``.
+    """
+    column = ColumnGroup(
+        column_idx=1,
+        node_id=section.node_id,
+        node_name=section.node_name,
+        texts=section.texts,
+        images=section.images,
+        buttons=section.buttons,
+        width=section.width,
+        content_order=tuple(_row_index(section.content_rows)),
+    )
+    align = next((t.text_align.lower() for t in _tile_labels(section) if t.text_align), None)
+    content = _build_column_fill_html(
+        column,
+        image_urls=image_urls,
+        image_align=align if align in ("center", "right") else None,
+    )
+    return [SlotFill("content", content, slot_type="attr")]
+
+
 def _fills_col_icon(
     section: EmailSection,
     _cw: int,
@@ -2488,7 +2527,8 @@ def _fills_col_icon(
     emits ``heading``/``body``) left all four unfilled by construction, so
     slate's grid leaked ``fakeimg.pl`` placeholders + "Feature icon" alts. Fill
     each column's icon (real src + derived alt) and heading from the section's
-    images/texts; unfilled ``icon_N_url`` imgs are dropped by
+    images and real texts (``_tile_labels``, as :func:`_fits_col_icon` counts
+    them); unfilled ``icon_N_url`` imgs are dropped by
     ``_strip_placeholder_urls``, and unfilled ``heading_N`` cells blank via the
     post-fill text pass. Each heading fill records its text's id, so the text's
     own style lands on its cell (#431).
@@ -2505,7 +2545,7 @@ def _fills_col_icon(
                 attr_overrides=overrides,
             )
         )
-    for i, text in enumerate(section.texts[:2], start=1):
+    for i, text in enumerate(_tile_labels(section)[:2], start=1):
         fills.append(
             SlotFill(
                 f"heading_{i}", _safe_text(text.content), attr_overrides=_text_node_id_attrs(text)

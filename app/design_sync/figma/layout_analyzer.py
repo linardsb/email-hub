@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import re
 import statistics
 from collections.abc import Sequence
@@ -209,8 +210,11 @@ class ContentRow:
     """One visual row of a section's content, from Figma geometry (#598).
 
     ``node_ids`` are the text, image and button ids whose boxes overlap
-    vertically within one column, left to right; ``y`` and ``height`` are the
-    row's design box (top of its highest item to bottom of its lowest).
+    vertically within one column, left to right, with items stacked beside a
+    taller one top to bottom; ``y`` and ``height`` are the row's design box
+    (top of its highest item to bottom of its lowest). A column's only image,
+    beside a whole stack of lines, counts as level with the first or last of
+    them (``_y_beside_stack``).
     """
 
     node_ids: tuple[str, ...]
@@ -2156,6 +2160,67 @@ def _compute_content_roles(
 ROW_OVERLAP_PX = 1.0
 
 
+def _split_on_axis(
+    ids: list[str], box: dict[str, tuple[float, float, float, float]], axis: int
+) -> list[list[str]]:
+    """Group ids whose boxes overlap by more than ``ROW_OVERLAP_PX`` on one axis.
+
+    ``box`` is (left, top, right, bottom); ``axis`` is 0 for x, 1 for y.
+    """
+    groups: list[list[str]] = []
+    edge = 0.0
+    for i in sorted(ids, key=lambda i: (box[i][axis], box[i][1 - axis])):
+        if groups and box[i][axis] < edge - ROW_OVERLAP_PX:
+            groups[-1].append(i)
+            edge = max(edge, box[i][axis + 2])
+        else:
+            groups.append([i])
+            edge = box[i][axis + 2]
+    return groups
+
+
+def _y_beside_stack(
+    image_id: str,
+    part: list[str],
+    box: dict[str, tuple[float, float, float, float]],
+    path: dict[str, tuple[str, ...]],
+) -> float | None:
+    """The y an image beside a whole stack of lines is read at, else ``None``.
+
+    Level with the stack's first line when the image is on its left, with its
+    last when on its right, so it never reads as part of a middle line it only
+    happens to overlap. The stack is what shares the image's nearest frame: an
+    image in a row frame stays with that row. Lines with no frame of their own
+    count as one stack only when the image is centred on them.
+    """
+    shared = {
+        o: sum(
+            1
+            for _ in itertools.takewhile(
+                lambda p: p[0] == p[1], zip(path[image_id], path[o], strict=False)
+            )
+        )
+        for o in part
+        if o != image_id
+    }
+    nearest = max(shared.values(), default=0)
+    stack = [o for o, depth in shared.items() if depth == nearest]
+    if len(_split_on_axis(stack, box, 1)) < 2:
+        return None
+    left, top, right, bottom = box[image_id]
+    stack_top = min(box[o][1] for o in stack)
+    stack_bottom = max(box[o][3] for o in stack)
+    on_left = right <= min(box[o][0] for o in stack) + ROW_OVERLAP_PX
+    on_right = left >= max(box[o][2] for o in stack) - ROW_OVERLAP_PX
+    if not (on_left or on_right) or top >= stack_bottom or bottom <= stack_top:
+        return None
+    one_frame = len({path[o][: nearest + 1] for o in stack}) == 1
+    centred = abs((top + bottom) - (stack_top + stack_bottom)) / 2 <= ROW_OVERLAP_PX
+    if not (one_frame or centred):
+        return None
+    return stack_top if on_left else stack_bottom - (bottom - top)
+
+
 def _content_rows(
     node: DesignNode,
     texts: list[TextBlock],
@@ -2169,23 +2234,28 @@ def _content_rows(
     image in one column would otherwise fold the other column's rows into one),
     and items in no group form one more partition. Within a partition, items
     sorted by y join the current band while they start above its bottom by more
-    than ``ROW_OVERLAP_PX``. Returns ``()`` when any item lacks geometry: the
-    fact is unknown, and readers fall back to their pre-#598 behaviour.
+    than ``ROW_OVERLAP_PX``; the same split on x, then on y, orders the items
+    of one row. Returns ``()`` when any item lacks geometry: the fact is
+    unknown, and readers fall back to their pre-#598 behaviour.
     """
     ids = [t.node_id for t in texts] + [i.node_id for i in images] + [b.node_id for b in buttons]
     nodes: dict[str, DesignNode] = {}
-    stack = [node]
+    path: dict[str, tuple[str, ...]] = {}
+    stack: list[tuple[DesignNode, tuple[str, ...]]] = [(node, ())]
     while stack:
-        current = stack.pop()
+        current, above = stack.pop()
         nodes[current.id] = current
-        stack.extend(current.children)
-    # id -> (x, top, bottom)
-    box: dict[str, tuple[float, float, float]] = {}
+        path[current.id] = (*above, current.id)
+        stack.extend((child, path[current.id]) for child in current.children)
+    # id -> (left, top, right, bottom)
+    box: dict[str, tuple[float, float, float, float]] = {}
     for i in ids:
         n = nodes.get(i)
         if n is None or n.y is None or n.height is None:
             return ()
-        box[i] = (n.x if n.x is not None else 0.0, n.y, n.y + n.height)
+        x = n.x if n.x is not None else 0.0
+        width = n.width if n.width is not None else 0.0
+        box[i] = (x, n.y, x + width, n.y + n.height)
 
     claimed: set[str] = set()
     partitions: list[list[str]] = []
@@ -2197,25 +2267,30 @@ def _content_rows(
         partitions.append(part)
     partitions.append([i for i in ids if i not in claimed])
 
-    bands: list[list[str]] = []
+    image_ids = {i.node_id for i in images}
     for part in partitions:
-        band: list[str] = []
-        band_bottom = 0.0
-        for i in sorted(part, key=lambda i: (box[i][1], box[i][0])):
-            if band and box[i][1] < band_bottom - ROW_OVERLAP_PX:
-                band.append(i)
-                band_bottom = max(band_bottom, box[i][2])
-            else:
-                band = [i]
-                bands.append(band)
-                band_bottom = box[i][2]
+        # Several images are a list with one per line, not one beside them all.
+        part_images = [i for i in part if i in image_ids]
+        if len(part_images) == 1:
+            i = part_images[0]
+            y = _y_beside_stack(i, part, box, path)
+            if y is not None:
+                left, top, right, bottom = box[i]
+                box[i] = (left, y, right, y + bottom - top)
+
     rows = [
         ContentRow(
-            node_ids=tuple(sorted(band, key=lambda i: (box[i][0], box[i][1]))),
+            node_ids=tuple(
+                i
+                for column in _split_on_axis(band, box, 0)
+                for line in _split_on_axis(column, box, 1)
+                for i in sorted(line, key=lambda i: (box[i][0], box[i][1]))
+            ),
             y=min(box[i][1] for i in band),
-            height=max(box[i][2] for i in band) - min(box[i][1] for i in band),
+            height=max(box[i][3] for i in band) - min(box[i][1] for i in band),
         )
-        for band in bands
+        for part in partitions
+        for band in _split_on_axis(part, box, 1)
     ]
     rows.sort(key=lambda r: (r.y, box[r.node_ids[0]][0]))
     return tuple(rows)

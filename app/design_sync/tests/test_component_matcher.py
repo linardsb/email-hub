@@ -1672,14 +1672,22 @@ class TestClassificationImprovements:
     # ── col-icon detector ──
 
     def test_icon_image_matches_col_icon(self) -> None:
-        """1 img 40x40 + 2 texts -> col-icon (not article-card)."""
+        """1 img 40x40 + 1 text -> col-icon (not article-card)."""
         s = _make_section(
-            texts=[_text("Feature title", is_heading=True), _text("Description")],
+            texts=[_text("Feature title", is_heading=True)],
             images=[_image(w=40, h=40)],
         )
         m = match_section(s, 0)
         assert m.component_slug == "col-icon"
         assert m.confidence == 0.92
+
+    def test_icon_with_more_than_a_label_goes_to_td(self) -> None:
+        """1 img 40x40 + heading + body -> td: col-icon holds one text per icon (#438)."""
+        s = _make_section(
+            texts=[_text("Feature title", is_heading=True), _text("Description")],
+            images=[_image(w=40, h=40)],
+        )
+        assert match_section(s, 0).component_slug == "td"
 
     def test_large_image_still_article_card(self) -> None:
         """1 img 300x200 + 2 texts -> article-card (not col-icon)."""
