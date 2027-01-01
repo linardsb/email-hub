@@ -213,7 +213,7 @@ class ContentRow:
     taller one top to bottom; ``y`` and ``height`` are the row's design box
     (top of its highest item to bottom of its lowest). A callout's icon or
     button standing beside its texts counts as level with the first or last of
-    them (``_line_beside``).
+    them (``_box_to_read``).
     """
 
     node_ids: tuple[str, ...]
@@ -2187,40 +2187,42 @@ def _split_on_axis(
     return groups
 
 
-def _line_beside(
+def _box_to_read(
     item: str,
     texts: list[TextBlock],
     buttons: list[ButtonElement],
     box: dict[str, _Box],
     frames: dict[str, frozenset[str]],
-) -> _Box | None:
-    """The line an icon or button beside a callout's content is read with, else ``None``.
+) -> _Box:
+    """Where a callout's icon or button is read: level with a line it stands beside, else its box.
 
-    Wholly left of the block's texts that is the first one, wholly right of them
-    the last, so it never comes between two lines because it happens to be level
-    with one. The block is the texts and buttons in its nearest shared frame: an
-    icon in a row frame stays with that row. Below the last text it must be beside
-    the buttons too: an icon above a button is not beside anything. A block with
-    no text is read by its buttons.
+    Wholly left of the block's texts it is level with the first one, wholly right
+    of them with the last, and no taller than that line, so it never comes between
+    two lines because it happens to be level with one. The block is the texts and
+    buttons in its nearest shared frame: an icon in a row frame stays with that
+    row. Below the last text it must stand beside the next button too: an icon
+    above a button is not beside anything. A block with no text is read by its
+    buttons.
     """
     text_ids = [t.node_id for t in texts]
     others = [*text_ids, *(b.node_id for b in buttons if b.node_id != item)]
     shared = {i: len(frames[item] & frames[i]) for i in others}
     nearest = max(shared.values(), default=0)
     block = [i for i in others if shared[i] == nearest]
-    if len(block) < 2:
-        return None
-    lines = [box[i] for i in block if i in text_ids] or [box[i] for i in block]
     left, top, right, bottom = box[item]
+    not_above = [box[i] for i in block if box[i][3] > top]
+    if len(block) < 2 or not not_above:
+        return box[item]
+    lines = [box[i] for i in block if i in text_ids] or [box[i] for i in block]
     first, last = min(lines, key=lambda b: b[1]), max(lines, key=lambda b: b[3])
-    if top >= max(box[i][3] for i in block) or bottom <= first[1]:
-        return None
-    beside = lines if top < last[3] else [box[i] for i in block]
+    if bottom <= first[1]:
+        return box[item]
+    beside = lines if top < last[3] else [*lines, min(not_above, key=lambda b: b[1])]
     if right <= min(b[0] for b in beside) + ROW_OVERLAP_PX:
-        return first
+        return (left, first[1], right, min(first[1] + bottom - top, first[3]))
     if left >= max(b[2] for b in beside) - ROW_OVERLAP_PX:
-        return last
-    return None
+        return (left, max(last[3] - bottom + top, last[1]), right, last[3])
+    return box[item]
 
 
 def _content_rows(
@@ -2269,9 +2271,7 @@ def _content_rows(
     )
     if is_callout:
         for i in [images[0].node_id, *(b.node_id for b in buttons if len(buttons) == 1)]:
-            line = _line_beside(i, texts, buttons, box, frames)
-            if line is not None:  # its own height could reach the next line
-                box[i] = (box[i][0], line[1], box[i][2], line[3])
+            box[i] = _box_to_read(i, texts, buttons, box, frames)
 
     claimed: set[str] = set()
     partitions: list[list[str]] = []

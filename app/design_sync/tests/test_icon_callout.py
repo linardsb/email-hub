@@ -497,12 +497,47 @@ def test_icon_centred_on_texts_and_buttons_is_read_with_the_texts(
             [_HEADING, _BUTTON, _ICON, _BUTTON_2],
             id="icon-between-buttons",
         ),
+        pytest.param(
+            [
+                _icon(26),
+                _text(_HEADING, 0, x=58, w=500),
+                _button(_BUTTON, 36, x=58),
+                _button(_BUTTON_2, 90),
+            ],
+            [_ICON, _HEADING, _BUTTON, _BUTTON_2],
+            id="icon-left-second-button-under-it",
+        ),
+        pytest.param(
+            [
+                _text(_HEADING, 0, w=400),
+                _icon(26, x=540),
+                _button(_BUTTON, 36),
+                _button(_BUTTON_2, 90, w=552),
+            ],
+            [_HEADING, _ICON, _BUTTON, _BUTTON_2],
+            id="icon-right-second-button-under-it",
+        ),
+        pytest.param(
+            [_icon(x=60), _button(_BUTTON, 34, w=100), _text(_HEADING, 10, x=150, w=400, h=60)],
+            [_ICON, _BUTTON, _HEADING],
+            id="icon-over-button-left-of-text",
+        ),
+        pytest.param(
+            [
+                _text(_HEADING, 0, w=380, h=48),
+                _text(_BODY, 60, w=380, h=48),
+                _button(_BUTTON, 10, x=500, w=70),
+                _icon(70, x=500),
+            ],
+            [_HEADING, _BODY, _BUTTON, _ICON],
+            id="button-over-icon-right-of-texts",
+        ),
     ],
 )
-def test_button_under_an_icon_left_of_the_texts_is_read_in_its_place(
+def test_icon_and_the_buttons_around_it_are_each_read_in_their_place(
     children: list[DesignNode], expected: list[str]
 ) -> None:
-    """A button under the icon follows the texts beside it; an icon below the text follows it."""
+    """An icon and the buttons around it are each read in their own place among the texts."""
     _assert_stacked(_convert(_column(children)), expected)
 
 
