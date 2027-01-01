@@ -269,7 +269,8 @@ def _linked_text(**overrides: object) -> TextBlock:
 def test_column_row_renders_link_run_in_node_colour() -> None:
     row = _column_text_row(_linked_text(), is_heading=False)
     assert (
-        f'<a href="{_LINK_URL}" style="color: #112233; text-decoration: underline;">blog</a>' in row
+        f'<a href="{_LINK_URL}" class="text-run" '
+        'style="color: #112233; text-decoration: underline;">blog</a>' in row
     )
     assert row.count("<br />") == _multiline_to_br(_LINKED_BODY).count("<br />") == 2
 
@@ -288,7 +289,7 @@ def test_footer_text_runs_keep_their_defaults() -> None:
 
 
 def test_styled_text_runs_render_each_run_property() -> None:
-    """``styled`` (the DSL path) keeps what the default drops on a run without a link."""
+    """Weight, style, decoration, colour and size land on the run's own element."""
     text = _styled_text(
         content="bold red link",
         style_runs=(
@@ -297,11 +298,7 @@ def test_styled_text_runs_render_each_run_property() -> None:
             StyleRun(start=9, end=13, bold=True, link_url=_LINK_URL),
         ),
     )
-    assert "<span" not in _render_text_runs(text)
-
-    bold, red, link = lxml_html.fragment_fromstring(
-        _render_text_runs(text, styled=True), create_parent="div"
-    )
+    bold, red, link = lxml_html.fragment_fromstring(_render_text_runs(text), create_parent="div")
     assert [e.text for e in (bold, red, link)] == ["bold", "red", "link"]
     styles = [e.get("style", "").lower() for e in (bold, red, link)]
     for css in ("font-weight: bold", "font-style: italic", "line-through"):
@@ -430,6 +427,6 @@ def test_convert_document_keeps_column_text_link(monkeypatch: pytest.MonkeyPatch
     html = DesignConverterService().convert_document(_two_column_document()).html
     assert _LINKED_BODY in seen  # routed through _column_text_row
     assert (
-        f'<a href="{_LINK_URL}" style="color: #224466; text-decoration: underline;">blog</a>'
-        in html
+        f'<a href="{_LINK_URL}" class="text-run" '
+        'style="color: #224466; text-decoration: underline;">blog</a>' in html
     )

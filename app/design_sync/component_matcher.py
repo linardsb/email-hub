@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, TypeGuard
 
 from app.core.logging import get_logger
 from app.design_sync.figma.layout_analyzer import (
+    CALLOUT_MAX_TEXTS,
     ROW_OVERLAP_PX,
     ButtonElement,
     ColumnDivider,
@@ -145,33 +146,31 @@ def match_section(
     slug, confidence = _match_by_type(section)
     section = _with_readable_labels(section, slug, gradients)
 
-    # CE-8: a peeled image + caption column that the type match sends to a
-    # background-image seed renders as an <img> cell in the generic
-    # single-cell seed instead; other slugs (article-card, logo-header) stay.
+    single_cell: list[SlotFill] | None = None
     if slug in _BG_IMAGE_SLUGS and _is_image_caption_column(section):
-        fills = _fills_image_caption_column(section, image_urls)
+        # CE-8: a peeled image + caption column that the type match sends to a
+        # background-image seed renders as an <img> cell in the generic
+        # single-cell seed instead; other slugs (article-card, logo-header) stay.
+        single_cell = _fills_image_caption_column(section, image_urls)
+    elif slug == "navigation-bar" and _is_stacked_link_list(section):
+        # #598: links stacked one per row with small icons are matched as a
+        # navigation bar (one centred row, hidden on phones); the design's rows
+        # say they are a list, so they render as one row per link instead.
+        single_cell = _fills_stacked_link_list(section, image_urls)
+    elif slug == "col-icon" and not _fits_col_icon(section):
+        # #438: the icon grid drops what it has no slot for, so a callout with
+        # more than an icon and its label renders as one stacked column.
+        single_cell = _fills_icon_callout(section, image_urls)
+    if single_cell is not None:
         return ComponentMatch(
             section_idx=idx,
             section=section,
             component_slug="td",
-            slot_fills=fills,
-            token_overrides=_build_token_overrides(section, gradients=gradients, fills=fills),
+            slot_fills=single_cell,
+            token_overrides=_build_token_overrides(section, gradients=gradients, fills=single_cell),
             spacing_after=section.spacing_after,
         )
 
-    # #598: links stacked one per row with small icons are matched as a
-    # navigation bar (one centred row, hidden on phones); the design's rows
-    # say they are a list, so they render as one row per link instead.
-    if slug == "navigation-bar" and _is_stacked_link_list(section):
-        fills = _fills_stacked_link_list(section, image_urls)
-        return ComponentMatch(
-            section_idx=idx,
-            section=section,
-            component_slug="td",
-            slot_fills=fills,
-            token_overrides=_build_token_overrides(section, gradients=gradients, fills=fills),
-            spacing_after=section.spacing_after,
-        )
     fills = _build_slot_fills(
         slug, section, container_width, image_urls=image_urls, design_system=design_system
     )
@@ -278,6 +277,9 @@ async def match_section_with_vlm_fallback(
         return match
     if new_slug in _BG_IMAGE_SLUGS and section.peel_row_id is not None:
         # CE-8: a background-image seed never fits one column of a peeled row.
+        return match
+    if new_slug == "col-icon" and not _fits_col_icon(section):
+        # #438: the icon grid would drop the content it has no slot for.
         return match
     section = _with_readable_labels(section, new_slug, gradients)
     fills = _build_slot_fills(
@@ -561,8 +563,9 @@ def _score_extended_candidates(
             if keyword_hits >= 2:
                 candidates.append(("event-card", 0.83))
 
-    # col-icon: small icon image + short text group (icon-driven content block)
-    if len(images) == 1 and has_texts and 1 <= len(texts) <= 3:
+    # col-icon: one small icon + up to ``CALLOUT_MAX_TEXTS`` texts, with at least one text
+    # or button. ``match_section`` sends what the template cannot hold to ``td``.
+    if len(images) == 1 and len(texts) <= CALLOUT_MAX_TEXTS and (has_texts or section.buttons):
         img = images[0]
         is_icon_sized = (
             img.width is not None
@@ -731,6 +734,13 @@ def _multiline_to_br(text: str) -> str:
     return _LINE_SEP_RE.sub("<br />", html.escape(text, quote=False))
 
 
+def _text_html(text: TextBlock) -> str:
+    """Inner HTML of a design text in a cell: its style runs, links and typed line breaks."""
+    return _render_text_runs(
+        text, link_fallback=_safe_color(text.text_color), collapse_breaks=False
+    )
+
+
 def _headings_from_groups(groups: list[ContentGroup]) -> list[TextBlock]:
     """Collect heading texts from content groups."""
     result: list[TextBlock] = []
@@ -760,6 +770,19 @@ _PLACEHOLDER_PATTERNS = re.compile(
 def _is_placeholder(text: str) -> bool:
     """Check if text looks like placeholder/template text."""
     return bool(_PLACEHOLDER_PATTERNS.search(text))
+
+
+def _is_sample_copy(text: str) -> bool:
+    """Blank, nothing but a sample phrase, or opening with "lorem ipsum".
+
+    Real copy may contain a sample phrase further in (#438).
+    """
+    text = text.strip()
+    return (
+        not text
+        or text.lower().startswith("lorem ipsum")
+        or _PLACEHOLDER_PATTERNS.fullmatch(text) is not None
+    )
 
 
 _HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}){1,2}$")
@@ -851,8 +874,8 @@ def _column_text_style(text: TextBlock, *, is_heading: bool, padding: str) -> tu
     decls.append(f"color:{_safe_color(text.text_color)}")
 
     # line-height — design value as round(px), else unitless 1.3/1.5 default.
-    if text.line_height is not None:
-        decls.append(f"line-height:{round(text.line_height)}px")
+    if text.cell_line_height is not None:
+        decls.append(f"line-height:{round(text.cell_line_height)}px")
     else:
         decls.append(f"line-height:{'1.3' if is_heading else '1.5'}")
 
@@ -878,13 +901,7 @@ def _column_text_style(text: TextBlock, *, is_heading: bool, padding: str) -> tu
 
     decls.append("mso-line-height-rule:exactly")
     style = ";".join(decls) + ";"
-    if any(r.link_url for r in text.style_runs):
-        inner = _render_text_runs(
-            text, link_fallback=_safe_color(text.text_color), collapse_breaks=False
-        )
-    else:
-        inner = _multiline_to_br(text.content)
-    return style, inner
+    return style, _text_html(text)
 
 
 def _cta_label_typography(btn: ButtonElement) -> str:
@@ -1373,8 +1390,8 @@ def _spec_label_style(text: TextBlock) -> str:
     if text.font_weight is not None:
         decls.append(f"font-weight:{text.font_weight}")
     decls.append(f"color:{_safe_color(text.text_color)}")
-    if text.line_height is not None:
-        decls.append(f"line-height:{round(text.line_height)}px")
+    if text.cell_line_height is not None:
+        decls.append(f"line-height:{round(text.cell_line_height)}px")
     decls.append("mso-line-height-rule:exactly")
     return ";".join(decls) + ";"
 
@@ -1382,8 +1399,8 @@ def _spec_label_style(text: TextBlock) -> str:
 def _spec_minitable_row(pairs: list[_SpecPair], image_urls: dict[str, str] | None) -> str:
     """Render a spec run as ONE centered horizontal ``[icon | value/label]`` row (51.4).
 
-    Each pair is an icon cell (native width) + a value/label cell (stacked via
-    :func:`_multiline_to_br`, design typography), in a content-width nested table
+    Each pair is an icon cell (native width) + a value/label cell (from
+    :func:`_text_html`, design typography), in a content-width nested table
     centered inside the column — so the row reads ``[icon] 617/Pieces  [icon]
     +260/Insiders`` like the design instead of four stacked full-width rows.
     """
@@ -1395,8 +1412,7 @@ def _spec_minitable_row(pairs: list[_SpecPair], image_urls: dict[str, str] | Non
             f'font-size:0;line-height:0;">{_spec_icon_img(icon, image_urls)}</td>'
         )
         cells.append(
-            f'<td valign="middle" style="{_spec_label_style(label)}">'
-            f"{_multiline_to_br(label.content)}</td>"
+            f'<td valign="middle" style="{_spec_label_style(label)}">{_text_html(label)}</td>'
         )
     inner = (
         '<table role="presentation" cellpadding="0" cellspacing="0" border="0" '
@@ -1523,9 +1539,9 @@ def _icon_label_gap(section: EmailSection, labels: list[TextBlock]) -> int:
     img = section.images[0]
     if section.height is None or img.height is None:
         return 0
-    if any(t.line_height is None for t in labels):
+    if any(t.cell_line_height is None for t in labels):
         return 0
-    used = img.height + sum(t.line_height for t in labels if t.line_height is not None)
+    used = img.height + sum(t.cell_line_height for t in labels if t.cell_line_height is not None)
     return max(0, round(section.height - used))
 
 
@@ -1879,13 +1895,13 @@ def _card_image_row(img: ImagePlaceholder, image_urls: dict[str, str] | None, pa
 
 
 def _card_text_row(text: TextBlock, bg: str) -> str:
-    r"""One text row inside a card (full inline font props; ``\n`` -> ``<br>``)."""
-    content = _safe_text(text.content).replace("\n", "<br />")
+    """One text row inside a card (full inline font props)."""
+    content = _text_html(text)
     # font-family: design family + its category fallback stack, else Arial's
     # (mirrors _column_text_row). font_stack strips unsafe characters.
     ff = font_stack(text.font_family or "Arial")
     fs = int(text.font_size) if text.font_size else 14
-    lh = int(text.line_height) if text.line_height else 19
+    lh = int(text.cell_line_height) if text.cell_line_height else 19
     fw = text.font_weight if text.font_weight is not None else 600
     tc = _safe_color(text.text_color, "#000000")
     # bgcolor ATTR (not inline background-color) — see render_card_table docstring.
@@ -1925,7 +1941,7 @@ def _fills_preheader(
 ) -> list[SlotFill]:
     fills: list[SlotFill] = []
     if section.texts:
-        fills.append(SlotFill("preheader_text", _safe_text(section.texts[0].content)))
+        fills.append(SlotFill("preheader_text", _text_html(section.texts[0])))
     return fills
 
 
@@ -2009,9 +2025,9 @@ def _fills_hero(
         headings = _headings_from_groups(groups)
         bodies = _bodies_from_groups(groups)
         if headings:
-            fills.append(SlotFill("headline", _safe_text(headings[0].content)))
+            fills.append(SlotFill("headline", _text_html(headings[0])))
         if bodies:
-            fills.append(SlotFill("subtext", _safe_text(bodies[0].content)))
+            fills.append(SlotFill("subtext", _text_html(bodies[0])))
     else:
         heading = _first_heading(section.texts)
         # RC-F6: a subtext preceding the headline in source order is an eyebrow —
@@ -2024,13 +2040,13 @@ def _fills_hero(
             fills.append(
                 SlotFill(
                     "headline",
-                    _safe_text(heading.content),
+                    _text_html(heading),
                     stacked_before=_pre_heading_rows_html(pre_heading),
                 )
             )
         body = next((b for b in _body_texts(section.texts) if b.node_id not in pre_ids), None)
         if body:
-            fills.append(SlotFill("subtext", _safe_text(body.content)))
+            fills.append(SlotFill("subtext", _text_html(body)))
     # CTA — F4a (RC-F4): emit even without a button so the empty fills blank the
     # seed's "Learn More" placeholder (the B8 empty-fill discipline); the
     # renderer's CTA prune arm then drops the now-empty anchor rather than
@@ -2141,8 +2157,8 @@ def _paragraph_gap(text: TextBlock) -> int:
     the line-height in effect at the break — approximate it from the node's
     own metrics, falling back to a conventional paragraph gap.
     """
-    if text.line_height:
-        return round(text.line_height)
+    if text.cell_line_height:
+        return round(text.cell_line_height)
     if text.font_size:
         return round(text.font_size * 1.2)
     return 16
@@ -2167,7 +2183,7 @@ def _per_node_body_html(texts: list[TextBlock], *, cell_class: str = "") -> str:
         rows.append(
             f'<tr><td data-node-id="{node}" {cls}'
             f'style="{pad}mso-line-height-rule:exactly;">'
-            f"{_safe_text(text.content)}</td></tr>"
+            f"{_text_html(text)}</td></tr>"
         )
     return (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">'
@@ -2193,7 +2209,7 @@ def _pre_heading_rows_html(texts: list[TextBlock]) -> str:
             f'<tr><td data-node-id="{node}" '
             f'style="padding-bottom:{_paragraph_gap(text)}px;'
             f'mso-line-height-rule:exactly;">'
-            f"{_safe_text(text.content)}</td></tr>"
+            f"{_text_html(text)}</td></tr>"
         )
     return "".join(rows)
 
@@ -2216,14 +2232,14 @@ def _fills_text_block(
     if groups:
         all_headings = _headings_from_groups(groups)
         if all_headings:
-            fills.append(SlotFill("heading", _safe_text(all_headings[0].content)))
+            fills.append(SlotFill("heading", _text_html(all_headings[0])))
     else:
         heading = _first_heading(section.texts)
         if heading:
-            fills.append(SlotFill("heading", _safe_text(heading.content), stacked_before=pre_rows))
+            fills.append(SlotFill("heading", _text_html(heading), stacked_before=pre_rows))
         elif section.texts and not _body_texts(section.texts):
             # All texts are headings — use first as heading, rest as body
-            fills.append(SlotFill("heading", _safe_text(section.texts[0].content)))
+            fills.append(SlotFill("heading", _text_html(section.texts[0])))
 
     # Body slot carries only the post-heading body texts; the pre-heading
     # eyebrows are spliced above the heading (pre_rows) instead.
@@ -2235,9 +2251,7 @@ def _fills_text_block(
             # body's typography (last-write-wins on the shared _body class).
             fills.append(SlotFill("body", _per_node_body_html(body_blocks)))
         else:
-            fills.append(
-                SlotFill("body", "<br><br>".join(_safe_text(b.content) for b in body_blocks))
-            )
+            fills.append(SlotFill("body", "<br><br>".join(_text_html(b) for b in body_blocks)))
 
     # Append CTA button HTML to body slot (text-block has no dedicated CTA slot).
     # Emit *every* button, not just buttons[0]: a content section can carry a
@@ -2358,17 +2372,17 @@ def _fills_article_card(
         headings = _headings_from_groups(groups)
         bodies = _bodies_from_groups(groups)
         if headings:
-            fills.append(SlotFill("heading", _safe_text(headings[0].content)))
+            fills.append(SlotFill("heading", _text_html(headings[0])))
         if bodies:
-            body_parts = [_safe_text(b.content) for b in bodies]
+            body_parts = [_text_html(b) for b in bodies]
             fills.append(SlotFill("body_text", "<br><br>".join(body_parts)))
     else:
         heading = _first_heading(section.texts)
         if heading:
-            fills.append(SlotFill("heading", _safe_text(heading.content)))
+            fills.append(SlotFill("heading", _text_html(heading)))
         bodies = _body_texts(section.texts)
         if bodies:
-            body_parts = [_safe_text(b.content) for b in bodies if not _is_placeholder(b.content)]
+            body_parts = [_text_html(b) for b in bodies if not _is_placeholder(b.content)]
             if body_parts:
                 fills.append(SlotFill("body_text", "<br><br>".join(body_parts)))
     if section.buttons:
@@ -2475,10 +2489,10 @@ def _fills_product_grid(
             )
         heading = _first_heading(group.texts)
         if heading:
-            fills.append(SlotFill(f"product_{i}_title", _safe_text(heading.content)))
+            fills.append(SlotFill(f"product_{i}_title", _text_html(heading)))
         body = _body_texts(group.texts)
         if body:
-            fills.append(SlotFill(f"product_{i}_desc", _safe_text(body[0].content)))
+            fills.append(SlotFill(f"product_{i}_desc", _text_html(body[0])))
         if group.buttons:
             fills.append(SlotFill(f"product_{i}_cta", _safe_text(group.buttons[0].text)))
     return fills
@@ -2492,8 +2506,52 @@ def _fills_category_nav(
     """Fill category-nav: map short texts to nav_item slots."""
     fills: list[SlotFill] = []
     for i, text in enumerate(section.texts[:6], 1):
-        fills.append(SlotFill(f"nav_item_{i}", _safe_text(text.content)))
+        fills.append(SlotFill(f"nav_item_{i}", _text_html(text)))
     return fills
+
+
+def _fits_col_icon(section: EmailSection) -> bool:
+    """Whether ``col-icon`` can hold all of the section: two icons, a label each, no button."""
+    labels = [t for t in section.texts if not _is_sample_copy(t.content)]
+    return not section.buttons and len(section.images) <= 2 and len(labels) <= len(section.images)
+
+
+def _fills_icon_callout(section: EmailSection, image_urls: dict[str, str] | None) -> list[SlotFill]:
+    """Fill the ``td`` seed's ``content`` slot with a callout's whole content (#438).
+
+    One row per icon, text and button in the design's reading order
+    (``content_rows``), each in its own style, the icon aligned like the content
+    under it. Every text is shown: unlike the shared column builder, no copy is
+    dropped for containing a sample phrase. ``slot_type="attr"`` (CE-9): the tree
+    bridge keeps it as an ``HtmlSlot``.
+    """
+    aligns = [*(t.text_align for t in section.texts), *(b.align for b in section.buttons)]
+    align = next((a.lower() for a in aligns if a), "left")
+    column = ColumnGroup(
+        column_idx=1,
+        node_id=section.node_id,
+        node_name=section.node_name,
+        texts=section.texts,
+        images=section.images,
+        buttons=section.buttons,
+        content_order=tuple(_row_index(section.content_rows)),
+    )
+    rows: list[str] = []
+    for element in _ordered_column_elements(column):
+        if isinstance(element, ImagePlaceholder):
+            rows.append(
+                _column_image_row(
+                    element,
+                    image_urls,
+                    column_width=section.width,
+                    align=align if align in ("center", "right") else "left",
+                )
+            )
+        elif isinstance(element, TextBlock):
+            rows.append(_column_text_row(element, is_heading=element.is_heading))
+        elif isinstance(element, ButtonElement):
+            rows.append(_column_cta_row(element, column_width=section.width))
+    return [SlotFill("content", _wrap_column_table(rows), slot_type="attr")]
 
 
 def _fills_col_icon(
@@ -2510,7 +2568,8 @@ def _fills_col_icon(
     emits ``heading``/``body``) left all four unfilled by construction, so
     slate's grid leaked ``fakeimg.pl`` placeholders + "Feature icon" alts. Fill
     each column's icon (real src + derived alt) and heading from the section's
-    images/texts; unfilled ``icon_N_url`` imgs are dropped by
+    images and texts, real texts (as :func:`_fits_col_icon` counts them) before
+    sample ones; unfilled ``icon_N_url`` imgs are dropped by
     ``_strip_placeholder_urls``, and unfilled ``heading_N`` cells blank via the
     post-fill text pass. Each heading fill records its text's id, so the text's
     own style lands on its cell (#431).
@@ -2527,11 +2586,10 @@ def _fills_col_icon(
                 attr_overrides=overrides,
             )
         )
-    for i, text in enumerate(section.texts[:2], start=1):
+    texts = sorted(section.texts, key=lambda t: _is_sample_copy(t.content))
+    for i, text in enumerate(texts[:2], start=1):
         fills.append(
-            SlotFill(
-                f"heading_{i}", _safe_text(text.content), attr_overrides=_text_node_id_attrs(text)
-            )
+            SlotFill(f"heading_{i}", _text_html(text), attr_overrides=_text_node_id_attrs(text))
         )
     return fills
 
@@ -2696,12 +2754,27 @@ def _run_decoration(run: StyleRun) -> str:
 
 
 def _run_font_css(run: StyleRun) -> str:
-    """A run's weight, style and size as CSS declarations, or ``""``."""
-    decls = ["font-weight: bold;"] if run.bold else []
+    """A run's family, weight, style, size and letter-spacing as CSS, or ``""``.
+
+    ``bold=False`` without a weight writes nothing: stored runs from before the
+    weight field cannot tell "regular" from "same as the text around it".
+
+    A sized run has its own line height: with the cell's, inherited in pixels, it
+    would stick out of the line around it and push the text below down.
+    """
+    decls: list[str] = []
+    if run.font_family:
+        decls.append(f"font-family: {font_stack(run.font_family)};")
+    if run.font_weight is not None:
+        decls.append(f"font-weight: {run.font_weight};")
+    elif run.bold:
+        decls.append("font-weight: bold;")
     if run.italic:
         decls.append("font-style: italic;")
     if run.font_size is not None:
-        decls.append(f"font-size: {round(run.font_size)}px;")
+        decls.append(f"font-size: {round(run.font_size)}px; line-height: 1;")
+    if run.letter_spacing is not None:
+        decls.append(f"letter-spacing: {run.letter_spacing:.2f}px;")
     return " ".join(decls)
 
 
@@ -2720,27 +2793,26 @@ def _render_text_runs(
     *,
     link_fallback: str = "#0066cc",
     collapse_breaks: bool = True,
-    styled: bool = False,
 ) -> str:
-    """Render a footer or column TEXT node, emitting ``<a>`` links from its style runs.
+    """Render a TEXT node's characters with its style runs: the inline HTML of its cell.
 
     Walks :attr:`TextBlock.style_runs` in ``start`` order, slicing
-    ``content[start:end]`` and wrapping runs that carry a ``link_url`` in an
-    anchor styled with the run's colour + underline (falling back to the node
-    colour, then to ``link_fallback``). Hard line breaks are converted to
-    ``<br />`` via :func:`_multiline_to_br`; a break landing at a link boundary
-    is hoisted outside the anchor. Adjacent breaks are collapsed to one when
-    ``collapse_breaks`` is set, and always for a node with no runs. Offsets index
-    the raw characters while ``content`` is stripped, so indices are clamped and
-    overlapping/backward runs are skipped defensively.
+    ``content[start:end]``. A run's visible properties go on an ``<a>`` when it
+    carries a ``link_url`` (coloured like the run, else the node, else
+    ``link_fallback``), else on a ``<span>``; a run without any stays plain text.
+    A run element that declares a colour has class ``text-run``, which the
+    dark-mode rules recolour with its cell.
 
-    ``styled`` (the DSL path) also renders a run's bold, italic, underline,
-    strikethrough, colour and size: on the link itself, else on a ``<span>``.
+    Hard line breaks become ``<br />`` via :func:`_multiline_to_br`; one at the
+    edge of a run is moved outside its element. ``collapse_breaks`` joins
+    adjacent breaks into one. Indices are clamped and overlapping or backward
+    runs are skipped defensively.
     """
     content = text.content
     runs = text.style_runs
     if not runs:
-        return _FOOTER_MULTI_BR_RE.sub(_BR, _multiline_to_br(content))
+        plain = _multiline_to_br(content)
+        return _FOOTER_MULTI_BR_RE.sub(_BR, plain) if collapse_breaks else plain
 
     n = len(content)
     default_color = _safe_color(text.text_color, link_fallback)
@@ -2754,33 +2826,29 @@ def _render_text_runs(
         if cursor < start:
             parts.append(_multiline_to_br(content[cursor:start]))
         segment = _multiline_to_br(content[start:end])
-        if run.link_url:
-            # Hoist leading/trailing breaks out of the anchor so they collapse
-            # with adjacent breaks and the underline never spans a line break.
-            leading = ""
-            while segment.startswith(_BR):
-                leading += _BR
-                segment = segment[len(_BR) :]
-            trailing = ""
-            while segment.endswith(_BR):
-                trailing += _BR
-                segment = segment[: -len(_BR)]
+        # Hoist leading/trailing breaks out of the element so they collapse with
+        # adjacent breaks and an underline never spans a line break.
+        leading = trailing = ""
+        while segment.startswith(_BR):
+            leading += _BR
+            segment = segment[len(_BR) :]
+        while segment.endswith(_BR):
+            trailing += _BR
+            segment = segment[: -len(_BR)]
+        if segment and run.link_url:
             color = _safe_color(run.color_hex, default_color)
-            decoration = "underline" if run.underline else "none"
-            extra = ""
-            if styled:
-                decoration = _run_decoration(run) or "none"
-                font_css = _run_font_css(run)
-                extra = f" {font_css}" if font_css else ""
+            decoration = _run_decoration(run) or "none"
+            font_css = _run_font_css(run)
+            extra = f" {font_css}" if font_css else ""
             href = html.escape(_safe_url(run.link_url), quote=True)
-            parts.append(
-                f'{leading}<a href="{href}" style="color: {color}; '
-                f'text-decoration: {decoration};{extra}">{segment}</a>{trailing}'
+            segment = (
+                f'<a href="{href}" class="text-run" style="color: {color}; '
+                f'text-decoration: {decoration};{extra}">{segment}</a>'
             )
-        elif styled and (css := _run_span_css(run)):
-            parts.append(f'<span style="{css}">{segment}</span>')
-        else:
-            parts.append(segment)
+        elif segment and (css := _run_span_css(run)):
+            cls = ' class="text-run"' if "color:" in css else ""
+            segment = f'<span{cls} style="{css}">{segment}</span>'
+        parts.append(f"{leading}{segment}{trailing}")
         cursor = end
     if cursor < n:
         parts.append(_multiline_to_br(content[cursor:]))
@@ -2795,7 +2863,7 @@ def _footer_editorial_row(text: TextBlock, pad_bottom: int) -> str:
     stack; size ``int`` default 12; weight raw; ``_safe_color``; line-height
     ``round(px)``; align allowlist default centre; letter-spacing skipping
     ``0.0``; transform/decoration allowlist; ``mso-line-height-rule:exactly``)
-    but sources content from :func:`_render_text_runs` (style-run links) and
+    but sources content from :func:`_render_text_runs` (breaks collapsed) and
     takes an explicit ``padding-bottom`` for inter-node spacing.
     """
     decls = [f"padding:0 0 {pad_bottom}px 0"]
@@ -2813,8 +2881,8 @@ def _footer_editorial_row(text: TextBlock, pad_bottom: int) -> str:
 
     decls.append(f"color:{_safe_color(text.text_color)}")
 
-    if text.line_height is not None:
-        decls.append(f"line-height:{round(text.line_height)}px")
+    if text.cell_line_height is not None:
+        decls.append(f"line-height:{round(text.cell_line_height)}px")
     else:
         decls.append("line-height:1.5")
 
@@ -3006,7 +3074,7 @@ def _fills_event_card(
     consumed_ids: set[int] = set()
 
     name_source = _first_heading(texts) or (texts[0] if texts else None)
-    event_name = _safe_text(name_source.content) if name_source else ""
+    event_name = _text_html(name_source) if name_source else ""
     if name_source is not None:
         consumed_ids.add(id(name_source))
     fills.append(
@@ -3022,7 +3090,7 @@ def _fills_event_card(
         )
         if found is not None:
             consumed_ids.add(id(found))
-        value = _safe_text(found.content) if found else ""
+        value = _text_html(found) if found else ""
         fills.append(SlotFill(slot_id, value, attr_overrides=_text_node_id_attrs(found)))
 
     description_parts = [
@@ -3033,7 +3101,7 @@ def _fills_event_card(
     if len(description_parts) == 1:
         [only] = description_parts
         description = SlotFill(
-            "description", _safe_text(only.content), attr_overrides=_text_node_id_attrs(only)
+            "description", _text_html(only), attr_overrides=_text_node_id_attrs(only)
         )
     else:
         # #431: one cell per text, so each keeps its own style; the seed's
@@ -3245,7 +3313,7 @@ def _fills_nav(
         body_texts = [t for t in section.texts if not t.is_heading]
         link_texts = body_texts or section.texts
         for text in link_texts:
-            escaped = _safe_text(text.content)
+            escaped = _multiline_to_br(text.content)
             link_parts.append(
                 f'<a class="navbar-link" href="#" style="color:#333333;'
                 f'text-decoration:none;padding:0 12px;">{escaped}</a>'
@@ -3368,9 +3436,17 @@ def _typography_overrides(
     if weight_text is not None and weight_text.font_weight is not None:
         overrides.append(TokenOverride("font-weight", target, str(weight_text.font_weight)))
 
-    lh_text = _first(lambda t: t.line_height is not None)
-    if lh_text is not None and lh_text.line_height is not None:
-        overrides.append(TokenOverride("line-height", target, f"{round(lh_text.line_height)}px"))
+    lines = [
+        (t.line_height, t.cell_line_height)
+        for t in texts
+        if t.is_heading == is_heading
+        and t.line_height is not None
+        and t.cell_line_height is not None
+    ]
+    if lines:
+        # Texts can share the slot's cell: it also has to fit a later text's larger run.
+        line = max([lines[0][1], *(cell for own, cell in lines if cell > own)])
+        overrides.append(TokenOverride("line-height", target, f"{round(line)}px"))
 
     ls_text = _first(lambda t: t.letter_spacing not in (None, 0.0))
     if ls_text is not None and ls_text.letter_spacing is not None:
@@ -3413,8 +3489,8 @@ def _text_node_overrides(text: TextBlock) -> list[TokenOverride]:
         out.append(TokenOverride("text-align", target, align))
     if text.font_weight is not None:
         out.append(TokenOverride("font-weight", target, str(text.font_weight)))
-    if text.line_height is not None:
-        out.append(TokenOverride("line-height", target, f"{round(text.line_height)}px"))
+    if text.cell_line_height is not None:
+        out.append(TokenOverride("line-height", target, f"{round(text.cell_line_height)}px"))
     if text.letter_spacing is not None and text.letter_spacing != 0.0:
         out.append(TokenOverride("letter-spacing", target, f"{text.letter_spacing:.2f}px"))
     if text.text_transform is not None and text.text_transform.lower() in _ALLOWED_TEXT_TRANSFORM:

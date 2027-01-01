@@ -30,7 +30,7 @@ from pydantic import SecretStr
 
 from app.core.config import get_settings
 from app.design_sync import component_matcher
-from app.design_sync.figma.layout_analyzer import EmailSectionType
+from app.design_sync.figma.layout_analyzer import EmailSection, EmailSectionType, TextBlock
 from app.design_sync.jev_shadow import shadow as shadow_mod
 from app.design_sync.jev_shadow.client import JevClient, JevError
 from app.design_sync.jev_shadow.questions import (
@@ -51,6 +51,7 @@ from app.design_sync.jev_shadow.shadow import (
     RolePlan,
     SectionPlan,
     ShadowRecord,
+    fill_sources,
     index_nodes,
     plan_boundaries,
     plan_o4,
@@ -59,6 +60,7 @@ from app.design_sync.jev_shadow.shadow import (
     run_jev_shadow,
     run_o4_shadow,
 )
+from app.design_sync.protocol import StyleRun
 from app.design_sync.tests.jev_shadow_capture import CapturedCase, capture_case
 from app.design_sync.tests.ladder_harness import load_target_sections
 
@@ -1357,3 +1359,22 @@ def test_o4_documents_state_the_options_and_rule_jev_gets(document: str, line: s
     for name, description in (TEXT_ROLE_OPTIONS | SURFACE_ROLE_OPTIONS).items():
         assert line.format(name=name, description=description) in text
     assert EMPTY_SLOT_RULE in text
+
+
+def test_fill_source_is_found_when_a_run_covers_part_of_a_word() -> None:
+    """A bold run on "VIDEOPOWER" leaves "VIDEOPOWER*" one word for the text match."""
+    content = "Save with VIDEOPOWER* today."
+    run = StyleRun(10, 20, bold=True)
+    section = EmailSection(
+        EmailSectionType.CONTENT,
+        "s-1",
+        "Section",
+        texts=[
+            TextBlock("t-h", "Our offer", is_heading=True),
+            TextBlock("t-b", content, style_runs=(run,)),
+        ],
+    )
+    match = component_matcher.match_section(section, 0)
+    [body] = [fill for fill in match.slot_fills if fill.slot_id == "body"]
+    assert ">VIDEOPOWER</span>*" in body.value, "precondition: the run splits the word"
+    assert fill_sources(body, section) == ("t-b",)

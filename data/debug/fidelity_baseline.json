@@ -110,8 +110,20 @@
   },
   {
    "date": "2027-01-01",
-   "commit": "785f944c",
-   "reason": "issue-438-unfilled-buttons: a button with no fill in the design renders transparent; 5 2833:1629 +0.0095, 6 2833:1445 +0.0325, 9 2833:2132 +0.0061; other sections +0.0000",
+   "commit": "201bc7cf",
+   "reason": "#432 CE-14: style runs on every design text. 9 2833:2089 0.9447->0.9171 accepted by Linards 1 Jan 2027 at 0.9173 (runs now readable, layout fault is #438); 8 2833:2322 0.9072->0.9015 from kept typed line breaks, ruled by Linards the same day; other moved sections listed in docs/fidelity-gate.md",
+   "cases": [
+    "5",
+    "7",
+    "8",
+    "9",
+    "reframe"
+   ]
+  },
+  {
+   "date": "2027-01-01",
+   "commit": "d0c3b936",
+   "reason": "issue-438-unfilled-buttons: a button with no fill in the design renders transparent; 5 2833:1629 +0.0095, 6 2833:1445 +0.0325, 9 2833:2132 +0.0061; other sections +0.0000; scored on the merge of d0c3b936 with main f81bffda",
    "cases": [
     "5",
     "6",
@@ -267,7 +279,7 @@
     },
     "2833:1738": {
      "marker": "section_14",
-     "score": 0.9644,
+     "score": 0.963,
      "design_box": [
       0,
       2342,
@@ -467,7 +479,7 @@
     },
     "2833:1946": {
      "marker": "section_8",
-     "score": 0.8917,
+     "score": 0.8938,
      "design_box": [
       20,
       1547,
@@ -477,7 +489,7 @@
     },
     "2833:1969": {
      "marker": "section_9",
-     "score": 0.8723,
+     "score": 0.8743,
      "design_box": [
       20,
       1795,
@@ -487,7 +499,7 @@
     },
     "2833:1992": {
      "marker": "section_10",
-     "score": 0.8967,
+     "score": 0.8984,
      "design_box": [
       20,
       2042,
@@ -497,7 +509,7 @@
     },
     "2833:2015": {
      "marker": "section_11",
-     "score": 0.9024,
+     "score": 0.9043,
      "design_box": [
       20,
       2290,
@@ -527,7 +539,7 @@
     },
     "2833:2057": {
      "marker": "section_14",
-     "score": 0.8529,
+     "score": 0.854,
      "design_box": [
       80,
       2663,
@@ -537,7 +549,7 @@
     },
     "2833:2067": {
      "marker": "section_15",
-     "score": 0.936,
+     "score": 0.9329,
      "design_box": [
       80,
       3032,
@@ -583,7 +595,7 @@
     },
     "2833:2272": {
      "marker": "section_2",
-     "score": 0.9927,
+     "score": 0.9928,
      "design_box": [
       0,
       836,
@@ -593,7 +605,7 @@
     },
     "2833:2278": {
      "marker": "section_3",
-     "score": 0.9225,
+     "score": 0.9492,
      "design_box": [
       48,
       1101,
@@ -603,7 +615,7 @@
     },
     "2833:2289": {
      "marker": "section_4",
-     "score": 0.8839,
+     "score": 0.9164,
      "design_box": [
       48,
       1205,
@@ -623,7 +635,7 @@
     },
     "2833:2305": {
      "marker": "section_6",
-     "score": 0.9252,
+     "score": 0.9264,
      "design_box": [
       0,
       1942,
@@ -643,7 +655,7 @@
     },
     "2833:2322": {
      "marker": "section_8",
-     "score": 0.9072,
+     "score": 0.9015,
      "design_box": [
       0,
       2934,
@@ -713,7 +725,7 @@
     },
     "2833:2089": {
      "marker": "section_3",
-     "score": 0.9447,
+     "score": 0.9171,
      "design_box": [
       40,
       648,
@@ -723,7 +735,7 @@
     },
     "2833:2109": {
      "marker": "section_4",
-     "score": 0.9442,
+     "score": 0.9469,
      "design_box": [
       40,
       758,
@@ -773,7 +785,7 @@
     },
     "2833:2149": {
      "marker": "section_9",
-     "score": 0.9441,
+     "score": 0.9457,
      "design_box": [
       0,
       1776,
@@ -968,7 +980,7 @@
     },
     "2833:1497": {
      "marker": "section_1",
-     "score": 0.9074,
+     "score": 0.9072,
      "design_box": [
       0,
       419,
@@ -1048,7 +1060,7 @@
     },
     "2833:1566": {
      "marker": "section_9",
-     "score": 0.9323,
+     "score": 0.9321,
      "design_box": [
       0,
       1800,
@@ -1068,7 +1080,7 @@
     },
     "2833:1582": {
      "marker": "section_11",
-     "score": 0.9368,
+     "score": 0.9401,
      "design_box": [
       0,
       2453,
@@ -1098,7 +1110,7 @@
     },
     "2833:1603": {
      "marker": "section_14",
-     "score": 0.7959,
+     "score": 0.811,
      "design_box": [
       32,
       3244,
@@ -1108,7 +1120,7 @@
     },
     "2833:1607": {
      "marker": "section_15",
-     "score": 0.8655,
+     "score": 0.8651,
      "design_box": [
       32,
       3514,

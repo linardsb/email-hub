@@ -874,7 +874,7 @@ def _first_bg_is_overlay_or_cta(html_str: str) -> bool:
     (a) Overlay: the element sits inside a ``<table>`` whose ``style`` holds
     ``background-image`` (still open at the element; MSO comments are scanned
     as markup, their ghost tables carry no background image). (b) CTA chrome:
-    a ``cta-btn`` table, a CTA-slot anchor, or a ``td``/``table`` whose content
+    a ``cta-btn`` table, a painted link, or a ``td``/``table`` whose content
     up to its first ``</td>`` holds a CTA slot and no nested ``<table``. The
     first visible presentation table is the surface itself, never chrome.
     """
@@ -896,7 +896,7 @@ def _first_bg_is_overlay_or_cta(html_str: str) -> bool:
     if surface is not None and surface.start() == m.start():
         return False
     if m.group(1) == "a":
-        return _CTA_SLOT_RE.search(tag) is not None
+        return True
     if m.group(1) == "table" and _CTA_BTN_CLASS_RE.search(tag):
         return True
     close = html_str.find("</td>", tag_end)

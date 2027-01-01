@@ -102,7 +102,7 @@ All values are normalised by the tree builder. The compiler never sees a Figma v
 | Value | Contract | MJML emission |
 |---|---|---|
 | Lengths | `int` px; the builder rounds once with `round()` | `"{n}px"` |
-| Colour | lowercase six-digit `#rrggbb`. Alpha < 1 is blended against the nearest painted ancestor (or body bg) and logged `dsl.alpha_blended` | as is |
+| Colour | lowercase six-digit `#rrggbb`. A container's opacity < 1 is blended against the nearest painted ancestor (or body bg) and logged `dsl.alpha_blended`; a node's own alpha is already blended by the Figma parser | as is |
 | Font stack | `tuple[str, ...]`, non-empty, last item ∈ {`serif`, `sans-serif`, `monospace`}; generic defaults to `sans-serif` when the family is unknown | names with spaces quoted, comma-joined |
 | Sizing | enum `FIXED \| FILL \| HUG`, horizontal axis, from Figma `layoutSizingHorizontal` | see below |
 | Padding | 4-tuple `(top, right, bottom, left)` of int px | `"Tpx Rpx Bpx Lpx"` |

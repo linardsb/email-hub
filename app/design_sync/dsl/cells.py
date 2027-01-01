@@ -24,9 +24,9 @@ from app.design_sync.component_matcher import (
     _cta_padding_css,  # pyright: ignore[reportPrivateUsage]
     _cta_radius_css,  # pyright: ignore[reportPrivateUsage]
     _multiline_to_br,  # pyright: ignore[reportPrivateUsage]
-    _render_text_runs,  # pyright: ignore[reportPrivateUsage]
     _safe_color,  # pyright: ignore[reportPrivateUsage]
     _safe_url,  # pyright: ignore[reportPrivateUsage]
+    _text_html,  # pyright: ignore[reportPrivateUsage]
     _vml_button_spec,  # pyright: ignore[reportPrivateUsage]
 )
 from app.design_sync.dsl.nodes import (
@@ -68,6 +68,7 @@ def text_props(node: TextNode) -> dict[str, str]:
     """CSS typography of a text leaf, for a ``style`` attribute or ``mj-text`` attributes."""
     text = node.text
     heading = node.role is TextRole.HEADING
+    line_height = text.to_text_block().cell_line_height
     size = text.font_size if text.font_size is not None and text.font_size > 0 else 14
     props = {
         "font-family": ", ".join(
@@ -77,8 +78,8 @@ def text_props(node: TextNode) -> dict[str, str]:
         "font-weight": str(text.font_weight) if text.font_weight is not None else "400",
         "color": _safe_color(text.color),
         "line-height": (
-            f"{round(text.line_height)}px"
-            if text.line_height is not None
+            f"{round(line_height)}px"
+            if line_height is not None
             else ("130%" if heading else "150%")
         ),
         "text-align": text.text_align if text.text_align in _ALLOWED_TEXT_ALIGN else "left",
@@ -102,12 +103,7 @@ def text_html(node: TextNode) -> str:
     """Escaped text with its style runs, links and line breaks."""
     text = node.text
     color = _safe_color(text.color)
-    if text.style_runs:
-        inner = _render_text_runs(
-            text.to_text_block(), link_fallback=color, collapse_breaks=False, styled=True
-        )
-    else:
-        inner = _multiline_to_br(text.content)
+    inner = _text_html(text.to_text_block())
     if text.hyperlink and not any(run.link_url for run in text.style_runs):
         href = html.escape(_safe_url(text.hyperlink), quote=True)
         decoration = "none"

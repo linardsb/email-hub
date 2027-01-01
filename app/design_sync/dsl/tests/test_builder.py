@@ -830,8 +830,8 @@ def test_card_on_a_band_is_a_wrapper_around_a_section() -> None:
 def test_opacity_blends_a_fill_with_what_is_behind_it(
     band_fill: str | None, fill: str, expected: str
 ) -> None:
-    column = frame("col", BAND, text("t", (0, 0, 600, 50)), fill_color=fill, opacity=0.2)
-    band = frame("band", BAND, row("row", BAND, column), fill_color=band_fill)
+    column = frame("col", BAND, text("t", (0, 0, 600, 50)), fill_color=fill)
+    band = frame("band", BAND, row("row", BAND, column, opacity=0.2), fill_color=band_fill)
     style = find(tree_of(band), ColumnNode, "col").style
     assert style is not None
     assert style.background_color == expected
@@ -839,10 +839,17 @@ def test_opacity_blends_a_fill_with_what_is_behind_it(
 
 
 def test_opacity_blends_text_colour() -> None:
-    faint = text("t", (0, 0, 600, 50), text_color="#FFFFFF", opacity=0.2)
-    band = frame("band", BAND, faint, fill_color="#000000")
+    white = text("t", (0, 0, 600, 50), text_color="#FFFFFF")
+    band = frame("band", BAND, frame("group", BAND, white, opacity=0.2), fill_color="#000000")
     assert find(tree_of(band), TextNode).text.color == "#333333"
     assert warnings_for(band)["dsl.alpha_blended", "t"] == 1
+
+
+def test_button_opacity_blends_its_label_but_not_its_own_fill() -> None:
+    """The parser blended the fill (red at 50%), not the black label inside the frame."""
+    cta = button("b", (0, 0, 140, 40), fill_color="#FF8080", opacity=0.5)
+    payload = find(tree_of(in_column(cta)), ButtonNode).button
+    assert (payload.fill_color, payload.text_color) == ("#ff8080", "#808080")
 
 
 @pytest.mark.parametrize(

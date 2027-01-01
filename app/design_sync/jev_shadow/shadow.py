@@ -78,6 +78,7 @@ _O3_SLOT_TYPES = frozenset({"text", "image"})
 _O3_ATTR_SUFFIXES = ("_url", "_alt", "_height")
 _NODE_ID_RE = re.compile(r'data-node-id="([^"]+)"')
 _TAG_RE = re.compile(r"<[^>]+>")
+_RUN_TAG_RE = re.compile(r"</?(?:a|span)\b[^>]*>")  # inside a line: no space in their place
 _WS_RE = re.compile(r"\s+")
 
 BUTTON_ICON = "button_icon"
@@ -166,6 +167,7 @@ class BoundaryPlan:
 
 
 def _normalise_text(value: str) -> str:
+    value = _RUN_TAG_RE.sub("", value)
     return _WS_RE.sub(" ", html.unescape(_TAG_RE.sub(" ", value))).strip()
 
 

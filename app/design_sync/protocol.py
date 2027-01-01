@@ -80,7 +80,10 @@ class ExtractedTokens:
 
 @dataclass(frozen=True)
 class StyleRun:
-    """A styled text segment within a TEXT node (bold, italic, color, link)."""
+    """A styled text segment within a TEXT node (bold, italic, color, link).
+
+    ``None`` means the same as the text around it.
+    """
 
     start: int
     end: int
@@ -91,6 +94,9 @@ class StyleRun:
     color_hex: str | None = None
     font_size: float | None = None
     link_url: str | None = None
+    font_family: str | None = None
+    font_weight: int | None = None
+    letter_spacing: float | None = None
 
 
 class DesignNodeType(StrEnum):

@@ -24,7 +24,7 @@ import pytest
 from app.design_sync.jev_shadow import state as state_mod
 from app.design_sync.jev_shadow.shadow import RolePlan, index_nodes, plan_boundaries, plan_o4
 from app.design_sync.jev_shadow.state import SectionState, build_section_state
-from app.design_sync.protocol import DesignNode
+from app.design_sync.protocol import DesignNode, DesignNodeType, StyleRun
 from app.design_sync.tests.jev_shadow_capture import CapturedCase, capture_case
 
 _CASES = ("5", "6", "7", "8", "9", "10")
@@ -235,6 +235,33 @@ def test_role_state_describes_what_is_drawn(
     assert {k: item[k] for k in expected} == expected
     if "words" in expected:
         assert item["text"].endswith("…")
+
+
+@pytest.mark.parametrize(
+    ("node_weight", "bold", "run_weight", "want"),
+    [
+        (400, False, 600, "bold"),
+        (700, False, 400, "regular"),
+        (400, True, None, "bold"),
+        (700, False, None, "regular"),
+    ],
+    ids=["run-600", "run-400", "no-weight-bold", "no-weight-not-bold"],
+)
+def test_text_weight_follows_the_run(
+    node_weight: int, bold: bool, run_weight: int | None, want: str
+) -> None:
+    """A run's numeric weight decides; without one its ``bold`` does."""
+    run = StyleRun(0, 5, bold=bold, font_weight=run_weight)
+    node = DesignNode(
+        id="t-1",
+        name="Text",
+        type=DesignNodeType.TEXT,
+        text_content="Hello",
+        font_size=16.0,
+        font_weight=node_weight,
+        style_runs=(run,),
+    )
+    assert state_mod._text_style(node)[1] == want
 
 
 def test_o3_option_sizes_are_the_drawn_ones(cases: dict[str, CapturedCase]) -> None:

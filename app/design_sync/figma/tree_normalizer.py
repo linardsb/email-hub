@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from app.core.logging import get_logger
-from app.design_sync.protocol import DesignFileStructure, DesignNode, DesignNodeType
+from app.design_sync.protocol import DesignFileStructure, DesignNode, DesignNodeType, StyleRun
 
 logger = get_logger(__name__)
 
@@ -290,10 +290,19 @@ def _merge_contiguous_text(node: DesignNode, ctx: _NormCtx) -> DesignNode:
 
         if len(group) > 1:
             combined_text = "\n".join(g.text_content for g in group if g.text_content)
+            runs: list[StyleRun] = []
+            offset = 0
+            for g in group:
+                if g.text_content:
+                    runs += [
+                        replace(r, start=r.start + offset, end=r.end + offset) for r in g.style_runs
+                    ]
+                    offset += len(g.text_content) + 1
             total_height = sum(g.height if g.height is not None else 0 for g in group)
             merged_node = replace(
                 group[0],
                 text_content=combined_text,
+                style_runs=tuple(runs),
                 height=total_height if total_height > 0 else group[0].height,
             )
             merged.append(merged_node)

@@ -446,6 +446,9 @@ class DocumentStyleRun:
     color_hex: str | None = None
     font_size: float | None = None
     link_url: str | None = None
+    font_family: str | None = None
+    font_weight: int | None = None
+    letter_spacing: float | None = None
 
     def to_json(self) -> dict[str, Any]:
         d: dict[str, Any] = {"start": self.start, "end": self.end}
@@ -463,6 +466,12 @@ class DocumentStyleRun:
             d["font_size"] = self.font_size
         if self.link_url is not None:
             d["link_url"] = self.link_url
+        if self.font_family is not None:
+            d["font_family"] = self.font_family
+        if self.font_weight is not None:
+            d["font_weight"] = self.font_weight
+        if self.letter_spacing is not None:
+            d["letter_spacing"] = self.letter_spacing
         return d
 
     @classmethod
@@ -477,6 +486,9 @@ class DocumentStyleRun:
             color_hex=data.get("color_hex"),
             font_size=data.get("font_size"),
             link_url=data.get("link_url"),
+            font_family=data.get("font_family"),
+            font_weight=data.get("font_weight"),
+            letter_spacing=data.get("letter_spacing"),
         )
 
     @classmethod
@@ -491,6 +503,9 @@ class DocumentStyleRun:
             color_hex=run.color_hex,
             font_size=run.font_size,
             link_url=run.link_url,
+            font_family=run.font_family,
+            font_weight=run.font_weight,
+            letter_spacing=run.letter_spacing,
         )
 
     def to_style_run(self) -> StyleRun:
@@ -504,6 +519,9 @@ class DocumentStyleRun:
             color_hex=self.color_hex,
             font_size=self.font_size,
             link_url=self.link_url,
+            font_family=self.font_family,
+            font_weight=self.font_weight,
+            letter_spacing=self.letter_spacing,
         )
 
 

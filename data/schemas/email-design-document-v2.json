@@ -906,6 +906,28 @@
           ],
           "default": null,
           "maxLength": 2000
+        },
+        "font_family": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "maxLength": 200
+        },
+        "font_weight": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
+        },
+        "letter_spacing": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
         }
       }
     },
