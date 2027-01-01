@@ -157,7 +157,34 @@ def _extract_stroke(
     return None, None
 
 
-def _parse_style_runs(node_data: RawFigmaNode) -> tuple[StyleRun, ...]:
+def _top_solid_hex(fills: list[Any], node_opacity: float, bg_hex: str) -> str | None:
+    """Colour of the topmost visible SOLID fill (Figma lists the bottom one first), or None.
+
+    Its alpha and the node's opacity are blended with ``bg_hex``, the colour behind the node.
+    """
+    for fill in reversed(fills):
+        if not isinstance(fill, dict):
+            continue
+        f_d = cast(dict[str, Any], fill)
+        if f_d.get("type") != "SOLID" or f_d.get("visible") is False:
+            continue
+        c = f_d.get("color", {})
+        if isinstance(c, dict):
+            c_d = cast(dict[str, Any], c)
+            return _rgba_to_hex_with_opacity(
+                float(c_d.get("r", 0)),
+                float(c_d.get("g", 0)),
+                float(c_d.get("b", 0)),
+                fill_alpha=float(c_d.get("a", 1.0)),
+                node_opacity=node_opacity,
+                bg_hex=bg_hex,
+            )
+    return None
+
+
+def _parse_style_runs(
+    node_data: RawFigmaNode, node_opacity: float, bg_hex: str
+) -> tuple[StyleRun, ...]:
     """Parse Figma characterStyleOverrides + styleOverrideTable into StyleRun tuple."""
     overrides_list = node_data.get("characterStyleOverrides", [])
     table_d = node_data.get("styleOverrideTable", {})
@@ -204,23 +231,6 @@ def _parse_style_runs(node_data: RawFigmaNode) -> tuple[StyleRun, ...]:
         italic_name = str(sd.get("fontPostScriptName", ""))
         is_italic = "italic" in italic_name.lower() or sd.get("italic") is True
 
-        color_hex: str | None = None
-        fills_raw = sd.get("fills", [])
-        for fill in fills_raw:
-            if not isinstance(fill, dict):
-                continue
-            f_d = cast(dict[str, Any], fill)
-            if f_d.get("type") == "SOLID" and f_d.get("visible") is not False:
-                c = f_d.get("color")
-                if isinstance(c, dict):
-                    c_d = cast(dict[str, Any], c)
-                    color_hex = _rgba_to_hex(
-                        float(c_d.get("r", 0)),
-                        float(c_d.get("g", 0)),
-                        float(c_d.get("b", 0)),
-                    )
-                break
-
         link_url: str | None = None
         raw_link = sd.get("hyperlink")
         if raw_link:
@@ -238,7 +248,7 @@ def _parse_style_runs(node_data: RawFigmaNode) -> tuple[StyleRun, ...]:
                 italic=is_italic,
                 underline=str(sd.get("textDecoration", "")).upper() == "UNDERLINE",
                 strikethrough=str(sd.get("textDecoration", "")).upper() == "STRIKETHROUGH",
-                color_hex=color_hex,
+                color_hex=_top_solid_hex(sd.get("fills", []), node_opacity, bg_hex),
                 font_size=font_size,
                 link_url=link_url,
                 font_family=ff if isinstance(ff, str) else None,
@@ -519,7 +529,12 @@ class _TextProps(NamedTuple):
     style_runs: tuple[StyleRun, ...]
 
 
-def _parse_text_props(node_data: RawFigmaNode, node_type: DesignNodeType) -> _TextProps:
+def _parse_text_props(
+    node_data: RawFigmaNode,
+    node_type: DesignNodeType,
+    node_opacity: float = 1.0,
+    bg_hex: str = "#FFFFFF",
+) -> _TextProps:
     """Extract text content + typography + alignment + rich-text overrides.
 
     All fields are ``None``/``()`` for non-TEXT nodes. Hyperlink is **not**
@@ -593,7 +608,7 @@ def _parse_text_props(node_data: RawFigmaNode, node_type: DesignNodeType) -> _Te
         text_align = _TEXT_ALIGN_MAP.get(str(sa_d.get("textAlignHorizontal", "")))
 
     # Style runs (rich text overrides)
-    style_runs = _parse_style_runs(node_data)
+    style_runs = _parse_style_runs(node_data, node_opacity, bg_hex)
 
     return _TextProps(
         text_content=text_content,
@@ -712,24 +727,14 @@ def _parse_visual_props(
             if scale_mode is None and isinstance(raw_scale, str) and raw_scale:
                 scale_mode = raw_scale
             continue
-        if fill_type != "SOLID":
-            continue
-        c = fi_d.get("color", {})
-        if isinstance(c, dict):
-            c_d = cast(dict[str, Any], c)
-            hex_val = _rgba_to_hex_with_opacity(
-                float(c_d.get("r", 0)),
-                float(c_d.get("g", 0)),
-                float(c_d.get("b", 0)),
-                fill_alpha=float(c_d.get("a", 1.0)),
-                node_opacity=node_opacity,
-                bg_hex=bg_hex,
-            )
-            if resolved_node_type == DesignNodeType.TEXT:
-                text_color = hex_val
-            else:
-                fill_color = hex_val
-            break
+        if fill_type == "SOLID":
+            break  # it hides the images under it
+
+    solid = _top_solid_hex(raw_fills, node_opacity, bg_hex)
+    if resolved_node_type == DesignNodeType.TEXT:
+        text_color = solid
+    else:
+        fill_color = solid
 
     # Strokes
     stroke_color, stroke_weight = _extract_stroke(node_data, node_opacity, bg_hex=bg_hex)
@@ -1663,7 +1668,7 @@ class FigmaDesignSyncService:
         node_opacity = float(node_data["opacity"]) if "opacity" in node_data else 1.0
 
         layout = _parse_layout_props(node_data, raw_type)
-        text = _parse_text_props(node_data, node_type)
+        text = _parse_text_props(node_data, node_type, node_opacity, bg_hex=parent_bg)
         visual = _parse_visual_props(node_data, node_type, node_opacity, bg_hex=parent_bg)
         node_type = visual.resolved_node_type  # apply IMAGE reclassification
 

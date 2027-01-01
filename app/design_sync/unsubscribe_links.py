@@ -205,7 +205,10 @@ def link_unsubscribe_text(html: str) -> str:
         offset = 0
         for (i, color), (text, shift) in zip(line, rendered, strict=True):
             token = out[i]
-            anchor = f'<a href="{_UNSUB_HREF}" style="color:{color};text-decoration:underline;">'
+            anchor = (  # the class lets dark-mode rules recolour it with the text around it
+                f'<a href="{_UNSUB_HREF}" class="unsub-link" '
+                f'style="color:{color};text-decoration:underline;">'
+            )
             cursor = 0
             parts: list[str] = []
             for m in matches:

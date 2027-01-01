@@ -52,6 +52,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       .textblock-body, .textblock-body > .text-run,
       .artcard-body, .artcard-body > .text-run,
       .hero-subtitle, .hero-subtitle > .text-run { color: #cccccc !important; }
+      .unsub-link { color: inherit !important; }
       .product-price { color: #8ecae6 !important; }
       .cta-btn { background-color: #4895ef !important; }
       .cta-btn a { color: #ffffff !important; }
@@ -81,6 +82,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
       [data-ogsb] .textblock-body, [data-ogsb] .textblock-body > .text-run,
       [data-ogsb] .artcard-body, [data-ogsb] .artcard-body > .text-run,
       [data-ogsc] .hero-subtitle, [data-ogsc] .hero-subtitle > .text-run { color: #cccccc !important; }
+      [data-ogsc] .unsub-link, [data-ogsb] .unsub-link { color: inherit !important; }
       [data-ogsc] .product-price { color: #8ecae6 !important; }
       [data-ogsc] .cta-btn { background-color: #4895ef !important; }
       [data-ogsc] .cta-ghost { border-color: #8ecae6 !important; }
@@ -175,9 +177,9 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                       </tr>
                                       <tr>
                                         <td style="padding:0 0 8px;font-family:Inter, Helvetica, Arial, sans-serif;font-size:12px;font-weight:400;color:#000000;line-height:24px;text-align:left;mso-line-height-rule:exactly;">
-                                          <span class="text-run" style="font-weight: bold; font-size: 20px; color: #F9F9F9;">The Place: </span>
+                                          <span class="text-run" style="font-weight: bold; font-size: 20px; line-height: 1; color: #F9F9F9;">The Place: </span>
                                           <br />
-                                          <span class="text-run" style="font-size: 20px; color: #CFCFCF;">The Nevada desert.</span>
+                                          <span class="text-run" style="font-size: 20px; line-height: 1; color: #CFCFCF;">The Nevada desert.</span>
                                         </td>
                                       </tr>
                                     </table>
@@ -207,9 +209,9 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                       </tr>
                                       <tr>
                                         <td style="padding:0 0 8px;font-family:Inter, Helvetica, Arial, sans-serif;font-size:12px;font-weight:400;color:#000000;line-height:24px;text-align:left;mso-line-height-rule:exactly;">
-                                          <span class="text-run" style="font-weight: bold; font-size: 20px; color: #F9F9F9;">The Temperature: </span>
+                                          <span class="text-run" style="font-weight: bold; font-size: 20px; line-height: 1; color: #F9F9F9;">The Temperature: </span>
                                           <br />
-                                          <span class="text-run" style="font-size: 20px; color: #CFCFCF;">A balmy 116° F.</span>
+                                          <span class="text-run" style="font-size: 20px; line-height: 1; color: #CFCFCF;">A balmy 116° F.</span>
                                         </td>
                                       </tr>
                                     </table>
@@ -449,7 +451,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                                   2716 Daley Drive, Troy, MI 48083
                                   <br />
                                   <br />
-                                  ©<span style="font-size: 14px;"> 2025 Slate Auto. All rights reserved.</span>
+                                  ©<span style="font-size: 14px; line-height: 1;"> 2025 Slate Auto. All rights reserved.</span>
                                 </td>
                               </tr>
                               <tr>
@@ -459,7 +461,7 @@ td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: Inter, Arial, Helvetica, sans-seri
                               </tr>
                               <tr>
                                 <td style="padding:0 0 8px;font-family:Arial, Helvetica, sans-serif;font-size:14px;font-weight:700;color:#F9F9F9;line-height:16px;text-align:center;mso-line-height-rule:exactly;">
-                                  <a href="{{unsubscribeUrl}}" style="color:#F9F9F9;text-decoration:underline;">Unsubscribe</a>
+                                  <a href="{{unsubscribeUrl}}" class="unsub-link" style="color:#F9F9F9;text-decoration:underline;">Unsubscribe</a>
                                 </td>
                               </tr>
                             </table>

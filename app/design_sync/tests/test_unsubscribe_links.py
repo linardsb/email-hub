@@ -153,7 +153,7 @@ class TestMinimalTrees:
         anchors = _unsub_anchors(html)
         assert len(anchors) == 1
         assert anchors[0] == (
-            f'<a href="{_UNSUB_HREF}" style="color:#F9F9F9;text-decoration:underline;">'
+            f'<a href="{_UNSUB_HREF}" class="unsub-link" style="color:#F9F9F9;text-decoration:underline;">'
             "Unsubscribe</a>"
         )
 
@@ -263,7 +263,7 @@ class TestRealCases:
         post = link_unsubscribe_text(pre)
         assert _unsub_anchors(pre) == []
         assert _unsub_anchors(post) == [
-            f'<a href="{_UNSUB_HREF}" style="color:#F9F9F9;text-decoration:underline;">'
+            f'<a href="{_UNSUB_HREF}" class="unsub-link" style="color:#F9F9F9;text-decoration:underline;">'
             "Unsubscribe</a>"
         ]
 
@@ -382,7 +382,10 @@ class TestRealCases:
         cell = re.search(r"<td\b[^>]*>(\s*Unsubscribe\s*)</td>", _pre_pass_html("9"))
         assert cell is not None
         out = link_unsubscribe_text(cell.group(1))
-        assert f'<a href="{_UNSUB_HREF}" style="color:inherit;text-decoration:underline;">' in out
+        assert (
+            f'<a href="{_UNSUB_HREF}" class="unsub-link" style="color:inherit;text-decoration:underline;">'
+            in out
+        )
 
 
 # ── Phrase literal table (plan E8; privacy rows: PR #450 review M1) ──
@@ -488,7 +491,7 @@ def test_privacy_opt_out_does_not_block_wrapping() -> None:
     out = link_unsubscribe_text(html)
     assert ccpa in out
     assert _unsub_anchors(out) == [
-        f'<a href="{_UNSUB_HREF}" style="color:inherit;text-decoration:underline;">Unsubscribe</a>'
+        f'<a href="{_UNSUB_HREF}" class="unsub-link" style="color:inherit;text-decoration:underline;">Unsubscribe</a>'
     ]
 
 
@@ -498,7 +501,7 @@ def test_canonical_ccpa_text_is_not_wrapped() -> None:
     html = "<td>Do Not Sell My Personal Information - Opt Out | Unsubscribe</td>"
     out = link_unsubscribe_text(html)
     assert _unsub_anchors(out) == [
-        f'<a href="{_UNSUB_HREF}" style="color:inherit;text-decoration:underline;">Unsubscribe</a>'
+        f'<a href="{_UNSUB_HREF}" class="unsub-link" style="color:inherit;text-decoration:underline;">Unsubscribe</a>'
     ]
 
 

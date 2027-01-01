@@ -8,8 +8,13 @@ test_parse_real_fixtures.py.
 
 from __future__ import annotations
 
+from typing import Any, cast
+
+import pytest
+
 from app.design_sync.figma.raw_types import RawFigmaNode
 from app.design_sync.figma.service import (
+    FigmaDesignSyncService,
     _parse_layout_props,
     _parse_text_props,
     _parse_visual_props,
@@ -113,6 +118,49 @@ def test_parse_visual_props_reclassifies_vector_with_image_fill() -> None:
     text_out = _parse_visual_props(text_node, DesignNodeType.TEXT, node_opacity=1.0)
     assert text_out.text_color == "#FF0000"
     assert text_out.fill_color is None
+
+
+# ── CE-14 (#432): a run's colour is read like its text's ──
+
+
+def _solid(colour: str, alpha: float = 1.0, *, visible: bool = True) -> dict[str, Any]:
+    r, g, b = (int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    return {"type": "SOLID", "visible": visible, "color": {"r": r, "g": g, "b": b, "a": alpha}}
+
+
+@pytest.mark.parametrize(
+    ("fills", "opacity", "behind", "expected"),
+    [
+        pytest.param([_solid("#000000")], 0.5, "#FFFFFF", "#808080", id="node-opacity"),
+        pytest.param([_solid("#000000", 0.5)], 1.0, "#FFFFFF", "#808080", id="colour-alpha"),
+        pytest.param([_solid("#FF0000", 0.5)], 1.0, "#000000", "#800000", id="dark-parent"),
+        pytest.param(
+            [_solid("#111111"), _solid("#FF0000")], 1.0, "#FFFFFF", "#FF0000", id="topmost"
+        ),
+        pytest.param(
+            [_solid("#111111"), _solid("#FF0000"), _solid("#00FF00", visible=False)],
+            1.0,
+            "#FFFFFF",
+            "#FF0000",
+            id="top-hidden",
+        ),
+    ],
+)
+def test_run_colour_follows_the_rules_of_its_text(
+    fills: list[dict[str, Any]], opacity: float, behind: str, expected: str
+) -> None:
+    raw = {
+        "type": "TEXT",
+        "characters": "Hello",
+        "opacity": opacity,
+        "fills": fills,
+        "characterStyleOverrides": [1, 1],
+        "styleOverrideTable": {"1": {"fills": fills}},
+    }
+    parent = {"type": "FRAME", "fills": [_solid(behind)], "children": [raw]}
+    [text] = FigmaDesignSyncService()._parse_node(cast(RawFigmaNode, parent), 0, None).children
+    [run] = text.style_runs
+    assert (text.text_color, run.color_hex) == (expected, expected)
 
 
 # ── CE-6 (#424): auto-layout child sizing ──

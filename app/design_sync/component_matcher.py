@@ -2674,6 +2674,9 @@ def _run_font_css(run: StyleRun) -> str:
 
     ``bold=False`` without a weight writes nothing: stored runs from before the
     weight field cannot tell "regular" from "same as the text around it".
+
+    A sized run has its own line height: with the cell's, inherited in pixels, it
+    would stick out of the line around it and push the text below down.
     """
     decls: list[str] = []
     if run.font_family:
@@ -2685,7 +2688,7 @@ def _run_font_css(run: StyleRun) -> str:
     if run.italic:
         decls.append("font-style: italic;")
     if run.font_size is not None:
-        decls.append(f"font-size: {round(run.font_size)}px;")
+        decls.append(f"font-size: {round(run.font_size)}px; line-height: 1;")
     if run.letter_spacing is not None:
         decls.append(f"letter-spacing: {run.letter_spacing:.2f}px;")
     return " ".join(decls)

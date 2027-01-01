@@ -204,13 +204,15 @@ class _Builder:
     # ── Values (spec S3) ────────────────────────────────────────
 
     def _color(self, color: str | None, node: DesignNode, ctx: _Ctx) -> str | None:
-        """Lowercase ``#rrggbb``, blended against the nearest paint when translucent."""
+        """Lowercase ``#rrggbb``, blended against the nearest paint in a translucent container.
+
+        The Figma parser has already blended ``node``'s own opacity into its colours.
+        """
         solid = _hex(color)
-        opacity = ctx.opacity * node.opacity
-        if solid is None or opacity >= 1.0:
+        if solid is None or ctx.opacity >= 1.0:
             return solid
-        self._warn("dsl.alpha_blended", node, f"{solid} at {opacity:.2f}")
-        return _blend(solid, ctx.backdrop or _WHITE, opacity)
+        self._warn("dsl.alpha_blended", node, f"{solid} at {ctx.opacity:.2f}")
+        return _blend(solid, ctx.backdrop or _WHITE, ctx.opacity)
 
     def _paint(self, node: DesignNode, ctx: _Ctx) -> tuple[str | None, Radius | None, _Ctx]:
         """A frame's fill, its radius, and the context inside it (FR3)."""
@@ -595,10 +597,11 @@ class _Builder:
         sizing = _sizing(node)
         align = button.align if sizing is not Sizing.FILL else None
         left, right = _sided(_insets(node, ctx), align)
+        inside = dataclasses.replace(ctx, opacity=ctx.opacity * node.opacity)  # around the label
         payload = dataclasses.replace(
             button,
             fill_color=self._color(button.fill_color, node, ctx),
-            text_color=self._color(button.text_color, node, ctx),
+            text_color=self._color(button.text_color, node, inside),
             stroke_color=self._color(button.stroke_color, node, ctx),
         )
         return ButtonNode(

@@ -1232,6 +1232,7 @@ class DesignConverterService:
                 "    .textblock-body, .textblock-body > .text-run,",
                 "    .artcard-body, .artcard-body > .text-run,",
                 "    .hero-subtitle, .hero-subtitle > .text-run { color: #cccccc !important; }",
+                "    .unsub-link { color: inherit !important; }",
                 "    .product-price { color: #8ecae6 !important; }",
                 "    .cta-btn { background-color: #4895ef !important; }",
                 "    .cta-btn a { color: #ffffff !important; }",
@@ -1266,6 +1267,7 @@ class DesignConverterService:
                 "  [data-ogsb] .artcard-body, [data-ogsb] .artcard-body > .text-run,",
                 "  [data-ogsc] .hero-subtitle,"
                 " [data-ogsc] .hero-subtitle > .text-run { color: #cccccc !important; }",
+                "  [data-ogsc] .unsub-link, [data-ogsb] .unsub-link { color: inherit !important; }",
                 "  [data-ogsc] .product-price { color: #8ecae6 !important; }",
                 "  [data-ogsc] .cta-btn { background-color: #4895ef !important; }",
                 "  [data-ogsc] .cta-ghost { border-color: #8ecae6 !important; }",

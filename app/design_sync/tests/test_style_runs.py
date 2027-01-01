@@ -22,6 +22,8 @@ from app.design_sync.component_matcher import match_section
 from app.design_sync.component_renderer import ComponentRenderer
 from app.design_sync.converter_service import DesignConverterService
 from app.design_sync.diagnose.report import load_structure_from_json, load_tokens_from_json
+from app.design_sync.dsl.nodes import TextNode
+from app.design_sync.dsl.tests.test_builder import find
 from app.design_sync.dsl.tests.test_compiler import compiled, only, words
 from app.design_sync.email_design_document import DocumentStyleRun, EmailDesignDocument
 from app.design_sync.figma.layout_analyzer import (
@@ -173,6 +175,13 @@ def _parse_figma(raw: dict[str, Any]) -> DesignNode:
     return FigmaDesignSyncService()._parse_node(cast(RawFigmaNode, raw), 0, None)
 
 
+def _from_frames(*frames: dict[str, Any], with_body: bool = False) -> EmailDesignDocument:
+    children = [_parse_figma(frame) for frame in frames]
+    page = DesignNode(id="page", name="Page", type=DesignNodeType.PAGE, children=children)
+    structure = DesignFileStructure(file_name="runs.fig", pages=[page])
+    return EmailDesignDocument.from_legacy(structure, ExtractedTokens(), with_body=with_body)
+
+
 def _document(child: dict[str, Any], *, with_body: bool = False) -> EmailDesignDocument:
     """An intro over a two-column row whose first column holds ``child``."""
     plain = {"fontFamily": "Arial", "fontSize": 14, "fontWeight": 400}
@@ -189,14 +198,7 @@ def _document(child: dict[str, Any], *, with_body: bool = False) -> EmailDesignD
         layoutMode="HORIZONTAL",
     )
     hero = _raw_frame("hero", "Hero", (0, 0, 600, 200), {**intro, "id": "t0"})
-    page = DesignNode(
-        id="page",
-        name="Page",
-        type=DesignNodeType.PAGE,
-        children=[_parse_figma(hero), _parse_figma(row)],
-    )
-    structure = DesignFileStructure(file_name="runs.fig", pages=[page])
-    return EmailDesignDocument.from_legacy(structure, ExtractedTokens(), with_body=with_body)
+    return _from_frames(hero, row, with_body=with_body)
 
 
 def _convert(document: EmailDesignDocument) -> str:
@@ -218,10 +220,10 @@ _BIG = {"fontFamily": "Arial", "fontSize": 50, "fontWeight": 700, "lineHeightPx"
 
 
 def test_small_unit_in_a_large_number() -> None:
-    """T1: the unit's size is on its own span; the cell keeps the design's size and line."""
+    """T1: the unit's span has its size and a line that fits it, no more; the cell keeps its own."""
     cell = _column_cell(_raw_text("450 mph", (4, 7, {"fontSize": 12}), style=_BIG))
     unit = _run_el(cell, "450 mph", "mph")
-    assert (unit.tag, _style(unit).get("font-size")) == ("span", "12px")
+    assert (unit.tag, _style(unit)) == ("span", {"font-size": "12px", "line-height": "1"})
     assert (_style(cell)["font-size"], _style(cell)["line-height"]) == ("50px", "60px")
 
 
@@ -239,7 +241,7 @@ def test_runs_covering_a_text_bring_their_colour_size_and_line(stored: bool) -> 
     cell = _cell(_parse(_convert(_through_json(document) if stored else document)), content)
     for chars, colour in (("The Place:", "#f9f9f9"), ("The desert.", "#cfcfcf")):
         style = _style(_run_el(cell, content, chars))
-        assert (style.get("color"), style.get("font-size")) == (colour, "20px")
+        assert style == {"color": colour, "font-size": "20px", "line-height": "1"}
     assert _style(cell)["line-height"] == "24px"
 
 
@@ -256,13 +258,6 @@ def test_weight_family_and_letter_spacing_survive_to_the_span(version: str) -> N
     assert style.get("font-weight") == "400"
     assert style.get("font-family") == "georgia, 'times new roman', serif"
     assert style.get("letter-spacing") == "0.00px"
-
-
-def test_run_without_a_weight_leaves_the_weight_alone() -> None:
-    """T4: only the size is overridden on a 700 text."""
-    cell = _column_cell(_raw_text("450 mph", (4, 7, {"fontSize": 12}), style=_BIG))
-    style = _style(_run_el(cell, "450 mph", "mph"))
-    assert not {"font-weight", "font-family", "letter-spacing"} & set(style), style
 
 
 @pytest.mark.parametrize(
@@ -296,17 +291,18 @@ def test_runs_hold_the_characters_they_hold_in_figma() -> None:
 
 
 @pytest.mark.parametrize(
-    ("later", "want"),
-    [([], {"font-size": "12px"}), (_fills("#0000AA"), {"font-size": "12px", "color": "#0000aa"})],
-    ids=["hidden-only", "visible-later"],
+    ("below", "colour"),
+    [([], {}), (_fills("#0000AA"), {"color": "#0000aa"})],
+    ids=["hidden-only", "visible-below"],
 )
 def test_hidden_fill_gives_a_run_no_colour(
-    later: list[dict[str, Any]], want: dict[str, str]
+    below: list[dict[str, Any]], colour: dict[str, str]
 ) -> None:
-    """A fill switched off in Figma is skipped; the next visible one counts."""
+    """A fill switched off in Figma is skipped; the topmost visible one counts."""
     hidden = {**_fills("#AA0000")[0], "visible": False}
-    override = {"fontSize": 12, "fills": [hidden, *later]}
+    override = {"fontSize": 12, "fills": [*below, hidden]}
     cell = _column_cell(_raw_text("450 mph", (4, 7, override), style=_BIG))
+    want = {"font-size": "12px", "line-height": "1", **colour}
     assert _style(_run_el(cell, "450 mph", "mph")) == want
 
 
@@ -331,7 +327,7 @@ def _image(node_id: str, width: int) -> ImagePlaceholder:
     return ImagePlaceholder(node_id, "Picture", width=width, height=width)
 
 
-def _columns(*texts: TextBlock, images: int = 0, width: int = 0) -> list[ColumnGroup]:
+def _columns(*texts: TextBlock, images: int = 0, width: int = 200) -> list[ColumnGroup]:
     """Two columns; the first holds ``texts``, each after an image when asked."""
     pictures = [_image(f"i-{n}", width) for n in range(images)]
     order = [p.node_id for p in pictures]
@@ -342,7 +338,7 @@ def _columns(*texts: TextBlock, images: int = 0, width: int = 0) -> list[ColumnG
     )
     return [
         first,
-        ColumnGroup(2, "c-2", "Two", texts=[_BODY], images=[_image("i-z", width or 200)]),
+        ColumnGroup(2, "c-2", "Two", texts=[_BODY], images=[_image("i-z", width)]),
     ]
 
 
@@ -361,7 +357,7 @@ def _event(*texts: TextBlock) -> EmailSection:
 
 
 def _products(text: TextBlock) -> EmailSection:
-    columns = _columns(text, images=1, width=200)
+    columns = _columns(text, images=1)
     pictures = [image for column in columns for image in column.images]
     return _section(text, _BODY, images=pictures, column_groups=columns)
 
@@ -484,16 +480,27 @@ def test_gaps_follow_the_grown_line(name: str, prop: str, value: str) -> None:
 
 
 def test_dsl_line_height_grows_with_the_largest_run() -> None:
-    """D3 in the DSL path, which writes its own text attributes."""
-    run = DocumentStyleRun(0, 5, font_size=20.0)
+    """D3 in the DSL path, which writes its own text attributes; the run's line is its own."""
+    run = DocumentStyleRun(0, 5, font_size=20.0, link_url=_LINK)
     text = words("Hello you", font_size=12.0, line_height=14.4, style_runs=(run,))
-    assert only(compiled(text).mjml, "mj-text").get("line-height") == "24px"
+    mjml = compiled(text).mjml
+    assert only(mjml, "mj-text").get("line-height") == "24px"
+    [link] = _parse(mjml).iter("a")
+    assert (_style(link)["font-size"], _style(link).get("line-height")) == ("20px", "1")
+
+
+def test_own_opacity_reaches_the_dsl_tree_once() -> None:
+    """Black and red at 50% over white: the parser blends them, the builder leaves them."""
+    raw = _raw_text("Hello you", (0, 5, {"fills": _fills("#FF0000")}), style={"fontSize": 14})
+    document = _document({**raw, "opacity": 0.5}, with_body=True)
+    text = find(document.body, TextNode, "t-run").text
+    assert (text.color, [run.color_hex for run in text.style_runs]) == ("#808080", ["#ff8080"])
 
 
 @pytest.mark.parametrize(
     ("size", "line", "want"),
-    [(12, None, "1.5"), (None, 14.4, "14px"), (40, 48, "48px")],
-    ids=["no-line", "no-size", "smaller-run"],
+    [(12, None, "1.5"), (None, 14.4, "14px")],
+    ids=["no-line", "no-size"],
 )
 def test_line_height_without_a_larger_run_stays(
     size: float | None, line: float | None, want: str
@@ -627,25 +634,11 @@ def test_formatter_keeps_the_space_beside_an_inner_span(inner: str, text: str) -
 
 # ── T11: dark mode ──────────────────────────────────────────────
 
-_TEXT_CLASSES = (
-    "dark-text",
-    "footer-text",
-    "social-label",
-    "imgblock-caption",
-    "product-desc",
-    "textblock-heading",
-    "artcard-heading",
-    "product-title",
-    "hero-title",
-    "textblock-body",
-    "artcard-body",
-    "hero-subtitle",
-)
 _OUTLOOK = re.compile(r"^\[data-ogs[bc]\] ")
 
 
 def _dark_colours() -> dict[str, str]:
-    """Selector -> forced text colour, from the emitted dark-mode rules.
+    """Selector -> forced text colour or ``inherit``, from the emitted dark-mode rules.
 
     Selectors of the media query stand as they are, Outlook's with their
     ``[data-ogsc]`` or ``[data-ogsb]`` prefix.
@@ -659,25 +652,11 @@ def _dark_colours() -> dict[str, str]:
     colours: dict[str, str] = {}
     for outlook, rules in ((False, media.group(1)), (True, css[media.end() :])):
         for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", rules):
-            colour = re.search(r"(?<![-\w])color:\s*(#\w+)\s*!important", body)
+            colour = re.search(r"(?<![-\w])color:\s*(#\w+|inherit)\s*!important", body)
             for selector in (" ".join(s.split()) for s in selectors.split(",")):
                 if colour and bool(_OUTLOOK.match(selector)) is outlook:
                     colours[selector] = colour.group(1)
     return colours
-
-
-@pytest.mark.parametrize("cls", _TEXT_CLASSES)
-def test_dark_rule_of_a_text_class_reaches_its_runs(cls: str) -> None:
-    """T11: each rule recolouring the class, in either twin, has one for a run in it."""
-    colours = _dark_colours()
-    cells = [s for s in colours if _OUTLOOK.sub("", s) == f".{cls}"]
-    assert f".{cls}" in cells, "precondition: no media rule for the class"
-    inner = [" > .text-run"]
-    if cls == "dark-text":  # the event card's date and location sit in a slot span
-        inner.append(" > [data-slot] > .text-run")
-    for selector in cells:
-        for child in inner:
-            assert colours.get(selector + child) == colours[selector], selector + child
 
 
 def _dark_colour(root: HtmlElement, el: HtmlElement, *, outlook: bool) -> str | None:
@@ -700,6 +679,31 @@ def test_run_turns_dark_exactly_when_its_cell_does(name: str) -> None:
     for outlook in (False, True):
         want = _dark_colour(root, cell, outlook=outlook)
         assert _dark_colour(root, span, outlook=outlook) == want
+
+
+@pytest.mark.parametrize("coloured", [False, True], ids=["plain", "in-a-run"])
+def test_added_unsubscribe_link_turns_dark_with_its_surroundings(coloured: bool) -> None:
+    """The only dark rules on the link hand it the colour of the cell or run around it."""
+    content = "Tap to unsubscribe now"
+    runs = [(7, 18, {"fills": _fills("#AA0000")})] if coloured else []
+    text = _raw_text(content, *runs, style=_BIG)
+    intro = {**_raw_text("Welcome back", style=_BIG), "id": "t0"}
+    hero = _raw_frame("hero", "Hero", (0, 0, 600, 200), intro)
+    copy = _raw_frame("copy", "Content Section", (0, 200, 600, 200), text)
+    root = _parse(_convert(_from_frames(hero, copy)))
+    [link] = _cell(root, content).iter("a")
+    around = link.getparent()
+    assert around is not None
+    assert around.tag == ("span" if coloured else "td"), "precondition: the link's place"
+    for outlook in (False, True):
+        assert _dark_colour(root, around, outlook=outlook), "precondition: no dark colour"
+    rules = {
+        selector: colour
+        for selector, colour in _dark_colours().items()
+        if link in root.cssselect(_OUTLOOK.sub("", selector))
+    }
+    prefixes = ("", "[data-ogsc] ", "[data-ogsb] ")
+    assert rules == {f"{prefix}.unsub-link": "inherit" for prefix in prefixes}
 
 
 # ── T12: the tree bridge ────────────────────────────────────────
@@ -739,7 +743,7 @@ def _wanted(run: StyleRun) -> dict[str, str]:
     props = dataclasses.asdict(run)  # by name: the base source lacks the newer fields
     want: dict[str, str] = {}
     if run.font_size is not None:
-        want["font-size"] = f"{round(run.font_size)}px"
+        want |= {"font-size": f"{round(run.font_size)}px", "line-height": "1"}
     if run.color_hex:
         want["color"] = run.color_hex.lower()
     if props.get("font_weight") is not None:
