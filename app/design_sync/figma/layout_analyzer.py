@@ -209,8 +209,11 @@ class ContentRow:
     """One visual row of a section's content, from Figma geometry (#598).
 
     ``node_ids`` are the text, image and button ids whose boxes overlap
-    vertically within one column, left to right; ``y`` and ``height`` are the
-    row's design box (top of its highest item to bottom of its lowest).
+    vertically within one column, left to right, with items stacked beside a
+    taller one top to bottom; ``y`` and ``height`` are the row's design box
+    (top of its highest item to bottom of its lowest). A callout's icon or
+    button standing beside its texts counts as level with the first or last of
+    them (``_boxes_to_read``).
     """
 
     node_ids: tuple[str, ...]
@@ -523,7 +526,7 @@ def analyze_layout(
         texts = _detect_content_hierarchy(_extract_texts(node, exclude_node_ids=button_node_ids))
         images = _extract_images(node, exclude_node_ids=button_node_ids)
         roles = _compute_content_roles(texts, images, buttons)
-        content_rows = _content_rows(node, texts, images, buttons, col_groups)
+        content_rows = _content_rows(node, section_type, texts, images, buttons, col_groups)
 
         # Extract child content groups (preserves parent-child structure)
         child_groups = _extract_content_groups(node, button_name_hints=button_name_hints)
@@ -2155,9 +2158,92 @@ def _compute_content_roles(
 # boxes that merely touch (one row's bottom == the next row's top) stay apart.
 ROW_OVERLAP_PX = 1.0
 
+# #438 — a callout is one icon with at most this many texts; more are a list.
+# The matcher's icon rule and the reading order beside an icon share this limit.
+CALLOUT_MAX_TEXTS = 3
+
+_Box = tuple[float, float, float, float]  # left, top, right, bottom
+
+
+def _split_on_axis(
+    ids: list[str], box: dict[str, _Box], axis: int, *, share: float = 0.0
+) -> list[list[str]]:
+    """Group ids whose boxes overlap on one axis (0 for x, 1 for y).
+
+    They overlap when they share more than ``ROW_OVERLAP_PX`` and more than
+    ``share`` of the shorter one.
+    """
+    groups: list[list[str]] = []
+    start = end = 0.0
+    for i in sorted(ids, key=lambda i: (box[i][axis], box[i][1 - axis])):
+        low, high = box[i][axis], box[i][axis + 2]
+        shorter = min(high - low, end - start)
+        if groups and end - low > max(ROW_OVERLAP_PX, share * shorter):
+            groups[-1].append(i)
+            end = max(end, high)
+        else:
+            groups.append([i])
+            start, end = low, high
+    return groups
+
+
+def _boxes_to_read(
+    item: str,
+    texts: list[TextBlock],
+    buttons: list[ButtonElement],
+    box: dict[str, _Box],
+    frames: dict[str, frozenset[str]],
+) -> dict[str, _Box]:
+    """Level a callout's icon or button with the line it stands beside; empty when it is beside none.
+
+    Wholly left of the block's texts it is read with the first one, wholly right
+    of them with the last, so it never comes between two lines because it happens
+    to be level with one. It moves with what shares a frame with it and no text
+    (an icon over its button), in order, and no taller than the line. The block is
+    the texts and buttons in the nearest frame around it: an icon in a row frame
+    stays with that row. Below the last text it must stand beside the next button
+    too: an icon above a button is not beside anything. A block with no text is
+    read by its buttons.
+    """
+    text_ids = [t.node_id for t in texts]
+    shared = {i: len(frames[item] & frames[i]) for i in box if i != item}
+    near_text = max((shared[i] for i in text_ids), default=len(frames[item]))
+    group = [item, *(i for i, depth in shared.items() if depth > near_text)]
+    others = [i for i in [*text_ids, *(b.node_id for b in buttons)] if i not in group]
+    nearest = max((shared[i] for i in others), default=0)
+    block = [box[i] for i in others if shared[i] == nearest]
+    left, right = min(box[i][0] for i in group), max(box[i][2] for i in group)
+    top, bottom = min(box[i][1] for i in group), max(box[i][3] for i in group)
+    not_above = [b for b in block if b[3] > top]
+    if len(block) < 2 or not not_above:
+        return {}
+    lines = [box[i] for i in text_ids if shared[i] == nearest] or block
+    first, last = min(lines, key=lambda b: b[1]), max(lines, key=lambda b: b[3])
+    beside = lines if top < last[3] else [*lines, min(not_above, key=lambda b: b[1])]
+    if bottom <= first[1]:
+        return {}
+    if right <= min(b[0] for b in beside) + ROW_OVERLAP_PX:
+        line = first
+    elif left >= max(b[2] for b in beside) - ROW_OVERLAP_PX:
+        line = last
+    else:
+        return {}
+    scale = min(1.0, (line[3] - line[1]) / max(bottom - top, 1.0))
+    start = first[1] if line is first else last[3] - (bottom - top) * scale
+    return {
+        i: (
+            box[i][0],
+            start + (box[i][1] - top) * scale,
+            box[i][2],
+            start + (box[i][3] - top) * scale,
+        )
+        for i in group
+    }
+
 
 def _content_rows(
     node: DesignNode,
+    section_type: EmailSectionType,
     texts: list[TextBlock],
     images: list[ImagePlaceholder],
     buttons: list[ButtonElement],
@@ -2165,31 +2251,49 @@ def _content_rows(
 ) -> tuple[ContentRow, ...]:
     """Band the section's content into visual rows from Figma geometry (#598).
 
-    Rows never cross a column: each ``ColumnGroup`` is banded on its own (a tall
-    image in one column would otherwise fold the other column's rows into one),
-    and items in no group form one more partition. Within a partition, items
-    sorted by y join the current band while they start above its bottom by more
-    than ``ROW_OVERLAP_PX``. Returns ``()`` when any item lacks geometry: the
-    fact is unknown, and readers fall back to their pre-#598 behaviour.
+    Rows never cross a column: each of several ``ColumnGroup``s is banded on its
+    own (a tall image in one column would otherwise fold the other column's rows
+    into one), and items in no group form one more partition. Within a
+    partition, items sorted by y join the current band while they start above
+    its bottom by more than ``ROW_OVERLAP_PX``. The same split on x, then on y,
+    orders the items of one row; there, stacked boxes that only brush are
+    separate lines. Returns ``()`` when any item lacks geometry: the fact is
+    unknown, and readers fall back to their pre-#598 behaviour.
     """
     ids = [t.node_id for t in texts] + [i.node_id for i in images] + [b.node_id for b in buttons]
     nodes: dict[str, DesignNode] = {}
-    stack = [node]
+    frames: dict[str, frozenset[str]] = {}  # id -> itself and the frames it sits in
+    stack: list[tuple[DesignNode, frozenset[str]]] = [(node, frozenset())]
     while stack:
-        current = stack.pop()
+        current, above = stack.pop()
         nodes[current.id] = current
-        stack.extend(current.children)
-    # id -> (x, top, bottom)
-    box: dict[str, tuple[float, float, float]] = {}
+        frames[current.id] = above | {current.id}
+        stack.extend((child, frames[current.id]) for child in current.children)
+    box: dict[str, _Box] = {}
     for i in ids:
         n = nodes.get(i)
         if n is None or n.y is None or n.height is None:
             return ()
-        box[i] = (n.x if n.x is not None else 0.0, n.y, n.y + n.height)
+        x = n.x if n.x is not None else 0.0
+        width = n.width if n.width is not None else 0.0
+        box[i] = (x, n.y, x + width, n.y + n.height)
+
+    several_columns = len(col_groups) > 1
+    is_callout = (
+        section_type is not EmailSectionType.NAV  # its texts are links, one per row
+        and len(images) == 1
+        and len(texts) <= CALLOUT_MAX_TEXTS
+        and not several_columns
+    )
+    if is_callout:
+        level = _boxes_to_read(images[0].node_id, texts, buttons, box, frames)
+        if len(buttons) == 1 and buttons[0].node_id not in level:
+            level |= _boxes_to_read(buttons[0].node_id, texts, buttons, box, frames)
+        box |= level
 
     claimed: set[str] = set()
     partitions: list[list[str]] = []
-    for g in col_groups:
+    for g in col_groups if several_columns else []:
         group_ids = [e.node_id for e in g.texts] + [e.node_id for e in g.images]
         group_ids += [e.node_id for e in g.buttons]
         part = [i for i in group_ids if i in box and i not in claimed]
@@ -2197,25 +2301,19 @@ def _content_rows(
         partitions.append(part)
     partitions.append([i for i in ids if i not in claimed])
 
-    bands: list[list[str]] = []
-    for part in partitions:
-        band: list[str] = []
-        band_bottom = 0.0
-        for i in sorted(part, key=lambda i: (box[i][1], box[i][0])):
-            if band and box[i][1] < band_bottom - ROW_OVERLAP_PX:
-                band.append(i)
-                band_bottom = max(band_bottom, box[i][2])
-            else:
-                band = [i]
-                bands.append(band)
-                band_bottom = box[i][2]
     rows = [
         ContentRow(
-            node_ids=tuple(sorted(band, key=lambda i: (box[i][0], box[i][1]))),
+            node_ids=tuple(
+                i
+                for column in _split_on_axis(band, box, 0)
+                for line in _split_on_axis(column, box, 1, share=0.5)
+                for i in sorted(line, key=lambda i: (box[i][0], box[i][1]))
+            ),
             y=min(box[i][1] for i in band),
-            height=max(box[i][2] for i in band) - min(box[i][1] for i in band),
+            height=max(box[i][3] for i in band) - min(box[i][1] for i in band),
         )
-        for band in bands
+        for part in partitions
+        for band in _split_on_axis(part, box, 1)
     ]
     rows.sort(key=lambda r: (r.y, box[r.node_ids[0]][0]))
     return tuple(rows)

@@ -1672,9 +1672,9 @@ class TestClassificationImprovements:
     # ── col-icon detector ──
 
     def test_icon_image_matches_col_icon(self) -> None:
-        """1 img 40x40 + 2 texts -> col-icon (not article-card)."""
+        """1 img 40x40 + 1 text -> col-icon (not article-card)."""
         s = _make_section(
-            texts=[_text("Feature title", is_heading=True), _text("Description")],
+            texts=[_text("Feature title", is_heading=True)],
             images=[_image(w=40, h=40)],
         )
         m = match_section(s, 0)
