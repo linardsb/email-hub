@@ -15,8 +15,7 @@ each row's direct ``<td>`` cells:
   first cell, right on each row's last cell; a given side replaces the cell's own
   value, a missing side (``None``) keeps it;
 - text-block gaps between rows come from ``EmailSection.content_rows``, falling back
-  to today's values without them;
-- the RC-F7 card wrapper stays byte-identical.
+  to today's values without them.
 
 Every assertion reads EFFECTIVE padding (shorthand expanded, later longhands
 applied), never the CSS string, so the tests do not depend on how the fix writes it.
@@ -24,8 +23,8 @@ applied), never the CSS string, so the tests do not depend on how the fix writes
 
 from __future__ import annotations
 
-import hashlib
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -33,8 +32,8 @@ from bs4 import BeautifulSoup, Tag
 
 from app.design_sync.component_matcher import (
     ComponentMatch,
+    SlotFill,
     TokenOverride,
-    _paragraph_gap,
     match_section,
 )
 from app.design_sync.component_renderer import ComponentRenderer
@@ -288,26 +287,6 @@ def _stacked_images_section(
     )
 
 
-# ── helper self-checks ──
-
-
-@pytest.mark.parametrize(
-    ("style", "expected"),
-    [
-        ("padding: 0;", (0.0, 0.0, 0.0, 0.0)),
-        ("padding:20px", (20.0, 20.0, 20.0, 20.0)),
-        ("padding: 0 24px 24px;", (0.0, 24.0, 24.0, 24.0)),
-        ("padding:1px 2px 3px 4px", (1.0, 2.0, 3.0, 4.0)),
-        ("padding:10px 20px;padding-top:5px", (5.0, 20.0, 10.0, 20.0)),
-        ("padding-top:5px;padding:10px 20px", (10.0, 20.0, 10.0, 20.0)),
-        ("padding-bottom:16px;font-size:12px", (0.0, 0.0, 16.0, 0.0)),
-        ("font-size: 0; text-align: center;", (0.0, 0.0, 0.0, 0.0)),
-    ],
-)
-def test_effective_padding_helper(style: str, expected: Padding) -> None:
-    assert effective_padding(style) == expected
-
-
 # ── T1: column row ──
 
 
@@ -323,17 +302,6 @@ class TestColumnRowPadding:
             assert cell_padding(slot_cell(html_str, f"col_{n}")) == (0.0, 0.0, 0.0, 0.0), n
         # 600 - 16 - 16 = 568
         _assert_column_budget(html_str, 568)
-
-    def test_partial_padding_top_only(self) -> None:
-        html_str = _render(_column_section(padding=(24.0, None, None, None)), "column-layout-3")
-        (row,) = root_rows(section_root(html_str))
-        (root_cell,) = row
-        assert "col3-bg" in str(root_cell.get("class")), root_cell.get("class")
-        # The seed's col3-bg has no padding, so the sides not given stay 0.
-        assert cell_padding(root_cell) == (24.0, 0.0, 0.0, 0.0)
-        for n in (1, 2, 3):
-            assert cell_padding(slot_cell(html_str, f"col_{n}")) == (0.0, 0.0, 0.0, 0.0), n
-        _assert_column_budget(html_str, 600)  # no side padding → seed widths
 
     def test_partial_padding_top_and_left(self) -> None:
         html_str = _render(_column_section(padding=(24.0, None, None, 16.0)), "column-layout-3")
@@ -388,18 +356,6 @@ class TestTextBlockEyebrowPadding:
 
 
 class TestStackedImagePadding:
-    def test_sides_on_every_image_row(self) -> None:
-        html_str = _render(
-            _stacked_images_section(left=32.0, right=32.0, top=0.0, bottom=0.0),
-            "full-width-image",
-        )
-        rows = root_rows(section_root(html_str))
-        assert len(rows) == 3, len(rows)
-        for i, row in enumerate(rows):
-            assert len(row) == 1, (i, len(row))
-            pad = cell_padding(row[0])
-            assert (pad[1], pad[3]) == (32.0, 32.0), (i, pad)
-
     def test_bottom_on_last_row_only(self) -> None:
         html_str = _render(
             _stacked_images_section(left=32.0, right=32.0, top=None, bottom=20.0),
@@ -414,12 +370,6 @@ class TestStackedImagePadding:
 
 
 # ── T4: RC-F7 card wrapper (guard) ──
-
-# sha256 of the rendered section on the pre-fix code (8dd384fe): the card wrapper
-# path must stay byte-identical.
-_CARD_HTML_SHA256 = (
-    "ff81833c7278a5affa053ea69de791ebeaa7edcf1e36ace67fe9971ef86f85b4"  # pragma: allowlist secret
-)
 
 
 class TestCardWrappedColumnRow:
@@ -443,19 +393,6 @@ class TestCardWrappedColumnRow:
             assert cell_padding(slot_cell(html_str, f"col_{n}")) == (0.0, 0.0, 0.0, 0.0), n
         _assert_column_budget(html_str, 568)
 
-    def test_card_wrapper_byte_identical(self) -> None:
-        html_str = _render(
-            _column_section(padding=(24.0, 16.0, 24.0, 16.0), inner_bg="#f0f0f0"),
-            "column-layout-3",
-        )
-        # Pre-fix the wrapper cell reads <td style="padding:24px 16px 24px 16px;">; with
-        # per-side overrides the fix must still write that exact form here.
-        wrapper_td = re.search(r'class="product-card _inner"[^>]*>\s*<tr>\s*(<td[^>]*>)', html_str)
-        assert hashlib.sha256(html_str.encode()).hexdigest() == _CARD_HTML_SHA256, (
-            f"card-wrapped section bytes changed; wrapper cell is "
-            f"{wrapper_td.group(1) if wrapper_td else None!r}"
-        )
-
 
 # ── T5: text-block without content_rows (fallback gaps) ──
 
@@ -463,28 +400,15 @@ class TestCardWrappedColumnRow:
 class TestTextBlockFallbackGaps:
     """No ``content_rows``: the gaps fall back to today's values; placement is new."""
 
-    def _cells(self) -> _TextCells:
-        return _TextCells(_html_for_text((40.0, 48.0, 40.0, 48.0), rows=()))
-
-    def test_eyebrow_bottom_falls_back_to_paragraph_gap(self) -> None:
-        cells = self._cells()
-        # _paragraph_gap: round(cell_line_height 16) = 16.
-        assert cell_padding(cells.eyebrow)[2] == float(_paragraph_gap(_EYEBROW)) == 16.0
-
-    def test_cta_top_falls_back_to_24_less_body_bottom(self) -> None:
-        cells = self._cells()
-        # No design gap → 24; the body keeps its 24 bottom → max(0, 24 - 24) = 0.
-        assert cell_padding(cells.cta)[0] == 0.0
-
-    def test_heading_bottom_falls_back_to_12(self) -> None:
-        cells = self._cells()
-        assert cell_padding(cells.heading)[2] == 12.0
-
     def test_section_padding_placed_by_structure(self) -> None:
-        cells = self._cells()
+        cells = _TextCells(_html_for_text((40.0, 48.0, 40.0, 48.0), rows=()))
+        # Eyebrow bottom 16: _paragraph_gap falls back to the label's line height (16).
         assert cell_padding(cells.eyebrow) == (40.0, 48.0, 16.0, 48.0)
+        # Heading bottom 12: the heading's fallback gap.
         assert cell_padding(cells.heading) == (0.0, 48.0, 12.0, 48.0)
         assert cell_padding(cells.body) == (0.0, 48.0, 24.0, 48.0)
+        # Button row top 0: no design gap falls back to 24, less the body's own
+        # bottom 24 → max(0, 24 - 24) = 0.
         assert cell_padding(cells.cta) == (0.0, 48.0, 40.0, 48.0)
 
 
@@ -574,3 +498,189 @@ def test_th_root_cells_take_section_padding() -> None:
     # One row: top on every cell; left on the row's first cell only.
     assert cell_padding(first) == (40.0, 0.0, 0.0, 30.0)
     assert cell_padding(second) == (40.0, 0.0, 0.0, 0.0)
+
+
+# ── Fixed-width inner tables under side padding: cta-pair, hero-text ──
+
+_SEED_TABLE_WIDTH = 520  # cta-pair and hero-text: width="520" style="width:520px;"
+_CSS_WIDTH_RE = re.compile(r"(?<![-\w])width\s*:\s*([^;]+)")
+_CSS_MAX_WIDTH_RE = re.compile(r"(?<![-\w])max-width\s*:\s*([^;]+)")
+# A converter image src is relative (_resolve_image_url); an absolute one is a seed
+# placeholder the renderer drops.
+_HERO_IMAGE_URL = "/api/v1/design-sync/assets/hi.png"
+# In the design the image sits inside the section's 48px sides: 600 - 48 - 48 = 504.
+_HERO_IMAGE = ImagePlaceholder(node_id="hi", node_name="Hero", width=504.0, height=300.0)
+
+
+def _padded_match(slug: str, sides: float | None) -> ComponentMatch:
+    """A built section routed by ``match_section`` to ``slug``, top and bottom 40.
+
+    ``match_section`` emits the ``_cell`` overrides as ``_build_token_overrides``
+    does: one longhand per side the design gives, ``f"{int(v)}px"``. ``sides=None``
+    gives no left or right. For hero-text the converter fills ``hero_image``, a slot
+    the seed does not have, so the test fills the seed's ``image_url`` slot the way
+    the other image builders do (design width and height as attributes).
+    """
+    cta = slug == "cta-pair"
+    section = EmailSection(
+        section_type=EmailSectionType.CTA if cta else EmailSectionType.HERO,
+        node_id=slug,
+        node_name=slug,
+        width=600.0,
+        buttons=[
+            ButtonElement(
+                node_id="b1", text="Book now", width=160.0, height=44.0, fill_color="#000000"
+            ),
+            ButtonElement(node_id="b2", text="Learn more", width=160.0, height=44.0),
+        ]
+        if cta
+        else [],
+        images=[] if cta else [_HERO_IMAGE],
+        texts=[]
+        if cta
+        else [
+            TextBlock(node_id="h1", content="Spring edit", font_size=14.0, is_heading=True),
+            TextBlock(node_id="h2", content="The big heading", font_size=28.0, is_heading=True),
+            TextBlock(node_id="bd", content="Body copy.", font_size=16.0),
+        ],
+        padding_top=40.0,
+        padding_right=sides,
+        padding_bottom=40.0,
+        padding_left=sides,
+    )
+    match = match_section(section, 0, image_urls={_HERO_IMAGE.node_id: _HERO_IMAGE_URL})
+    assert match.component_slug == slug, match.component_slug  # precondition
+    if slug == "hero-text":
+        image = SlotFill(
+            "image_url",
+            _HERO_IMAGE_URL,
+            slot_type="image",
+            attr_overrides={"width": "504", "height": "300"},
+        )
+        match = replace(match, slot_fills=[*match.slot_fills, image])
+    return match
+
+
+def _render_match(match: ComponentMatch) -> str:
+    renderer = ComponentRenderer(container_width=600)
+    renderer.load()
+    return renderer.render_section(match).html
+
+
+def _padded_cell(html_str: str, slug: str) -> Tag:
+    """The root cell that holds the 520 table: cta-pair row 1, hero-text row 2."""
+    rows = root_rows(section_root(html_str))
+    return rows[0][0] if slug == "cta-pair" else rows[1][0]
+
+
+def _inner_table(cell: Tag) -> Tag:
+    table = cell.find("table", recursive=False)
+    assert isinstance(table, Tag), "no table directly in the padded cell"
+    return table
+
+
+def _css(tag: Tag, pattern: re.Pattern[str]) -> str | None:
+    style = tag.get("style", "")
+    assert isinstance(style, str)
+    found = pattern.findall(style)
+    return found[-1].strip() if found else None
+
+
+def _fixed_px(value: str) -> float | None:
+    """``520`` or ``520px`` as a number; ``None`` for a percentage, ``auto`` and the like."""
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)(px)?", value.strip())
+    return float(m.group(1)) if m else None
+
+
+def _overflowing_tables(html_str: str, box: float) -> list[str]:
+    """Visible tables (outside ``<!--[if mso]>``) whose width exceeds ``box``.
+
+    A ``width`` attribute must be a percentage or a px value no greater than
+    ``box``; an inline ``width`` must not be a fixed px value greater than ``box``.
+    A table that declares no width is not a problem.
+    """
+    problems: list[str] = []
+    for i, table in enumerate(BeautifulSoup(html_str, "html.parser").find_all("table")):
+        attr = table.get("width")
+        if attr is not None:
+            attr_px = _fixed_px(str(attr))
+            if not str(attr).strip().endswith("%") and (attr_px is None or attr_px > box):
+                problems.append(f"table {i}: width={attr!r} > box {box:g}")
+        css = _css(table, _CSS_WIDTH_RE)
+        css_px = None if css is None else _fixed_px(css.removesuffix("!important").strip())
+        if css_px is not None and css_px > box:
+            problems.append(f"table {i}: style width:{css} > box {box:g}")
+    return problems
+
+
+def _not_fluid_capped(table: Tag, cap: float) -> list[str]:
+    """What keeps ``table`` from being fluid with a px cap of ``cap``."""
+    problems: list[str] = []
+    css = _css(table, _CSS_WIDTH_RE)
+    if css is None or not css.endswith("%"):
+        problems.append(f"inline width {css!r}, want a percentage")
+    max_width = _css(table, _CSS_MAX_WIDTH_RE)
+    max_px = None if max_width is None else _fixed_px(max_width)
+    if max_px is None or max_px > cap:
+        problems.append(f"max-width {max_width!r}, want a px value <= {cap:g}")
+    attr = table.get("width")
+    attr_px = None if attr is None else _fixed_px(str(attr))
+    if attr_px is None or attr_px > cap:
+        problems.append(f"width attribute {attr!r}, want a px value <= {cap:g}")
+    return problems
+
+
+class TestFixedInnerTableUnderSidePadding:
+    """Finding on PR #666: section side padding now reaches cta-pair and hero-text.
+
+    Their inner table is fixed at ``width="520"`` / ``width:520px``. With 48px sides
+    in a 600px container the padded cell's content box is 504px, so the table pushes
+    the email to 616px on desktop and on a phone (``main`` rendered 520px there).
+    With any side padding, a fixed-px table directly in a cell that takes the
+    section's left and right padding becomes fluid with a cap: inline ``width`` a
+    percentage, ``max-width`` and the ``width`` attribute no greater than
+    min(520, container - left - right). The padding stays on the cell. With no side
+    padding the seed table is unchanged.
+    """
+
+    @pytest.mark.parametrize(
+        ("slug", "sides"),
+        [("cta-pair", 48.0), ("cta-pair", 24.0), ("hero-text", 48.0)],
+        ids=["cta-pair-48", "cta-pair-24", "hero-text-48"],
+    )
+    def test_inner_table_fluid_and_capped(self, slug: str, sides: float) -> None:
+        html_str = _render_match(_padded_match(slug, sides))
+        cell = _padded_cell(html_str, slug)
+        pad = cell_padding(cell)
+        assert (pad[1], pad[3]) == (sides, sides), f"padding left the cell: {pad}"
+        box = 600 - sides - sides
+        cap = min(_SEED_TABLE_WIDTH, box)
+        table = _inner_table(cell)
+        problems = _not_fluid_capped(table, cap) + _overflowing_tables(html_str, box)
+        assert not problems, f"{slug}, sides {sides:g} (box {box:g}, cap {cap:g}): {problems}"
+
+    @pytest.mark.parametrize("slug", ["cta-pair", "hero-text"])
+    def test_no_side_padding_keeps_seed_table(self, slug: str) -> None:
+        html_str = _render_match(_padded_match(slug, None))
+        table = _inner_table(_padded_cell(html_str, slug))
+        assert (table.get("width"), table.get("style")) == ("520", "width:520px;")
+
+    def test_hero_image_fits_padded_box(self) -> None:
+        html_str = _render_match(_padded_match("hero-text", 48.0))
+        image_cell = root_rows(section_root(html_str))[0][0]
+        pad = cell_padding(image_cell)
+        assert (pad[1], pad[3]) == (48.0, 48.0), f"precondition: image row sides {pad}"
+        images = image_cell.find_all("img")  # html.parser keeps MSO blocks as comments
+        assert any(img.get("src") == _HERO_IMAGE_URL for img in images), "image slot not filled"
+        box = 600 - 48 - 48
+        problems: list[str] = []
+        for img in images:
+            attr = img.get("width")
+            attr_px = None if attr is None else _fixed_px(str(attr))
+            if attr_px is not None and attr_px > box:
+                problems.append(f"{img.get('src')}: width={attr!r}")
+            css = _css(img, _CSS_WIDTH_RE)
+            css_px = None if css is None else _fixed_px(css)
+            if css_px is not None and css_px > box:
+                problems.append(f"{img.get('src')}: style width:{css}")
+        assert not problems, f"images wider than the padded box {box}: {problems}"

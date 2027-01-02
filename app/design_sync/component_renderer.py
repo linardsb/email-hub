@@ -318,6 +318,31 @@ def _pad_cell(html_str: str, start: int, end: int, sides: dict[str, float]) -> s
     return html_str[:start] + new_tag + html_str[end:]
 
 
+_CELL_FIXED_TABLE_RE = re.compile(r'\s*(<table\b[^>]*\bwidth="(\d+)"[^>]*>)')
+
+
+def _fit_cell_table(html_str: str, scan: str, at: int, box: int) -> str:
+    """Fit the fixed-width table that opens a padded cell's content to the box left.
+
+    ``at`` is where the cell's open tag ends; ``scan`` is ``html_str`` with its comments
+    blanked. The table becomes fluid, capped at its own width or ``box``, whichever is
+    smaller, so the padding cannot push it past the section on a desktop or a phone.
+    """
+    m = _CELL_FIXED_TABLE_RE.match(scan, at)
+    if m is None:
+        return html_str
+    cap = min(int(m[2]), box)
+    tag = re.sub(r'\bwidth="\d+"', f'width="{cap}"', html_str[m.start(1) : m.end(1)], count=1)
+    tag = re.sub(r"(?<![-\w])width:\s*\d+px;?", "", tag)
+    fluid = f"width:100%;max-width:{cap}px;"
+    tag = (
+        tag.replace('style="', f'style="{fluid}', 1)
+        if 'style="' in tag
+        else f'{tag[:-1]} style="{fluid}">'
+    )
+    return html_str[: m.start(1)] + tag + html_str[m.end(1) :]
+
+
 def _root_rows(scan: str) -> list[list[tuple[int, int]]]:
     """The first table's own rows, each as the spans of its own cell (``<td>``, ``<th>``) open tags.
 
@@ -1999,17 +2024,18 @@ class ComponentRenderer:
                 result = self._replace_divider_border(result, val)
 
         # After the loop, so the RC-F7 card wrapper exists whatever the override order.
-        return self._apply_section_padding(result, section_padding)
+        return self._apply_section_padding(result, section_padding, self._container_width)
 
     @staticmethod
-    def _apply_section_padding(html_str: str, sides: dict[str, float]) -> str:
+    def _apply_section_padding(html_str: str, sides: dict[str, float], width: int) -> str:
         """Put the section's padding around all of its rows and columns, once.
 
         The root is the section's first visible table. The RC-F7 card wrapper's cell, or
         a root of one cell (a column row, an image, a divider), takes every side. With
         several rows, top goes on the first row, bottom on the last, and each row's
         first and last cells take left and right. A side the design does not give
-        keeps the cell's own value.
+        keeps the cell's own value. A fixed-width table that opens a cell taking both
+        sides becomes fluid within the box they leave.
         """
         if not sides:
             return html_str
@@ -2032,6 +2058,10 @@ class ComponentRenderer:
                 if own:
                     targets.append((start, end, own))
         for start, end, own in reversed(targets):
+            if own.keys() >= {"left", "right"} and own["left"] + own["right"] > 0:
+                html_str = _fit_cell_table(
+                    html_str, scan, end, width - int(own["left"] + own["right"])
+                )
             html_str = _pad_cell(html_str, start, end, own)
         return html_str
 

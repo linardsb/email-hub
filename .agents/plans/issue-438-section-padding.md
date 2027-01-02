@@ -25,6 +25,7 @@ The `_cell` override put the section's padding on the first cell that had a padd
 - S3 runs on structure, for every template with a fixed-width ghost table and `class="column"` divs (card grids, hero-split, sidebars, zigzags and the column rows). The shrink already does nothing where the markup is absent; the corpus output is unchanged.
 - `<th>` root cells count (`article-2`, `article-reverse`, `editorial-1/3/4`); without it their padding was dropped.
 - Templates with a fluid (100%) ghost table (`image-gallery`, `image-grid`, `product-grid`, `article-card`, and `preheader`) are not shrunk: article-card shares the markup and case 9 `2833:2132` would unstack against its design. Ledger `issue-438-fluid-ghost-columns-not-shrunk`.
+- A fixed-width table that opens a cell taking both the section's left and right padding (`cta-pair`, `hero-text`: `width="520"`) becomes fluid, capped at the smaller of its width and the padded box (`_fit_cell_table`, called from `_apply_section_padding`). Without it, 48px sides made a `cta-pair` section 616px wide (check round 1). No corpus output changes.
 - `_style_horizontal_padding_px` stays: its production reader (`_card_wrapper_inset`) is gone, but `test_outlook_ghost_arithmetic.py` uses it as the Outlook inset oracle.
 
 ## Corpus (observed, all seven cases regenerated)
