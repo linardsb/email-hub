@@ -1471,14 +1471,14 @@ class TestExtendedComponentScoring:
         assert m.component_slug != "video-placeholder"
 
     def test_event_card_date_pattern(self) -> None:
-        """Date pattern + compact thumbnail + single CTA → event-card.
+        """Labelled date + compact thumbnail + single CTA → event-card.
 
         The matcher rejects event-card when a section carries a hero-sized
         image (>=200px) or more than one button — those are hero/article
         sections, not compact event listings.
         """
         s = _make_section(
-            texts=[_text("March 15, 2026"), _text("Join us for the event")],
+            texts=[_text("Date: March 15, 2026"), _text("Join us for the event")],
             images=[_image(w=120, h=120)],
             buttons=[_button("Register")],
         )
@@ -1489,7 +1489,7 @@ class TestExtendedComponentScoring:
     def test_event_card_rejected_when_hero_image(self) -> None:
         """Hero-sized image (>=200px) disqualifies event-card (false-positive gate)."""
         s = _make_section(
-            texts=[_text("March 15, 2026"), _text("Join us for the event")],
+            texts=[_text("Date: March 15, 2026"), _text("Join us for the event")],
             images=[_image(w=600, h=400)],
             buttons=[_button("Register")],
         )
@@ -1499,7 +1499,7 @@ class TestExtendedComponentScoring:
     def test_event_card_rejected_when_multiple_ctas(self) -> None:
         """Two or more buttons disqualifies event-card (false-positive gate)."""
         s = _make_section(
-            texts=[_text("October 15, 2026"), _text("Details inside")],
+            texts=[_text("Date: October 15, 2026"), _text("Details inside")],
             buttons=[_button("Register"), _button("Learn more")],
         )
         m = match_section(s, 0)
@@ -1729,10 +1729,10 @@ class TestClassificationImprovements:
         assert m.component_slug == "event-card"
 
     def test_event_card_date_regex_no_images(self) -> None:
-        """A date on its own line + no images → event-card."""
+        """A labelled date + no images → event-card."""
         s = _make_section(
             texts=[
-                _text("October 23, 2025"),
+                _text("Date: October 23, 2025"),
                 _text("A special gathering"),
             ],
         )

@@ -311,7 +311,7 @@ def test_hidden_fill_gives_a_run_no_colour(
 _COPY = "Alpha bright\nsecond"  # under 20 characters, as category-nav needs
 _HEADING = TextBlock("t-h", "Some other heading", font_size=30, is_heading=True)
 _BODY = TextBlock("t-b", "Some other copy for the reader.", font_size=16)
-_DATE = TextBlock("t-d", "June 12", font_size=14)
+_DATE = TextBlock("t-d", "Date: June 12", font_size=14)
 
 
 def _section(*texts: TextBlock, kind: str = "content", **extra: Any) -> EmailSection:

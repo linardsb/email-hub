@@ -23,8 +23,9 @@
   - **every word is a date or time word** (month, weekday, day number, year, am/pm, time zone, at/from/to/until/and).
     It is a date when it holds a month with a day, in either order, or a full `d/m/yyyy`; a time when it holds a time
     of day.
-- D3: The card is chosen when a section has **a date detail, or both a time and a location detail**. The gate stays:
-  no image of 200px or wider, at most one button. Opening hours or a store address alone are not events.
+- D3: The card is chosen when a section has **a labelled date, or details of two kinds** (date, time, place). The gate
+  stays: no image of 200px or wider, at most one button. A bare date alone is a dateline. Opening hours or a store
+  address alone are not events.
 - D4: `date` and `location` take the first text of that kind. Everything else except the name goes to `description`,
   texts marked as headings included; those were dropped.
 - D5: `_COLLAPSE_ON_EMPTY_FILL` is a map from template to slots: `social-icons` -> `social_label`; `event-card` ->
@@ -60,10 +61,17 @@
   bar, which drop copy and buttons. Such a section now renders as the one stacked column #659 built
   (`_drops_copy` -> `_fills_icon_callout`), dated or not, so images that stood side by side above a button or
   copy now stack. A short text with a figure in it ("Ends June 12", "From $49") counts as copy too, so no section the
-  old date rule caught loses its line. Three short labelled places without a figure, beside two small icons, become a
-  link bar, which phones hide; they were an event card. A plain title under 40 characters beside two or more images, with no button, is still not shown, as before.
+  old date rule caught loses its line. A plain title under 40 characters beside two or more images, with no button, is
+  still not shown, as before.
 - Found by the same review: in a section with no side padding the texts' 24px inset is shrunk to the design's width, and
   the button row was left out of it. The row now shrinks with them.
+- Found by the factory's first check round:
+  - **A text under the button** moved above it, in the text section and the article card. Their body slot now holds the
+    buttons too when a text stands under one (`_buttons_among_texts`), each in its row of the design. This keeps the
+    template's padding and dark mode. Sections stored without `content_rows` keep the button last.
+  - **A bare date** made an event card of a teaser, which lost its image and its order. D3 is narrower for that reason.
+  - **Labelled places beside small icons** became a link bar, which phones hide. `_drops_copy` counts an event detail as
+    copy. The stacked column's texts are `dark-text` when the section has no fill, as the event card's were.
 
 ## Deferred items touching this plan
 | id | decision | why |
@@ -74,8 +82,8 @@
 | `phase-53g-g3-template-cta-padding-uncovered` | carry forward | Template button padding is not touched |
 | `phase-53g-g5-pill-white-on-light-latent` | carry forward | Label colour is not touched |
 | `ce-9-c6-mobile-page-overflow` | carry forward | Exists before and after |
-| `issue-438-dateline-teaser-becomes-event-card` | new | A bare date still makes an event card; the card has no image slot |
-| `issue-438-labelled-places-in-phone-hidden-link-bar` | new | The link bar hides on phones |
+| `issue-438-dateline-teaser-becomes-event-card` | closed here | D3 |
+| `issue-438-labelled-places-in-phone-hidden-link-bar` | closed here | `_drops_copy` |
 
 ## Tests (`app/design_sync/tests/test_event_card_fit.py`, written by a separate agent)
 | # | Design | Expected |
@@ -85,11 +93,16 @@
 | T3 | name, "Date:", "Time:", "Location:" lines, no button | `event-card`, each text in its own cell |
 | T4 | event missing the date; the location; the description; each with a button | `event-card`; no row without content; no sample text |
 | T5 | `_event_detail` table from D2 | the listed kind or None |
-| T6 | three short lines and a button; five short lines | not `category-nav`; everything in the output |
+| T6 | five short lines | not `category-nav`; everything in the output |
 | T7 | two headings and a dated sentence, with and without a 120px image; an event whose details are headings | every text in the output |
-| T8 | empty `description` in `product-card` and `video-placeholder-inline`; empty `social_label` | as on `006b3191` (guard) |
+| T8 | empty `description` in `product-card` and `video-placeholder-inline` | as on `006b3191` (guard) |
 | T9 | T1 from a stored document without `content_rows` | 24px above the button |
-| T11 | copy beside small images; a section without padding; a grouped eyebrow; dark mode | nothing lost; button on the text's edge; the section's inset; readable text |
+| T11 | copy beside small images, four cases: a title and a button; a sentence; a short text with a figure beside two and three images | not the grid or the link bar; everything in the output |
+| T12 | a section without padding; a grouped eyebrow; dark mode | button on the text's edge; the section's inset; readable text |
+| T13 | small print under the button, framed, in one column, with a 120px image; a text between two buttons; a button above the heading | the design's order; 26px above and 20px under the button; button left |
+| T14 | a date line alone above, under or after the texts, day first and month first, with and without a 120px image | not an event; the order and the image stay |
+| T15 | a bare date and a bare time | `event-card` (guard) |
+| T16 | two 24px icons and three "Where:" lines | a cell for each line, not hidden on phones, readable in dark mode |
 | T10 | all seven cases | `2833:1445` is a `text-block`; `2833:1566` is the only `event-card` |
 
 Existing tests whose input relied on the old rule change their input and keep their assertions; the pull request lists

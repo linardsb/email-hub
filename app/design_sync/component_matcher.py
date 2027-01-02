@@ -6,7 +6,7 @@ import dataclasses
 import html
 import itertools
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, TypeGuard
 
@@ -585,16 +585,17 @@ def _score_extended_candidates(
     texts = section.texts
     images = section.images
 
-    # event-card: a date given on its own, or a time and a place (``_event_detail``).
-    # Opening hours alone or a store address alone are not an event.
+    # event-card: a labelled date, or details of two kinds (``_event_detail``). A bare
+    # date alone is a dateline, and opening hours or an address alone are no event.
     # False-positive gate: real event cards are text-dense (no hero image) and
     # carry a single RSVP CTA. A hero-style section with multiple buttons
     # (e.g. Mammut "DUVET DAY" with 2 ghost CTAs) must NOT match event-card.
     has_large_image = any(img.width is not None and img.width >= 200 for img in images)
     single_cta = len(section.buttons) <= 1
     event_shape_ok = not has_large_image and single_cta
-    details = {_event_detail(t.content) for t in texts}
-    if event_shape_ok and ("date" in details or {"time", "location"} <= details):
+    details = [(kind, t) for t in texts if (kind := _event_detail(t.content))]
+    labelled_date = any(k == "date" and _EVENT_LABEL_RE.match(t.content) for k, t in details)
+    if event_shape_ok and (labelled_date or len({kind for kind, _ in details}) > 1):
         candidates.append(("event-card", 0.85))
 
     # col-icon: one small icon + up to ``CALLOUT_MAX_TEXTS`` texts, with at least one text
@@ -861,7 +862,9 @@ def _safe_url(url: str | None) -> str:
 _ALLOWED_TEXT_ALIGN = frozenset({"left", "center", "right", "justify"})
 
 
-def _column_text_row(text: TextBlock, *, is_heading: bool, padding: str = "0 0 8px") -> str:
+def _column_text_row(
+    text: TextBlock, *, is_heading: bool, padding: str = "0 0 8px", cell_class: str = ""
+) -> str:
     """Build a column-text ``<tr><td>…</td></tr>`` row from design properties.
 
     Shared by ``_build_column_fill_html`` (real fixtures) and the round-robin
@@ -869,7 +872,8 @@ def _column_text_row(text: TextBlock, *, is_heading: bool, padding: str = "0 0 8
     inner HTML come from :func:`_column_text_style`.
     """
     style, inner = _column_text_style(text, is_heading=is_heading, padding=padding)
-    return f'<tr><td style="{style}">{inner}</td></tr>'
+    cls = f'class="{cell_class}" ' if cell_class else ""
+    return f'<tr><td {cls}style="{style}">{inner}</td></tr>'
 
 
 def _column_text_style(text: TextBlock, *, is_heading: bool, padding: str) -> tuple[str, str]:
@@ -1207,14 +1211,30 @@ def _vml_button_spec(
     )
 
 
-def _column_cta_row(btn: ButtonElement, *, column_width: float | None = None) -> str:
-    """Wrap a column CTA ``<a>`` in its own ``<tr><td>`` row (Phase 53 B2).
+def _column_cta_row(
+    btn: ButtonElement,
+    *beside: ButtonElement,
+    column_width: float | None = None,
+    gap: int | None = None,
+) -> str:
+    """Wrap a column CTA, and any ``beside`` it, in a ``<tr><td>`` row (Phase 53 B2).
 
-    The anchor markup (fill/text color, radius, stroke, design-sourced label
-    typography) is unchanged from the pre-B2 bare ``<a>`` — only the enclosing
-    ``<tr><td>`` is new. CE-11 pairs the anchor with a VML twin for classic
-    Outlook, never wider than the column. The cell carries the design's
-    alignment (#566) for both twins; without one it inherits the seed's.
+    The cell carries the first button's alignment in the design (#566) for both
+    twins; without one it inherits the seed's. ``gap`` is the space under the row.
+    """
+    twins = "\n".join(_column_cta(b, column_width) for b in (btn, *beside))
+    pad = f"padding:0 0 {gap}px 0;" if gap else ""
+    cell = f'<td style="{pad}">' if pad else "<td>"
+    if btn.align in _ALLOWED_TEXT_ALIGN:
+        cell = f'<td align="{btn.align}" style="{pad}text-align:{btn.align};">'
+    return f"<tr>{cell}{twins}</td></tr>"
+
+
+def _column_cta(btn: ButtonElement, column_width: float | None) -> str:
+    """A column CTA: its ``<a>`` in the design's colours, corners and label typography.
+
+    CE-11 pairs the anchor with a VML twin for classic Outlook, never wider than
+    the column.
     """
     btn_url = html.escape(_safe_url(btn.url))
     fill = _button_fill(btn, _DEFAULT_BUTTON_FILL)
@@ -1239,10 +1259,7 @@ def _column_cta_row(btn: ButtonElement, *, column_width: float | None = None) ->
         stroke_weight_px=max(1, stroke_px) if border_css else None,
         max_width=int(column_width) if column_width is not None else 600,
     )
-    cell = "<td>"
-    if btn.align in _ALLOWED_TEXT_ALIGN:
-        cell = f'<td align="{btn.align}" style="text-align:{btn.align};">'
-    return f"<tr>{cell}{render_vml_button(vml, anchor)}</td></tr>"
+    return render_vml_button(vml, anchor)
 
 
 _MAX_COMPOSITE_DEPTH = 3
@@ -2129,13 +2146,34 @@ def _title_text(section: EmailSection) -> TextBlock | None:
 
     With content groups it has to be the section's first text and a heading by the
     groups' marking, which judges each frame on its own. Any other heading stays in
-    the body slot, in its place among the copy and level with it.
+    the body slot, in its place among the copy and level with it. So does one that
+    stands under a button.
     """
     groups = section.child_content_groups
-    if not groups:
-        return _first_heading(section.texts)
-    headings = {t.node_id for t in _headings_from_groups(groups)}
-    return next((t for t in section.texts[:1] if t.node_id in headings), None)
+    if groups:
+        headings = {t.node_id for t in _headings_from_groups(groups)}
+        title = next((t for t in section.texts[:1] if t.node_id in headings), None)
+    else:
+        title = _first_heading(section.texts)
+    return None if title and _under_a_button(section, title) else title
+
+
+def _under_a_button(section: EmailSection, text: TextBlock) -> bool:
+    """Whether the design has a button in a row above the text's (``content_rows``)."""
+    row_of = _row_index(section.content_rows)
+    row = row_of.get(text.node_id, 0)
+    return any(row_of.get(b.node_id, row) < row for b in section.buttons)
+
+
+def _buttons_among_texts(section: EmailSection) -> list[ButtonElement]:
+    """The section's buttons when a text stands under one, else none.
+
+    The templates have one place for the button, under every text. Small print under
+    the button would end up above it, so such buttons go into the body slot instead.
+    """
+    if not any(_under_a_button(section, t) for t in section.texts):
+        return []
+    return [b for b in section.buttons if not _is_placeholder(b.text)]
 
 
 def _texts_besides_title(section: EmailSection) -> list[TextBlock]:
@@ -2171,7 +2209,8 @@ def _title_and_body_fills(
     slot's shared ``_body`` style, the first non-heading text's, would be wrong they
     always get the cells: with a further heading in the body, below an eyebrow
     (RC-F6), and with content groups, which mark headings of their own.
-    ``cell_class`` is for those cells.
+    ``cell_class`` is for those cells. The body also holds the buttons that have a
+    text under them (``_buttons_among_texts``), each in its place.
     """
     fills: list[SlotFill] = []
     above = _pre_heading_body_texts(section)
@@ -2180,7 +2219,12 @@ def _title_and_body_fills(
         fills.append(SlotFill("heading", _text_html(title), stacked_before=rows))
     body = _texts_besides_title(section)[len(above) :]
     own_cells = bool(above or section.child_content_groups) or any(t.is_heading for t in body)
-    if own_cells or (cell_per_text and len(body) > 1):
+    if buttons := _buttons_among_texts(section):
+        row_of = _row_index(section.content_rows)
+        items: list[TextBlock | ButtonElement] = [*body, *buttons]
+        items.sort(key=lambda item: row_of.get(item.node_id, 0))
+        value = _per_node_body_html(items, section, cell_class=cell_class)
+    elif own_cells or (cell_per_text and len(body) > 1):
         value = _per_node_body_html(body, section, cell_class=cell_class) if body else ""
     else:
         value = "<br><br>".join(_text_html(t) for t in body)
@@ -2218,17 +2262,26 @@ def _design_gap(section: EmailSection, above: str, below: str) -> int | None:
     return max(0, round(gap)) if gap >= -ROW_OVERLAP_PX else None
 
 
-def _gap_below(section: EmailSection, text: TextBlock, below: TextBlock) -> int:
-    """Space between two body texts: the design's under a heading, else one empty line.
+def _gap_below(
+    section: EmailSection, item: TextBlock | ButtonElement, below: TextBlock | ButtonElement
+) -> int:
+    """Space between two items of the body: one empty line between two paragraphs.
 
-    A heading's own line height would leave far more room than the design does.
+    Under a heading and beside a button it is the design's. A heading's own line
+    height would leave far more room than the design does. 24px stands in for a gap
+    at a button that the design does not tell.
     """
-    gap = _design_gap(section, text.node_id, below.node_id) if text.is_heading else None
-    return _paragraph_gap(text) if gap is None else gap
+    gap = _design_gap(section, item.node_id, below.node_id)
+    if isinstance(item, ButtonElement) or isinstance(below, ButtonElement):
+        return 24 if gap is None else gap
+    return _paragraph_gap(item) if gap is None or not item.is_heading else gap
 
 
 def _per_node_body_html(
-    texts: list[TextBlock], section: EmailSection, *, cell_class: str = "dark-text"
+    items: Sequence[TextBlock | ButtonElement],
+    section: EmailSection,
+    *,
+    cell_class: str = "dark-text",
 ) -> str:
     """Render body texts as one ``<td data-node-id>`` anchor per node (RC-D-prime).
 
@@ -2238,12 +2291,33 @@ def _per_node_body_html(
     inter-paragraph gap; the typography itself arrives via the overrides.
     ``cell_class`` goes on every cell: it sets its own colour, so the slot cell's
     dark-mode rule does not reach it. Empty where the template has no such rule.
+    Buttons among the texts get a row too, one for those side by side in the design;
+    it is centred when their side is unknown or differs.
     """
     rows: list[str] = []
-    last = len(texts) - 1
     cls = f'class="{cell_class}" ' if cell_class else ""
-    for i, text in enumerate(texts):
-        pad = f"padding:0 0 {_gap_below(section, text, texts[i + 1])}px 0;" if i < last else ""
+    row_of = _row_index(section.content_rows)
+    lines: list[list[TextBlock | ButtonElement]] = []
+    for item in items:
+        beside = lines[-1][-1] if lines else None
+        if (
+            isinstance(item, ButtonElement)
+            and isinstance(beside, ButtonElement)
+            and row_of.get(item.node_id) == row_of.get(beside.node_id)
+        ):
+            lines[-1].append(item)
+        else:
+            lines.append([item])
+    for line, below in itertools.zip_longest(lines, lines[1:]):
+        text = line[0]
+        gap = _gap_below(section, text, below[0]) if below else None
+        if isinstance(text, ButtonElement):
+            buttons = [b for b in line if isinstance(b, ButtonElement)]
+            side = text.align if len({b.align for b in buttons}) == 1 else None
+            first = dataclasses.replace(text, align=side or "center")
+            rows.append(_column_cta_row(first, *buttons[1:], column_width=section.width, gap=gap))
+            continue
+        pad = "" if gap is None else f"padding:0 0 {gap}px 0;"
         node = html.escape(text.node_id, quote=True)
         rows.append(
             f'<tr><td data-node-id="{node}" {cls}'
@@ -2314,6 +2388,8 @@ def _fills_text_block(
     **_kw: object,
 ) -> list[SlotFill]:
     fills = _title_and_body_fills(section, "body", cell_per_text=True, cell_class="dark-text")
+    if _buttons_among_texts(section):
+        return fills  # the body holds them
 
     # Append CTA button HTML to body slot (text-block has no dedicated CTA slot).
     # Emit *every* button, not just buttons[0]: a content section can carry a
@@ -2430,7 +2506,7 @@ def _fills_article_card(
     # Of the templates with these two slots, only article-card turns dark.
     dark = "dark-text" if slug == "article-card" else ""
     fills.extend(_title_and_body_fills(section, "body_text", cell_per_text=False, cell_class=dark))
-    if section.buttons:
+    if section.buttons and not _buttons_among_texts(section):
         btn = section.buttons[0]
         fills.append(SlotFill("cta_text", _safe_text(btn.text)))
         fills.append(SlotFill("cta_url", _safe_url(btn.url), slot_type="cta"))
@@ -2566,16 +2642,18 @@ def _drops_copy(slug: str, section: EmailSection) -> bool:
 
     The image grid and gallery show images only. The link bar makes a link of each
     button, or else of each text that is not a heading, and phones hide it. So they
-    fit a plain label, not a button, running copy (``_SPEC_LABEL_MAX_CHARS``) or a
-    text with a figure in it ("Ends June 12") beside the images. A navigation section
-    is a link bar by its type and keeps it.
+    fit a plain label, not a button, running copy (``_SPEC_LABEL_MAX_CHARS``), a text
+    with a figure in it ("Ends June 12") or an event detail ("Where: The Shard") beside
+    the images. A navigation section is a link bar by its type and keeps it.
     """
     if slug not in ("image-grid", "image-gallery", "navigation-bar"):
         return False
     if section.section_type == EmailSectionType.NAV:
         return False
     if section.buttons or any(
-        len(t.content) >= _SPEC_LABEL_MAX_CHARS or re.search(r"\d", t.content)
+        len(t.content) >= _SPEC_LABEL_MAX_CHARS
+        or re.search(r"\d", t.content)
+        or _event_detail(t.content)
         for t in section.texts
     ):
         return True
@@ -2589,8 +2667,10 @@ def _fills_icon_callout(section: EmailSection, image_urls: dict[str, str] | None
     (``content_rows``), each in its own style, the icon aligned like the content
     under it. Every text is shown: unlike the shared column builder, no copy is
     dropped for containing a sample phrase. ``slot_type="attr"`` (CE-9): the tree
-    bridge keeps it as an ``HtmlSlot``.
+    bridge keeps it as an ``HtmlSlot``. A section with no fill of its own stands on
+    the email's background, which dark mode turns dark, so its texts turn light.
     """
+    fill = section.inner_bg or section.bg_color or section.container_bg or section.gradient_ref
     aligns = [*(t.text_align for t in section.texts), *(b.align for b in section.buttons)]
     align = next((a.lower() for a in aligns if a), "left")
     column = ColumnGroup(
@@ -2614,7 +2694,11 @@ def _fills_icon_callout(section: EmailSection, image_urls: dict[str, str] | None
                 )
             )
         elif isinstance(element, TextBlock):
-            rows.append(_column_text_row(element, is_heading=element.is_heading))
+            rows.append(
+                _column_text_row(
+                    element, is_heading=element.is_heading, cell_class="" if fill else "dark-text"
+                )
+            )
         elif isinstance(element, ButtonElement):
             rows.append(_column_cta_row(element, column_width=section.width))
     return [SlotFill("content", _wrap_column_table(rows), slot_type="attr")]

@@ -1813,7 +1813,7 @@
       "id": "issue-438-dateline-teaser-becomes-event-card",
       "phase": "issue-438",
       "title": "A bare date on its own line makes an article teaser an event card",
-      "status": "deferred",
+      "status": "closed",
       "severity": "speculative",
       "introduced": "2027-01-01",
       "introduced_commit": "fe2d75ed",
@@ -1822,13 +1822,15 @@
         "app/design_sync/component_matcher.py (_event_detail, _score_extended_candidates, _fills_event_card)"
       ],
       "symptom_if_broken": "An article teaser with a dateline renders without its image, or with its date moved under the title.",
-      "closes_when": "A dated section with an image keeps the image and the design's order, or the event card gains an image slot."
+      "closes_when": "A dated section with an image keeps the image and the design's order, or the event card gains an image slot.",
+      "closed_commit": "pending",
+      "notes": "Closed in the pull request that opened it (#662): a bare date makes an event card only beside a second kind of detail, so a dateline keeps the article card or text section, its image and its place."
     },
     {
       "id": "issue-438-labelled-places-in-phone-hidden-link-bar",
       "phase": "issue-438",
       "title": "Three labelled places beside two small icons become a link bar phones hide",
-      "status": "deferred",
+      "status": "closed",
       "severity": "speculative",
       "introduced": "2027-01-01",
       "introduced_commit": "fe2d75ed",
@@ -1837,7 +1839,9 @@
         "app/design_sync/component_matcher.py (_drops_copy, _score_candidates)"
       ],
       "symptom_if_broken": "A section with icons and short labelled lines is in the HTML but missing on phones.",
-      "closes_when": "Short labelled lines beside icons render in a row phones show."
+      "closes_when": "Short labelled lines beside icons render in a row phones show.",
+      "closed_commit": "pending",
+      "notes": "Closed in the pull request that opened it (#662): _drops_copy counts an event detail as copy, so the lines render as rows of the stacked column, which phones show."
     }
   ],
   "tooling_followups": [
