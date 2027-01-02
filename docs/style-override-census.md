@@ -306,6 +306,7 @@ The 26 delivered rows, with the value the reader saw:
 - **Judgment is a minimum.** An override that lands on the wrong element changes the HTML, so it is not a no-op and is not counted.
   Case 6, section 2 shows it: `_body` styles the empty `description` cell of `event-card`, while the text sits unstyled in `date`. Its six
   `_body` overrides count as changed. The open ledger entry `phase-53f-eyebrow-partial-padding-cell-theft` (`_cell` padding) is another such path.
+  That entry was open when the census ran; the section-padding change for #438 closed it, and `_cell` padding now goes around all of a section's rows.
 - **"Changed" does not mean "correct".** It means at least one byte changed, including a rewrite of the same value in another format.
 - **Only `TokenOverride`s are covered.** Style lost in slot fills, VML buttons, column width passes or the tree path is not.
 - **First-text targeting hides losses.** `_heading` and `_body` carry only the first text of each role. In case 5, section 6, the five other
