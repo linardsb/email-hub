@@ -395,6 +395,17 @@ def test_label_reads_on_the_surface_the_email_paints(
         _assert_visible(button)
 
 
+@pytest.mark.parametrize("kind", ["cta", "text"])
+def test_outlook_label_reads_on_the_solid_under_a_gradient(kind: str) -> None:
+    """Outlook shows the VML button and the section's solid fill, not its gradient."""
+    node = _unfilled_node("b", "Go", stroke="#123ABC", weight=2, text_color="#1A1A1A")
+    design = _design(kind, node, band=None, card=_WHITE)
+    gradient = dataclasses.replace(_GRADIENT, node_id="target")
+    html = _convert(design, _KINDS[kind], gradients=[gradient])
+    assert "linear-gradient(90deg, #101010 0%, #303030 100%)" in html, "precondition"
+    assert _vml_label_colour(_buttons(html)["Go"]) == "#1a1a1a"
+
+
 def test_neighbouring_image_does_not_hide_the_label(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

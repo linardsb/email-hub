@@ -282,9 +282,9 @@ def test_column_row_link_without_text_colour_uses_column_fallback() -> None:
 
 
 def test_footer_text_runs_keep_their_defaults() -> None:
-    """Footer callers are untouched: #0066cc link fallback, adjacent breaks collapsed."""
+    """Footer callers: the cell's #333333 as link fallback, adjacent breaks collapsed."""
     out = _render_text_runs(_linked_text(text_color=None))
-    assert 'style="color: #0066cc; text-decoration: underline;">blog</a>' in out
+    assert 'style="color: #333333; text-decoration: underline;">blog</a>' in out
     assert out.count("<br />") == 1
 
 

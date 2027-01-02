@@ -25,7 +25,7 @@ from app.design_sync.figma.layout_analyzer import ButtonElement, EmailSection
 from app.design_sync.font_stacks import font_stack
 from app.design_sync.sibling_detector import BandRule, RepeatingGroup
 from app.design_sync.vml_button import VmlButton, render_vml_button
-from app.shared.color import contrast_ratio, is_readable, relative_luminance
+from app.shared.color import is_readable
 
 logger = get_logger(__name__)
 
@@ -48,10 +48,10 @@ _TEXT_SLOT_OPEN_RE = re.compile(r'<td\b[^>]*\bdata-slot="([^"]+)"[^>]*>')
 # `convert_document` (Track F/F5) — so preserving these seed literals IS the
 # compliance mechanism, not a fallback for a downstream repair that never runs.
 # `footer_legal` carries the email-footer seed's unsubscribe/preferences/address
-# rows; `_fills_footer` fills only `footer_editorial`, so the legal cell is never
-# overwritten (RC-F5). The other slugs (`footer.html`, `footer-minimal.html`, …)
-# keep their `copyright`/`company_name`/`company_address`/`unsub_text` identity
-# that CAN-SPAM and GDPR require when a builder emits no fill.
+# rows; `_fills_footer` always replaces them with its own (G8). The other slugs
+# (`footer.html`, `footer-minimal.html`, …) keep their `copyright`/`company_name`/
+# `company_address`/`unsub_text` identity that CAN-SPAM and GDPR require when a
+# builder emits no fill.
 _PRESERVE_UNFILLED_SLOTS = frozenset(
     {
         "copyright",
@@ -358,9 +358,17 @@ _DARK_BACKGROUND_RULE_RE = re.compile(
     r"([^{}]+)\{\s*background-color:\s*(#[0-9a-fA-F]{3,6}|rgba\(0,\s*0,\s*0\b)[^;{}]*!important"
 )
 _BACKGROUND_DECL_RE = re.compile(r"(?<![-\w])background(?:-color)?\s*:\s*(#[0-9a-fA-F]{3,6}\b)?")
+_GRADIENT_STOPS_RE = re.compile(r"background-image\s*:\s*linear-gradient\(([^)]*)\)")
+_HEX_IN_CSS_RE = re.compile(r"#[0-9a-fA-F]{3,6}\b")
 # Below this a label is as good as invisible: black on #333333 has 1.66. Above it the
 # design's own colour stays, such as orange #ffa500 on white with 1.97.
 _MIN_VISIBLE_CONTRAST = 1.7
+# WCAG AA for text of normal size, which a footer's links and legal lines are.
+_MIN_TEXT_CONTRAST = 4.5
+_FOOTER_LEGAL_CELL_RE = re.compile(r'<td\b[^>]*\bdata-slot="footer_legal"[^>]*>')
+_FOOTER_LEGAL_STYLE_RE = re.compile(
+    r'(<(?:td|a)\b[^>]*\bclass="footer-(?:text|link)"[^>]*\bstyle=")([^"]*)'
+)
 _RULE_CLASS_RE = re.compile(r"\.([\w-]+)\s*(?:,|$)")
 _CLASS_ATTR_RE = re.compile(r'\bclass="([^"]*)"')
 _TAG_STRIP_RE = re.compile(r"<[^>]+>")
@@ -423,24 +431,30 @@ def _add_class(tag: str, name: str) -> str:
     return re.sub(r"^<\w+", rf'\g<0> class="{name}"', tag)
 
 
-def _surface_behind(scan: str, end: int, repaints: dict[str, str]) -> str | None:
-    """The colour shown behind the markup at ``end``; ``None`` for an image or a tint.
+def _surface_behind(
+    scan: str, end: int, repaints: dict[str, str], *, gradient_stops: bool = False
+) -> list[str] | None:
+    """The colours shown behind the markup at ``end``; ``None`` for an image or a tint.
 
+    Under a gradient, the solid colour of its box, which Outlook shows; with
+    ``gradient_stops``, the gradient's stops, which browsers show.
     ``repaints`` maps a class to the colour a style rule gives it.
     """
     for box in _open_tags(scan, _BOX_TAG_RE, 0, end):
         tag = box.group(0)
         if "background-image" in tag and "url(" in tag:
             return None
+        if gradient_stops and (gradient := _GRADIENT_STOPS_RE.search(tag)):
+            return _HEX_IN_CSS_RE.findall(gradient.group(1)) or None
         classes = m.group(1).split() if (m := _CLASS_ATTR_RE.search(tag)) else []
         if "background-image" in tag:
             classes = []  # a gradient covers the repainted colour and looks like its own
         if repaint := next((repaints[name] for name in classes if name in repaints), None):
-            return repaint
+            return [repaint]
         if own := _BACKGROUND_DECL_RE.search(tag):
-            return own.group(1)
+            return [own.group(1)] if own.group(1) else None
         if fill := _TWIN_FILL_RE.search(tag):
-            return fill.group(1)
+            return [fill.group(1)]
     return None
 
 
@@ -465,21 +479,17 @@ def keep_unfilled_labels_readable(html_str: str, css: str) -> str:
         label, twin = pair.groups()
         vml = html_str[pair.start() : pair.start(2)]
         surface = _surface_behind(scan, pair.start(), {})
-        if (
-            surface
-            and contrast_ratio(relative_luminance(label), relative_luminance(surface))
-            < _MIN_VISIBLE_CONTRAST
-        ):
-            seen = "#1a1a1a" if is_readable("#1a1a1a", [surface]) else "#ffffff"
+        if surface and not is_readable(label, surface, minimum=_MIN_VISIBLE_CONTRAST):
+            seen = "#1a1a1a" if is_readable("#1a1a1a", surface) else "#ffffff"
             shown = re.compile(rf"(?<![-\w])color:\s*{label}\b", re.IGNORECASE)
             vml, twin = (shown.sub(f"color:{seen}", part) for part in (vml, twin))
             label = seen
         dark_surface = _surface_behind(scan, pair.start(), dark)
         if dark_surface and dark_surface != surface:
-            if not is_readable(label, [dark_surface]):
+            if not is_readable(label, dark_surface):
                 twin = re.sub(r"<a\b[^>]*>", lambda a: _add_class(a.group(0), "dark-text"), twin)
             outline = _TWIN_BORDER_RE.search(twin)
-            if outline and not is_readable(outline.group(2), [dark_surface]):
+            if outline and not is_readable(outline.group(2), dark_surface):
                 start = twin.rindex("<", 0, outline.start())
                 end = twin.index(">", outline.end()) + 1
                 twin = twin[:start] + _add_class(twin[start:end], "cta-ghost") + twin[end:]
@@ -958,6 +968,9 @@ class ComponentRenderer:
 
         # 2. Apply token overrides (inline style replacement)
         result_html = self._apply_token_overrides(result_html, match.token_overrides)
+
+        # 2-footer. The added links and legal lines take a colour that reads on the fill.
+        result_html = self._color_footer_legal(result_html, match.section)
 
         # 2a. CE-11: a design-driven VML twin for every surviving template CTA.
         result_html = self._apply_vml_buttons(result_html, match)
@@ -2342,6 +2355,39 @@ class ComponentRenderer:
             return prop_in_style.sub(f"{prop}:{safe_val};", body, count=1)
         sep = "" if (body == "" or body.rstrip().endswith(";")) else ";"
         return f"{body}{sep}{prop}:{safe_val};"
+
+    def _color_footer_legal(self, html_str: str, section: EmailSection) -> str:
+        """Give the links, separators and legal lines the converter adds to a footer one colour.
+
+        The first of the design's own text colours that reads on all the colours the
+        footer shows, else white, else black. On one colour, one of the last two always
+        reaches 4.5:1. Only the colour of a whole text counts; a run's is an accent, not
+        the footer's text.
+        """
+        scan = _COMMENT_SPAN_RE.sub(lambda c: " " * len(c.group(0)), html_str)
+        cell = _FOOTER_LEGAL_CELL_RE.search(scan)
+        if cell is None:
+            return html_str
+        end = _find_matching_close(scan, "td", cell.end())
+        if end is None:
+            return html_str
+        # One colour for both clients: judged on the gradient browsers show, not the solid
+        # under it. An image can hide the fill; then white, the page, is the best known.
+        surface = _surface_behind(scan, cell.start(), {}, gradient_stops=True) or ["#ffffff"]
+        own = (_safe_color(text.text_color, "") for text in section.texts)
+        color = next(
+            (
+                c
+                for c in (*own, "#ffffff")
+                if c and is_readable(c, surface, minimum=_MIN_TEXT_CONTRAST)
+            ),
+            "#000000",
+        )
+        lines = _FOOTER_LEGAL_STYLE_RE.sub(
+            lambda m: m[1] + self._upsert_style_decl(m[2], "color", color),
+            html_str[cell.end() : end],
+        )
+        return html_str[: cell.end()] + lines + html_str[end:]
 
     def _apply_text_node_style(self, html_str: str, node_id: str, prop: str, value: str) -> str:
         """Upsert one typography declaration into ``<td data-node-id="X">`` (RC-D-prime).

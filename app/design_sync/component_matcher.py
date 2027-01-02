@@ -776,9 +776,7 @@ def _multiline_to_br(text: str) -> str:
 
 def _text_html(text: TextBlock) -> str:
     """Inner HTML of a design text in a cell: its style runs, links and typed line breaks."""
-    return _render_text_runs(
-        text, link_fallback=_safe_color(text.text_color), collapse_breaks=False
-    )
+    return _render_text_runs(text, collapse_breaks=False)
 
 
 def _headings_from_groups(groups: list[ContentGroup]) -> list[TextBlock]:
@@ -2947,16 +2945,17 @@ def _fills_cta(
 
 # ── Footer builders (Track G · G8 / 51.6) ──
 # Seed styling reused so converter output stays visually flush with
-# ``email-templates/components/email-footer.html``.
+# ``email-templates/components/email-footer.html``, but without a colour: the renderer
+# gives the legal cell one that reads on the fill it paints (``_color_footer_legal``).
 _FOOTER_LEGAL_TEXT_STYLE = (
     "padding: 0 0 12px 0; text-align: center; font-family: Arial, sans-serif; "
-    "font-size: 12px; color: #666666; line-height: 1.5; mso-line-height-rule: exactly;"
+    "font-size: 12px; line-height: 1.5; mso-line-height-rule: exactly;"
 )
 _FOOTER_UNSUB_CELL_STYLE = (
     "padding: 0; text-align: center; font-family: Arial, sans-serif; "
-    "font-size: 12px; mso-line-height-rule: exactly;"
+    "font-size: 12px; line-height: 1.5; mso-line-height-rule: exactly;"
 )
-_FOOTER_LINK_STYLE = "color: #0066cc; text-decoration: underline;"
+_FOOTER_LINK_STYLE = "text-decoration: underline;"
 # Collapse runs of adjacent hard breaks (Figma often encodes a single visual
 # line break as LF + U+2028) down to one ``<br />`` so footer lines don't
 # gain a blank line between them.
@@ -3005,18 +3004,14 @@ def _run_span_css(run: StyleRun) -> str:
     return " ".join(d for d in decls if d)
 
 
-def _render_text_runs(
-    text: TextBlock,
-    *,
-    link_fallback: str = "#0066cc",
-    collapse_breaks: bool = True,
-) -> str:
+def _render_text_runs(text: TextBlock, *, collapse_breaks: bool = True) -> str:
     """Render a TEXT node's characters with its style runs: the inline HTML of its cell.
 
     Walks :attr:`TextBlock.style_runs` in ``start`` order, slicing
     ``content[start:end]``. A run's visible properties go on an ``<a>`` when it
     carries a ``link_url`` (coloured like the run, else the node, else
-    ``link_fallback``), else on a ``<span>``; a run without any stays plain text.
+    :func:`_safe_color`'s default), else on a ``<span>``; a run without any stays
+    plain text.
     A run element that declares a colour has class ``text-run``, which the
     dark-mode rules recolour with its cell.
 
@@ -3032,7 +3027,7 @@ def _render_text_runs(
         return _FOOTER_MULTI_BR_RE.sub(_BR, plain) if collapse_breaks else plain
 
     n = len(content)
-    default_color = _safe_color(text.text_color, link_fallback)
+    default_color = _safe_color(text.text_color)
     parts: list[str] = []
     cursor = 0
     for run in sorted(runs, key=lambda r: r.start):
@@ -3163,7 +3158,7 @@ def _footer_legal_text_row(inner_html: str) -> str:
 def _footer_unsub_row(unsub_label: str) -> str:
     """The compliance unsubscribe ``<tr>`` — ALWAYS emitted (G8 invariant).
 
-    Reconstructs the seed's row-3 link cell verbatim (the ``{{unsubscribeUrl}}``
+    Reconstructs the seed's row-3 link cell without its colours (the ``{{unsubscribeUrl}}``
     / ``{{preferencesUrl}}`` Liquid merge tags and the static privacy link) so a
     working unsubscribe is guaranteed regardless of design content. The merge
     tags are emitted as plain-string literals (never through ``_safe_text``) so
@@ -3183,7 +3178,7 @@ def _footer_unsub_row(unsub_label: str) -> str:
         + _FOOTER_LINK_STYLE
         + '">Privacy Policy</a>'
     )
-    return f'<tr><td style="{_FOOTER_UNSUB_CELL_STYLE}">{links}</td></tr>'
+    return f'<tr><td class="footer-text" style="{_FOOTER_UNSUB_CELL_STYLE}">{links}</td></tr>'
 
 
 def _footer_legal_html(design_system: DesignSystem | None) -> str:

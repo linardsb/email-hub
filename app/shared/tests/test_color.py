@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.shared.color import readable_text_color, text_backgrounds
+from app.shared.color import is_readable, readable_text_color, text_backgrounds
 
 
 @pytest.mark.parametrize(
@@ -34,3 +34,9 @@ def test_text_backgrounds_gives_each_background_as_written_and_as_shown() -> Non
         html.index("#ffffff"): [("#e84e0f", "#ffd6e0")],
         html.index("#333333"): [("#ffffff", "#ffffff")],
     }
+
+
+def test_is_readable_takes_a_higher_minimum() -> None:
+    """#1a1a1a on #767676 is 3.83:1, white 4.54:1."""
+    assert not is_readable("#1a1a1a", ["#767676"], minimum=4.5)
+    assert is_readable("#ffffff", ["#767676"], minimum=4.5)

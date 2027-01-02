@@ -140,6 +140,15 @@
     "9",
     "10"
    ]
+  },
+  {
+   "date": "2027-01-02",
+   "commit": "175b65c6",
+   "reason": "#438 footer link colours: the converter's added footer line is white on case 5's black and black on case 7's grey instead of #0066cc, separators visible, line height 1.5; case 5's design has only empty black there, so readable text differs more from it. 5 2833:1738 -0.0031, 7 2833:2067 +0.0010; no other section moves.",
+   "cases": [
+    "5",
+    "7"
+   ]
   }
  ],
  "cases": {
@@ -290,7 +299,7 @@
     },
     "2833:1738": {
      "marker": "section_14",
-     "score": 0.963,
+     "score": 0.9599,
      "design_box": [
       0,
       2342,
@@ -560,7 +569,7 @@
     },
     "2833:2067": {
      "marker": "section_15",
-     "score": 0.9329,
+     "score": 0.9339,
      "design_box": [
       80,
       3032,
