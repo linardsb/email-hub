@@ -1847,7 +1847,7 @@
       "id": "issue-438-footer-line-judged-on-solid-under-gradient",
       "phase": "issue-438",
       "title": "A footer gradient over another solid fill is judged on the solid",
-      "status": "deferred",
+      "status": "closed",
       "severity": "known-bug",
       "introduced": "2027-01-02",
       "introduced_commit": "eec70aef",
@@ -1857,7 +1857,9 @@
         "app/design_sync/component_matcher.py (_build_token_overrides)"
       ],
       "symptom_if_broken": "The unsubscribe line of a footer with a gradient cannot be read in browsers.",
-      "closes_when": "The solid behind a gradient is the gradient's own colour, or the added line is checked against every colour of the gradient."
+      "closes_when": "The solid behind a gradient is the gradient's own colour, or the added line is checked against every colour of the gradient.",
+      "closed_commit": "40735205",
+      "notes": "Closed in the pull request that opened it (#665): _surface_behind returns a gradient's stops, and the added line must reach 4.5:1 on each, so the middle-colour judgement goes too. Unfilled button labels use the same reader. Outlook shows the solid under the gradient, where the chosen colour can be weak; no colour reads on both a white solid and a near-black gradient."
     }
   ],
   "tooling_followups": [
