@@ -85,7 +85,7 @@ Located in `app/qa_engine/checks/`:
 
 ```bash
 make db              # Start PostgreSQL + Redis (Docker)
-make dev             # Start backend (:8891) + frontend (:3000)
+make dev             # Start backend (:8891) + frontend (:3100)
 make dev-be          # Backend only
 make dev-fe          # Frontend only
 ```
