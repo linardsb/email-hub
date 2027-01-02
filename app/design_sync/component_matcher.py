@@ -2953,7 +2953,7 @@ _FOOTER_LEGAL_TEXT_STYLE = (
 )
 _FOOTER_UNSUB_CELL_STYLE = (
     "padding: 0; text-align: center; font-family: Arial, sans-serif; "
-    "font-size: 12px; mso-line-height-rule: exactly;"
+    "font-size: 12px; line-height: 1.5; mso-line-height-rule: exactly;"
 )
 _FOOTER_LINK_STYLE = "text-decoration: underline;"
 # Collapse runs of adjacent hard breaks (Figma often encodes a single visual

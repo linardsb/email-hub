@@ -265,6 +265,14 @@ def test_added_line_keeps_its_links() -> None:
     assert html.count("{{unsubscribeUrl}}") == html.count("{{preferencesUrl}}") == 1
 
 
+def test_every_added_line_has_a_line_height() -> None:
+    """Without one, ``mso-line-height-rule:exactly`` has nothing to apply to."""
+    html = _convert(_line("#FFFFFF"), fill="#000000", settings=_SETTINGS)
+    cells = {id(c): c for t in _added(html, legal_lines=2).all if (c := t.find_parent("td"))}
+    heights = [dict(_decls(_attr(cell, "style"))).get("line-height") for cell in cells.values()]
+    assert heights == ["1.5"] * 3
+
+
 @_needs_corpus
 @pytest.mark.parametrize(("case", "surface"), [("5", "#000000"), ("7", "#f4f4f4")])
 def test_real_footer_is_readable(case: str, surface: str) -> None:
