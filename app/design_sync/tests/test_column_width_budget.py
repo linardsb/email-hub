@@ -71,8 +71,8 @@ def _match(
 
 
 def _card_overrides() -> list[TokenOverride]:
-    """The c7 benefit-card override shape: _inner bg first, then _cell padding
-    (matcher order — the wrap must exist before the padding relocates onto it)."""
+    """The c7 benefit-card override shape: _inner bg, then the _cell padding, which
+    the renderer places on the wrapper cell after all overrides."""
     # Contract changed: section padding placed by structure, not first cell; the
     # matcher emits one longhand per side, no four-side shorthand.
     return [

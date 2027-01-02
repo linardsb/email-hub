@@ -26,11 +26,17 @@ from __future__ import annotations
 
 import hashlib
 import re
+from pathlib import Path
 
 import pytest
 from bs4 import BeautifulSoup, Tag
 
-from app.design_sync.component_matcher import _paragraph_gap, match_section
+from app.design_sync.component_matcher import (
+    ComponentMatch,
+    TokenOverride,
+    _paragraph_gap,
+    match_section,
+)
 from app.design_sync.component_renderer import ComponentRenderer
 from app.design_sync.figma.layout_analyzer import (
     ButtonElement,
@@ -468,3 +474,91 @@ class TestTextBlockFallbackGaps:
         assert cell_padding(cells.heading) == (0.0, 48.0, 12.0, 48.0)
         assert cell_padding(cells.body) == (0.0, 48.0, 24.0, 48.0)
         assert cell_padding(cells.cta) == (0.0, 48.0, 40.0, 48.0)
+
+
+# ── Column shrink beyond column-layout: card-grid-3 ──
+
+# The fixed-width MSO ghost table whose first cell is a column cell.
+_FIRST_GHOST_TABLE_RE = re.compile(
+    r'<table\b[^>]*\bwidth="(\d+)"[^>]*>\s*<tr>\s*<td width="\d+" valign="top"'
+)
+_CARD_GRID_SEED = Path("email-templates/components/card-grid-3.html")
+
+
+class TestCardGridColumnShrink:
+    """The side-padding shrink is structural: any seed with a fixed ghost table."""
+
+    def test_side_padding_shrinks_card_grid_columns(self) -> None:
+        seed = _CARD_GRID_SEED.read_text(encoding="utf-8")
+        seed_tds = [int(w) for w in _GHOST_TD_RE.findall(seed)]
+        seed_tables = [int(w) for w in _FIRST_GHOST_TABLE_RE.findall(seed)]
+        assert len(seed_tds) == 3 and seed_tables == [sum(seed_tds)], "precondition"
+        target = sum(seed_tds) - 24 - 24  # seed total (3 x 200 = 600) - left - right = 552
+
+        section = EmailSection(
+            section_type=EmailSectionType.CONTENT,
+            node_id="cg3",
+            node_name="Cards",
+            width=600.0,
+            padding_top=16.0,
+            padding_right=24.0,
+            padding_bottom=16.0,
+            padding_left=24.0,
+        )
+        match = ComponentMatch(
+            section_idx=0,
+            section=section,
+            component_slug="card-grid-3",
+            slot_fills=[],
+            token_overrides=[
+                TokenOverride("padding-top", "_cell", "16px"),
+                TokenOverride("padding-right", "_cell", "24px"),
+                TokenOverride("padding-bottom", "_cell", "16px"),
+                TokenOverride("padding-left", "_cell", "24px"),
+            ],
+        )
+        renderer = ComponentRenderer(container_width=600)
+        renderer.load()
+        html_str = renderer.render_section(match).html
+
+        ((root_cell,),) = root_rows(section_root(html_str))  # one row, one cell
+        assert cell_padding(root_cell) == (16.0, 24.0, 16.0, 24.0)
+        tds = [int(w) for w in _GHOST_TD_RE.findall(html_str)]
+        divs = [int(w) for w in _COLUMN_DIV_RE.findall(html_str)]
+        assert len(tds) == 3 and len(divs) == 3, (tds, divs)
+        assert tds == divs, f"ghost td widths {tds} and div max-widths {divs} diverge"
+        assert sum(tds) == target, f"ghost td widths {tds} sum to {sum(tds)}, expected {target}"
+        assert sum(divs) == target, f"div max-widths {divs} sum to {sum(divs)}, expected {target}"
+        tables = [int(w) for w in _FIRST_GHOST_TABLE_RE.findall(html_str)]
+        assert tables == [target], f"ghost table width {tables}, expected [{target}]"
+
+
+# ── <th> root cells: article-2 ──
+
+
+def _root_row_cells(root: Tag) -> list[list[Tag]]:
+    """Like ``root_rows`` but counting ``<th>`` cells too."""
+    return [
+        list(tr.find_all(["td", "th"], recursive=False))
+        for tr in root.find_all("tr", recursive=False)
+    ]
+
+
+def test_th_root_cells_take_section_padding() -> None:
+    seed = Path("email-templates/components/article-2.html").read_text(encoding="utf-8")
+    renderer = ComponentRenderer(container_width=600)
+    renderer.load()
+    out = renderer._apply_token_overrides(
+        seed,
+        [
+            TokenOverride("padding-top", "_cell", "40px"),
+            TokenOverride("padding-left", "_cell", "30px"),
+        ],
+    )
+    rows = _root_row_cells(section_root(out))
+    assert len(rows) == 1, len(rows)
+    (first, second) = rows[0]
+    assert (first.name, second.name) == ("th", "th"), "precondition: article-2 root row is two <th>"
+    # One row: top on every cell; left on the row's first cell only.
+    assert cell_padding(first) == (40.0, 0.0, 0.0, 30.0)
+    assert cell_padding(second) == (40.0, 0.0, 0.0, 0.0)

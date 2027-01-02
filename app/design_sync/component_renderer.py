@@ -269,7 +269,7 @@ _PADDING_SIDES = ("top", "right", "bottom", "left")
 _PADDING_DECL_RE = re.compile(r'(?<![-\w])padding\s*:\s*([^;"]+)')
 _PADDING_SIDE_DECL_RE = re.compile(r'(?<![-\w])padding-(top|right|bottom|left)\s*:\s*([^;"]+);?')
 _STYLE_ATTR_RE = re.compile(r'(?<![-\w])style="([^"]*)"')
-_ROOT_ROW_TOKEN_RE = re.compile(r"<(/?)(table|tr|td)\b[^>]*>")
+_ROOT_ROW_TOKEN_RE = re.compile(r"<(/?)(table|tr|td|th)\b[^>]*>")
 
 
 def _set_padding_sides(style: str, sides: dict[str, float]) -> str:
@@ -290,7 +290,7 @@ def _set_padding_sides(style: str, sides: dict[str, float]) -> str:
                 style, f"padding-{side}", f"{int(value)}px"
             )
         return style
-    values = dict(zip(_PADDING_SIDES, own, strict=True))
+    values: dict[str, float] = dict(zip(_PADDING_SIDES, own, strict=True))
     values.update({side: v[0] for side, v in longhands.items() if v is not None})
     values.update(sides)
     decl = "padding:" + " ".join(f"{int(values[side])}px" for side in _PADDING_SIDES)
@@ -308,7 +308,7 @@ def _px_value(value: str) -> float:
 
 
 def _pad_cell(html_str: str, start: int, end: int, sides: dict[str, float]) -> str:
-    """Set ``sides`` on the ``<td>`` open tag at ``html_str[start:end]``."""
+    """Set ``sides`` on the cell open tag (``<td>`` or ``<th>``) at ``html_str[start:end]``."""
     tag = html_str[start:end]
     style = _STYLE_ATTR_RE.search(tag)
     if style is None:
@@ -319,7 +319,7 @@ def _pad_cell(html_str: str, start: int, end: int, sides: dict[str, float]) -> s
 
 
 def _root_rows(scan: str) -> list[list[tuple[int, int]]]:
-    """The first table's own rows, each as the spans of its own ``<td>`` open tags.
+    """The first table's own rows, each as the spans of its own cell (``<td>``, ``<th>``) open tags.
 
     ``scan`` has its comments blanked, so Outlook-only tables do not count. Cells of
     tables nested in a cell belong to that cell.
@@ -1063,10 +1063,10 @@ class ComponentRenderer:
         # 3b. A8 (Phase 53 D2): per-column widths from measured design fractions
         result_html = self._apply_column_width_fractions(result_html, match)
 
-        # 3c. F9 (phase-53f-column-width-budget): rescale the column budget into
+        # 3c. F9 (phase-53f-column-width-budget): rescale inline-block columns into
         # the box the section's side padding leaves (placed in step 2 on the root
-        # cell, or on the RC-F7 card wrapper's cell).
-        if match.component_slug.startswith("column-layout") and not self._is_hug_row(match):
+        # cell, or on the RC-F7 card wrapper's cell). A no-op without columns.
+        if not self._is_hug_row(match):
             inset = sum(
                 _px_value(o.value)
                 for o in match.token_overrides

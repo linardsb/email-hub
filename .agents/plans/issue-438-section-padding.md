@@ -11,8 +11,8 @@ The `_cell` override put the section's padding on the first cell that had a padd
 | Step | Where | What |
 |---|---|---|
 | S1 | `component_matcher._build_token_overrides` | one `TokenOverride("padding-<side>", "_cell", "Npx")` per side the design gives; no four-side shorthand |
-| S2 | `ComponentRenderer._apply_section_padding` (called once after the override loop) | root = first visible table. Card wrapper cell or a one-cell root: every side. Several rows: top on the first row, bottom on the last, left/right on each row's outer cells. `_set_padding_sides` folds the cell's shorthand and longhands into one shorthand and replaces the given sides; a side not given keeps the cell's value; a non-px value stays and the sides go as longhands |
-| S3 | `render_section` step 3c | column ghost shrinks by the `_cell` left + right overrides (replaces `_card_wrapper_inset`) |
+| S2 | `ComponentRenderer._apply_section_padding` (called once after the override loop) | root = first visible table; its own `<td>`/`<th>` cells. Card wrapper cell or a one-cell root: every side. Several rows: top on the first row, bottom on the last, left/right on each row's outer cells. `_set_padding_sides` folds the cell's shorthand and longhands into one shorthand and replaces the given sides; a side not given keeps the cell's value; a non-px value stays and the sides go as longhands |
+| S3 | `render_section` step 3c | inline-block columns shrink by the `_cell` left + right overrides (replaces `_card_wrapper_inset`), for any template with the column markup, not only `column-layout-*` |
 | S4 | `render_section` | `_pad_stacked_image_cells` removed: stacked image rows are root rows, so S2 pads them |
 | G1 | `_pre_heading_rows_html` | label bottom = design gap to the next row (last: the heading); `_paragraph_gap` when unknown |
 | G2 | `_heading_padding` | heading top 0 under a label; bottom = design gap to the next item when the section gives a bottom (12 when unknown). Emitted as `_heading` padding overrides for `text-block` only; `_fills_text_block` takes the same bottom as `title_bottom` |
@@ -22,6 +22,9 @@ The `_cell` override put the section's padding on the first cell that had a padd
 
 - S3 reads the `_cell` overrides, not `match.section.padding_*`: the ghost shrink then equals the padding that was placed, and test matches that carry a section's padding without overrides (e.g. `test_column_width_budget.py`) stay consistent.
 - `scripts/style_override_census.py` `_declared` now expands the `padding:` shorthand (its docstring already said shorthands are expanded). Per-side overrides otherwise read as lost when a side already had its value.
+- S3 runs on structure, for every template with a fixed-width ghost table and `class="column"` divs (card grids, hero-split, sidebars, zigzags and the column rows). The shrink already does nothing where the markup is absent; the corpus output is unchanged.
+- `<th>` root cells count (`article-2`, `article-reverse`, `editorial-1/3/4`); without it their padding was dropped.
+- Templates with a fluid (100%) ghost table (`image-gallery`, `image-grid`, `product-grid`, `article-card`, and `preheader`) are not shrunk: article-card shares the markup and case 9 `2833:2132` would unstack against its design. Ledger `issue-438-fluid-ghost-columns-not-shrunk`.
 - `_style_horizontal_padding_px` stays: its production reader (`_card_wrapper_inset`) is gone, but `test_outlook_ghost_arithmetic.py` uses it as the Outlook inset oracle.
 
 ## Corpus (observed, all seven cases regenerated)
@@ -39,6 +42,8 @@ Moved: text blocks c5 `1629`; c6 `1430`, `1445`; c7 `1882`; c8 `2265`, `2305`, `
 
 - `phase-53f-eyebrow-partial-padding-cell-theft`: rewritten (both forms were wrong) and closed.
 - `phase-53g-g9-img-not-rescaled-with-column`: note added; S3 makes the symptom reachable for a non-card padded column row, not reached in the corpus.
+- `ce-17-stacked-image-alignment-not-recorded`: note added (every stacked image row now has the sides).
+- New: `issue-438-fluid-ghost-columns-not-shrunk`, `issue-438-heading-gap-without-section-bottom`.
 
 ## Not doing
 
