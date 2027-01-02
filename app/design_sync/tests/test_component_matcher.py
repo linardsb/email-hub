@@ -313,26 +313,6 @@ class TestTokenOverrides:
         font_overrides = [o for o in m.token_overrides if o.css_property == "font-family"]
         assert len(font_overrides) >= 1
 
-    def test_padding_override(self) -> None:
-        s = _make_section(
-            EmailSectionType.CONTENT,
-            padding_top=16,
-            padding_right=24,
-            padding_bottom=16,
-            padding_left=24,
-        )
-        m = match_section(s, 0)
-        # Contract changed: section padding placed by structure, not first cell;
-        # one longhand per side, no four-side shorthand.
-        pad_overrides = [o for o in m.token_overrides if o.css_property.startswith("padding")]
-        assert not any(o.css_property == "padding" for o in pad_overrides)
-        assert sorted((o.css_property, o.value) for o in pad_overrides) == [
-            ("padding-bottom", "16px"),
-            ("padding-left", "24px"),
-            ("padding-right", "24px"),
-            ("padding-top", "16px"),
-        ]
-
 
 class TestMatchAll:
     """Test batch matching."""

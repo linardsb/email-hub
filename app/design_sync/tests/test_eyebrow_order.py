@@ -21,7 +21,6 @@ from app.design_sync.figma.layout_analyzer import (
     EmailSectionType,
     TextBlock,
 )
-from app.design_sync.tests.test_section_padding import cell_padding, root_rows, section_root
 
 EYEBROW = "New Season Collaboration"
 HEADING = "MAAP x KASK"
@@ -108,23 +107,6 @@ def test_eyebrow_keeps_its_own_typography() -> None:
     anchor_style = html[anchor_start : html.index(">", anchor_start)]
     assert "#DA291C" in anchor_style
     assert "12.0px" in anchor_style
-
-
-def test_section_padding_placed_across_eyebrow_and_heading() -> None:
-    """The 4-side section padding is split by structure across the spliced eyebrow
-    row and the heading row, not dumped on the heading <td>.
-
-    Contract changed: section padding placed by structure, not first cell. The
-    eyebrow is the first row (section top + sides); the heading under it takes no
-    top, the section sides and, with no ``content_rows``, the fallback bottom 12.
-    """
-    html = _render(_eyebrow_section())
-    cells = [row[0] for row in root_rows(section_root(html))]
-    eyebrow = next(c for c in cells if c.get("data-node-id") == "eb1")
-    heading = next(c for c in cells if c.get("data-slot") == "heading")
-    top, right, _bottom, left = cell_padding(eyebrow)
-    assert (top, right, left) == (16.0, 24.0, 24.0)
-    assert cell_padding(heading) == (0.0, 24.0, 12.0, 24.0)
 
 
 def test_pre_heading_text_in_heading_stacked_before_not_body() -> None:

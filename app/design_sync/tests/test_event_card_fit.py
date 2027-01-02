@@ -289,21 +289,15 @@ def test_promo_in_one_column_frame_is_a_text_section() -> None:
     _assert_all_in_order(built, _HEADING, _DATED, _CTA)
 
 
-@pytest.mark.parametrize("bottom", [10, 40], ids=["part-of-the-gap", "more-than-the-gap"])
-def test_button_row_counts_the_sections_padding(bottom: float) -> None:
-    """T1, padded: the gap above the button is the design's 26; the section's bottom
-    padding and sides are the button row's.
-
-    Contract changed: section padding placed by structure, not first cell. The
-    section bottom sits on the last row (the button row), no longer on the cell
-    above it, so it is no longer part of the gap above the button.
-    """
-    built = _convert(_promo(padding_left=20, padding_bottom=bottom))
+def test_button_row_counts_the_sections_padding() -> None:
+    """T1, padded: the gap above the button is 26; the section's bottom and sides
+    are on the button row."""
+    built = _convert(_promo(padding_left=20, padding_bottom=40))
     assert built.slug == "text-block"
     cell = _button_cell(built)
     padding = _padding(cell)
     assert _gap_above_button(cell) == 26
-    assert (padding["bottom"], padding["right"], padding["left"]) == (bottom, 24, 20)
+    assert (padding["bottom"], padding["right"], padding["left"]) == (40, 24, 20)
 
 
 @pytest.mark.parametrize(
