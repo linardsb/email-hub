@@ -77,7 +77,7 @@ Located in `app/qa_engine/checks/`:
 ### Prerequisites
 
 - Python 3.12+
-- Node.js 20+
+- Node.js 22.12+
 - Docker & Docker Compose
 - pnpm
 
