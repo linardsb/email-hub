@@ -335,6 +335,18 @@ class TestColumnRowPadding:
             assert cell_padding(slot_cell(html_str, f"col_{n}")) == (0.0, 0.0, 0.0, 0.0), n
         _assert_column_budget(html_str, 600)  # no side padding → seed widths
 
+    def test_partial_padding_top_and_left(self) -> None:
+        html_str = _render(_column_section(padding=(24.0, None, None, 16.0)), "column-layout-3")
+        (row,) = root_rows(section_root(html_str))
+        (root_cell,) = row
+        assert "col3-bg" in str(root_cell.get("class")), root_cell.get("class")
+        # Right and bottom not given: the seed's col3-bg has no padding, so they stay 0.
+        assert cell_padding(root_cell) == (24.0, 0.0, 0.0, 16.0)
+        for n in (1, 2, 3):
+            assert cell_padding(slot_cell(html_str, f"col_{n}")) == (0.0, 0.0, 0.0, 0.0), n
+        # 600 - 16 (left only) = 584
+        _assert_column_budget(html_str, 584)
+
 
 # ── T2: text-block with an eyebrow, design gaps from content_rows ──
 
