@@ -30,6 +30,7 @@ from app.design_sync.figma.layout_analyzer import (
 )
 from app.design_sync.frame_rules import CornerRadiusSpec
 from app.design_sync.tests.regression_runner import discover_cases
+from app.design_sync.tests.test_section_padding import effective_padding
 
 _CORNERS = (
     "border-top-left-radius",
@@ -246,8 +247,10 @@ def test_col_icon_text_band_and_padding() -> None:
     assert found == ("#2b2b2b", "#2b2b2b"), f"outer table (style, bgcolor) is {found}"
     outer_cells = outer.xpath("./tr/td | ./tbody/tr/td")
     assert outer_cells, "outer table has no cell"
-    padding = _style(outer_cells[0]).get("padding")
-    assert padding == "22px 22px 22px 22px", f"outer cell padding is {padding}"
+    # Contract changed: section padding placed by structure, not first cell; the
+    # one-row one-cell root takes every side (effective values, not the string).
+    padding = effective_padding(outer_cells[0].get("style") or "")
+    assert padding == (22.0, 22.0, 22.0, 22.0), f"outer cell padding is {padding}"
 
 
 # ── T5-T8: button borders and corners ───────────────────────────
@@ -367,13 +370,24 @@ def _builder(row: Any, census: Any) -> str:
 
 
 def test_census_loses_only_matcher_built_rows() -> None:
-    """T9: the lost rows are exactly the 23 in HTML the matcher builds."""
+    """T9: the lost rows are the 23 in HTML the matcher builds, plus one outside it.
+
+    The one outside matcher-built HTML is case 6's 0px section bottom on ``2833:1445``
+    (``text-block _cell padding-bottom``): the matcher emits it, and on a section with
+    several rows it is left unapplied by Linards's decision, so the "Peek at" button
+    row keeps ``main``'s 24px. 24 in all.
+    """
     census = _census_script()
     lost: Counter[str] = Counter()
     for path in discover_cases():
         recorded, _ = census.census_case(path.name)
         lost.update(_builder(r, census) for r in recorded.rows if r.status in census.LOST)
-    wanted = {"_column_image_row": 16, "_card_image_row": 6, "_card_text_row": 1}
+    wanted = {
+        "text-block _cell padding-bottom": 1,
+        "_column_image_row": 16,
+        "_card_image_row": 6,
+        "_card_text_row": 1,
+    }
     assert dict(lost) == wanted, f"lost rows {sum(lost.values())}: {dict(lost)}"
 
 

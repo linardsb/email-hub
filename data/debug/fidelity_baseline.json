@@ -149,6 +149,28 @@
     "5",
     "7"
    ]
+  },
+  {
+   "date": "2027-01-02",
+   "commit": "8e45f490",
+   "reason": "section padding placed around all rows and columns (issue-438-section-padding): 13 target sections rise, 2 fall inside the margin, no other section moves",
+   "cases": [
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "reframe"
+   ]
+  },
+  {
+   "date": "2027-01-02",
+   "commit": "f1eab141",
+   "reason": "case 6 2833:1445: the button row keeps main's 24px bottom under a section bottom of 0 (Linards, 2 Jan 2027; issue-438-section-padding)",
+   "cases": [
+    "6"
+   ]
   }
  ],
  "cases": {
@@ -169,7 +191,7 @@
     },
     "2833:1629": {
      "marker": "section_1",
-     "score": 0.9195,
+     "score": 0.9591,
      "design_box": [
       0,
       800,
@@ -249,7 +271,7 @@
     },
     "2833:1697": {
      "marker": "section_9",
-     "score": 0.8429,
+     "score": 0.9734,
      "design_box": [
       24,
       2039,
@@ -329,7 +351,7 @@
     },
     "2833:1430": {
      "marker": "section_1",
-     "score": 0.9182,
+     "score": 0.94,
      "design_box": [
       0,
       540,
@@ -439,7 +461,7 @@
     },
     "2833:1882": {
      "marker": "section_2",
-     "score": 0.9367,
+     "score": 0.9465,
      "design_box": [
       0,
       497,
@@ -605,7 +627,7 @@
     },
     "2833:2265": {
      "marker": "section_1",
-     "score": 0.8984,
+     "score": 0.8958,
      "design_box": [
       0,
       548,
@@ -655,7 +677,7 @@
     },
     "2833:2305": {
      "marker": "section_6",
-     "score": 0.9264,
+     "score": 0.9374,
      "design_box": [
       0,
       1942,
@@ -675,7 +697,7 @@
     },
     "2833:2322": {
      "marker": "section_8",
-     "score": 0.9015,
+     "score": 0.9223,
      "design_box": [
       0,
       2934,
@@ -685,7 +707,7 @@
     },
     "2833:2334": {
      "marker": "section_9",
-     "score": 0.9715,
+     "score": 0.9786,
      "design_box": [
       0,
       3356,
@@ -765,7 +787,7 @@
     },
     "2833:2117": {
      "marker": "section_5",
-     "score": 0.918,
+     "score": 0.9503,
      "design_box": [
       0,
       872,
@@ -837,7 +859,7 @@
     },
     "2833:1141": {
      "marker": "section_1",
-     "score": 0.9182,
+     "score": 0.933,
      "design_box": [
       0,
       600,
@@ -857,7 +879,7 @@
     },
     "2833:1159": {
      "marker": "section_3",
-     "score": 0.9478,
+     "score": 0.957,
      "design_box": [
       0,
       1402,
@@ -917,7 +939,7 @@
     },
     "2833:1227": {
      "marker": "section_9",
-     "score": 0.9319,
+     "score": 0.9504,
      "design_box": [
       0,
       3558,
@@ -1000,7 +1022,7 @@
     },
     "2833:1497": {
      "marker": "section_1",
-     "score": 0.9072,
+     "score": 0.9044,
      "design_box": [
       0,
       419,
@@ -1140,7 +1162,7 @@
     },
     "2833:1607": {
      "marker": "section_15",
-     "score": 0.8651,
+     "score": 0.8713,
      "design_box": [
       32,
       3514,

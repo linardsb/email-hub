@@ -66,8 +66,8 @@ _PRESERVE_UNFILLED_SLOTS = frozenset(
 )
 
 # Per template, the slots that lose their whole row when a builder empties them on
-# purpose, so no padded blank row remains and the section's ``_cell`` padding lands
-# on the next content cell (T1/F1). Keyed by template: other ones use the same slot
+# purpose, so no padded blank row remains and the section's padding goes around the
+# rows that are left (T1/F1). Keyed by template: other ones use the same slot
 # names and keep the row.
 _COLLAPSE_ON_EMPTY_FILL: dict[str, frozenset[str]] = {
     "social-icons": frozenset({"social_label"}),
@@ -126,9 +126,8 @@ _HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}){1,2}$")
 _COLUMN_GHOST_TABLE_WIDTH_RE = re.compile(
     r'(<table\b[^>]*\bwidth=")(\d+)("[^>]*>\s*<tr>\s*<td width="\d+" valign="top")'
 )
-# The RC-F7 card wrapper's cell, onto which the section's _cell padding
-# override relocates (matcher applies _inner before _cell) — the in-section
-# horizontal inset a column budget must absorb.
+# The RC-F7 card wrapper's cell: when present, it is the cell that takes the
+# section's padding (``_apply_section_padding``).
 _CARD_WRAPPER_CELL_RE = re.compile(
     r'<table\b[^>]*\bclass="product-card _inner"[^>]*>\s*<tr>\s*<td\b[^>]*\bstyle="([^"]*)"'
 )
@@ -147,7 +146,7 @@ def _style_horizontal_padding_px(style: str) -> int:
 
     The ``padding:`` shorthand (1/2/3/4-value) sets both sides; a later
     ``padding-left``/``padding-right`` longhand overrides its side (the
-    RC-D-prime partial-padding path emits longhands). Non-px values are
+    section padding is set as longhands after a non-px shorthand). Non-px values are
     unknowable at render time and contribute nothing — every renderer-emitted
     inset is integer px, and "no shrink" is the fail-safe direction.
     """
@@ -220,8 +219,8 @@ def _images_fill_section(section: EmailSection, container_width: int) -> bool:
 def _section_has_explicit_h_padding(section: EmailSection) -> bool:
     """True when the design supplied left/right padding for the section (G2, M9).
 
-    That padding reaches the slot cell via the ``_cell`` override and is design
-    truth — the h-padding budget must not fight it.
+    That padding goes around the section's rows (``_apply_section_padding``) and is
+    design truth — the h-padding budget must not fight it.
     """
     return section.padding_left is not None or section.padding_right is not None
 
@@ -264,6 +263,109 @@ def _format_padding_shorthand(top: float, right: float, bottom: float, left: flo
             return f"{_px(top)} {_px(right)}"
         return f"{_px(top)} {_px(right)} {_px(bottom)}"
     return f"{_px(top)} {_px(right)} {_px(bottom)} {_px(left)}"
+
+
+_PADDING_SIDES = ("top", "right", "bottom", "left")
+_PADDING_DECL_RE = re.compile(r'(?<![-\w])padding\s*:\s*([^;"]+)')
+_PADDING_SIDE_DECL_RE = re.compile(r'(?<![-\w])padding-(top|right|bottom|left)\s*:\s*([^;"]+);?')
+_STYLE_ATTR_RE = re.compile(r'(?<![-\w])style="([^"]*)"')
+_ROOT_ROW_TOKEN_RE = re.compile(r"<(/?)(table|tr|td|th)\b[^>]*>")
+
+
+def _set_padding_sides(style: str, sides: dict[str, float]) -> str:
+    """Set ``sides`` of a cell's padding and keep the cell's own value on the others.
+
+    The cell's ``padding:`` and ``padding-*`` declarations fold into one shorthand,
+    so a side is set once and never sits beside an older value. When a value is not
+    in px it stays, and the sides are set as longhands after it.
+    """
+    longhands = {
+        m[1]: _expand_padding_shorthand(m[2]) for m in _PADDING_SIDE_DECL_RE.finditer(style)
+    }
+    shorthand = _PADDING_DECL_RE.search(style)
+    own = _expand_padding_shorthand(shorthand[1]) if shorthand else (0.0, 0.0, 0.0, 0.0)
+    if own is None or None in longhands.values():
+        for side, value in sides.items():
+            style = ComponentRenderer._upsert_style_decl(
+                style, f"padding-{side}", f"{int(value)}px"
+            )
+        return style
+    values: dict[str, float] = dict(zip(_PADDING_SIDES, own, strict=True))
+    values.update({side: v[0] for side, v in longhands.items() if v is not None})
+    values.update(sides)
+    decl = "padding:" + " ".join(f"{int(values[side])}px" for side in _PADDING_SIDES)
+    style = _PADDING_SIDE_DECL_RE.sub("", style)
+    shorthand = _PADDING_DECL_RE.search(style)
+    if shorthand:
+        return style[: shorthand.start()] + decl + style[shorthand.end() :]
+    sep = "" if not style.strip() or style.rstrip().endswith(";") else ";"
+    return f"{style}{sep}{decl};"
+
+
+def _px_value(value: str) -> float:
+    """A ``Npx`` override value as a number."""
+    return float(value.strip().removesuffix("px"))
+
+
+def _pad_cell(html_str: str, start: int, end: int, sides: dict[str, float]) -> str:
+    """Set ``sides`` on the cell open tag (``<td>`` or ``<th>``) at ``html_str[start:end]``."""
+    tag = html_str[start:end]
+    style = _STYLE_ATTR_RE.search(tag)
+    if style is None:
+        new_tag = f'{tag[:-1]} style="{_set_padding_sides("", sides)}">'
+    else:
+        new_tag = tag[: style.start(1)] + _set_padding_sides(style[1], sides) + tag[style.end(1) :]
+    return html_str[:start] + new_tag + html_str[end:]
+
+
+_CELL_FIXED_TABLE_RE = re.compile(r'\s*(<table\b[^>]*\bwidth="(\d+)"[^>]*>)')
+
+
+def _fit_cell_table(html_str: str, scan: str, at: int, box: int) -> str:
+    """Fit the fixed-width table that opens a padded cell's content to the box left.
+
+    ``at`` is where the cell's open tag ends; ``scan`` is ``html_str`` with its comments
+    blanked. The table becomes fluid, capped at its own width or ``box``, whichever is
+    smaller, so the padding cannot push it past the section on a desktop or a phone.
+    """
+    m = _CELL_FIXED_TABLE_RE.match(scan, at)
+    if m is None:
+        return html_str
+    cap = min(int(m[2]), box)
+    tag = re.sub(r'\bwidth="\d+"', f'width="{cap}"', html_str[m.start(1) : m.end(1)], count=1)
+    tag = re.sub(r"(?<![-\w])width:\s*\d+px;?", "", tag)
+    fluid = f"width:100%;max-width:{cap}px;"
+    tag = (
+        tag.replace('style="', f'style="{fluid}', 1)
+        if 'style="' in tag
+        else f'{tag[:-1]} style="{fluid}">'
+    )
+    return html_str[: m.start(1)] + tag + html_str[m.end(1) :]
+
+
+def _root_rows(scan: str) -> list[list[tuple[int, int]]]:
+    """The first table's own rows, each as the spans of its own cell (``<td>``, ``<th>``) open tags.
+
+    ``scan`` has its comments blanked, so Outlook-only tables do not count. Cells of
+    tables nested in a cell belong to that cell.
+    """
+    root = re.search(r"<table\b[^>]*>", scan)
+    if root is None:
+        return []
+    rows: list[list[tuple[int, int]]] = []
+    depth = 0
+    for token in _ROOT_ROW_TOKEN_RE.finditer(scan, root.end()):
+        closing, tag = token[1], token[2]
+        if tag == "table":
+            if closing and depth == 0:
+                break
+            depth += -1 if closing else 1
+        elif depth == 0 and not closing:
+            if tag == "tr":
+                rows.append([])
+            elif rows:
+                rows[-1].append(token.span())
+    return [row for row in rows if row]
 
 
 def _find_matching_close(html_str: str, tag_name: str, start: int) -> int | None:
@@ -982,18 +1084,20 @@ class ComponentRenderer:
         result_html = self._fit_full_bleed_widths(
             result_html, self._container_width, keep_cap=stacks_images and not images_fill
         )
-        if stacks_images and images_fill and len(match.section.images) > 1:
-            result_html = self._pad_stacked_image_cells(result_html, match.section)
 
         # 3b. A8 (Phase 53 D2): per-column widths from measured design fractions
         result_html = self._apply_column_width_fractions(result_html, match)
 
-        # 3c. F9 (phase-53f-column-width-budget): rescale the column budget into
-        # the box the RC-F7 card wrapper's relocated _cell padding leaves.
-        if match.component_slug.startswith("column-layout") and not self._is_hug_row(match):
-            result_html = self._shrink_column_ghost_widths(
-                result_html, self._card_wrapper_inset(result_html)
+        # 3c. F9 (phase-53f-column-width-budget): rescale inline-block columns into
+        # the box the section's side padding leaves (placed in step 2 on the root
+        # cell, or on the RC-F7 card wrapper's cell). A no-op without columns.
+        if not self._is_hug_row(match):
+            inset = sum(
+                _px_value(o.value)
+                for o in match.token_overrides
+                if o.target_class == "_cell" and o.css_property in ("padding-left", "padding-right")
             )
+            result_html = self._shrink_column_ghost_widths(result_html, int(inset))
 
         # 3c-hug (G7, M6): a hug-content column row (Sum design cols << section
         # width) renders at its design widths, centered, instead of equal-split.
@@ -1008,7 +1112,7 @@ class ComponentRenderer:
         # 3d. G2 (M9): text-slot h-padding budget — the seed's 24px insets can
         # narrow the live text box below the section's design width (c7's
         # 560px banner wrapped at 504px). Skipped when the section carries
-        # explicit h-padding: that reached the cell via the _cell override and
+        # explicit h-padding: that goes around the rows (step 2) and
         # is design truth. Band members get a second, tighter pass in
         # render_repeating_group (the row inset isn't known here).
         if match.component_slug == "text-block" and not _section_has_explicit_h_padding(
@@ -1495,8 +1599,8 @@ class ComponentRenderer:
         A blanked ``<td>`` keeps its seed padding, so an unfilled heading slot
         rendered as a phantom 16-36px row (the c7 preheader band was ~2x the
         design's height). When the blanked cell is alone in its row the whole
-        ``<tr>`` is dropped — this also lets the ``_cell`` padding override
-        land on the next content cell instead of the ghost. The slot may be the
+        ``<tr>`` is dropped, so the section's padding goes around the content rows,
+        not the ghost. The slot may be the
         cell or a ``<span>`` that is all the cell holds. When the cell
         shares its row, only its padding is zeroed so siblings don't shift.
         """
@@ -1811,6 +1915,7 @@ class ComponentRenderer:
     ) -> str:
         """Apply design token overrides to inline styles."""
         result = html_str
+        section_padding: dict[str, float] = {}
 
         for override in overrides:
             prop = override.css_property
@@ -1875,6 +1980,11 @@ class ComponentRenderer:
             elif target.startswith("_text_") and prop in _TEXT_NODE_STYLE_PROPS:
                 node_id = target[len("_text_") :]
                 result = self._apply_text_node_style(result, node_id, prop, val)
+            elif target == "_heading" and prop in ("padding-top", "padding-bottom"):
+                heading = re.search(rf'<td\b[^>]*\bdata-slot="(?:{_HEADING_SLOTS})"[^>]*>', result)
+                if heading is not None:
+                    side = {prop.removeprefix("padding-"): _px_value(val)}
+                    result = _pad_cell(result, *heading.span(), side)
             elif target == "_heading" and prop == "font-family":
                 result = self._replace_heading_font(result, val)
             elif target == "_heading" and prop == "color":
@@ -1893,15 +2003,8 @@ class ComponentRenderer:
                 result = self._replace_body_align(result, val)
             elif target in ("_heading", "_body") and prop in _TYPOGRAPHY_PROPS:
                 result = self._apply_typography_prop(result, target, prop, val)
-            elif target == "_cell":
-                if prop == "padding":
-                    # Replace padding on the first td with padding
-                    result = self._replace_first_css_prop(result, prop, val)
-                else:
-                    # RC-D-prime per-side longhand — seeds carry only the padding:
-                    # shorthand, so replace-only would silently no-op; an
-                    # upserted longhand wins for its side and leaves the rest.
-                    result = self._upsert_first_td_css_prop(result, prop, val)
+            elif target == "_cell" and prop.startswith("padding-"):
+                section_padding[prop.removeprefix("padding-")] = _px_value(val)
             elif target == "_cta":
                 if prop == "background-color":
                     result = self._replace_cta_background_color(result, val)
@@ -1920,7 +2023,52 @@ class ComponentRenderer:
                 # 53.5 — divider rule from the design's LINE stroke.
                 result = self._replace_divider_border(result, val)
 
-        return result
+        # After the loop, so the RC-F7 card wrapper exists whatever the override order.
+        return self._apply_section_padding(result, section_padding, self._container_width)
+
+    @staticmethod
+    def _apply_section_padding(html_str: str, sides: dict[str, float], width: int) -> str:
+        """Put the section's padding around all of its rows and columns, once.
+
+        The root is the section's first visible table. The RC-F7 card wrapper's cell, or
+        a root of one cell (a column row, an image, a divider), takes every side. With
+        several rows, top goes on the first row, bottom on the last, and each row's
+        first and last cells take left and right. A side the design does not give
+        keeps the cell's own value. With several rows, so does a bottom of 0: ingest
+        fills a side the design does not give with 0, and the last row keeps its own
+        bottom (a text block's button row: 24px), as it did before this placement.
+        A fixed-width table that opens a cell taking both sides becomes fluid within
+        the box they leave.
+        """
+        if not sides:
+            return html_str
+        scan = _COMMENT_SPAN_RE.sub(lambda c: " " * len(c.group(0)), html_str)
+        card = _CARD_WRAPPER_CELL_RE.search(scan)
+        if card is not None:
+            start = scan.rfind("<td", 0, card.start(1))
+            return _pad_cell(html_str, start, scan.index(">", card.end(1)) + 1, sides)
+        rows = _root_rows(scan)
+        if len(rows) > 1 and sides.get("bottom") == 0:
+            sides = {side: v for side, v in sides.items() if side != "bottom"}
+        targets: list[tuple[int, int, dict[str, float]]] = []
+        for i, row in enumerate(rows):
+            for j, (start, end) in enumerate(row):
+                edges = {
+                    "top": i == 0,
+                    "bottom": i == len(rows) - 1,
+                    "left": j == 0,
+                    "right": j == len(row) - 1,
+                }
+                own = {side: v for side, v in sides.items() if edges[side]}
+                if own:
+                    targets.append((start, end, own))
+        for start, end, own in reversed(targets):
+            if own.keys() >= {"left", "right"} and own["left"] + own["right"] > 0:
+                html_str = _fit_cell_table(
+                    html_str, scan, end, width - int(own["left"] + own["right"])
+                )
+            html_str = _pad_cell(html_str, start, end, own)
+        return html_str
 
     _DIVIDER_BORDER_RE = re.compile(
         r'(class="(?:[^"]*\s)?divider-line(?:\s[^"]*)?"[^>]*style="[^"]*?)'
@@ -2414,22 +2562,6 @@ class ComponentRenderer:
 
         return td_tag.sub(_merge_into_td, html_str)
 
-    _FIRST_TD_STYLE_RE = re.compile(r'(<td\b[^>]*\bstyle=")([^"]*)(")')
-
-    def _upsert_first_td_css_prop(self, html_str: str, prop: str, value: str) -> str:
-        """Upsert a CSS declaration into the first ``<td>``'s style attribute.
-
-        Carries the ``_cell`` per-side padding longhands (RC-D-prime): appended
-        after the seed's ``padding:`` shorthand, a longhand wins for its side
-        while the shorthand keeps supplying the others.
-        """
-        m = self._FIRST_TD_STYLE_RE.search(html_str)
-        if m is None:
-            return html_str
-        safe_val = html.escape(value, quote=True)
-        new_body = self._upsert_style_decl(m.group(2), prop, safe_val)
-        return html_str[: m.start(2)] + new_body + html_str[m.end(2) :]
-
     _CTA_LINK_COLOR_RE = re.compile(
         r'(<a\b[^>]*data-slot="cta_url"[^>]*style="[^"]*?)(?<!background-)color:\s*[^;"]+(;?)'
     )
@@ -2633,25 +2765,6 @@ class ComponentRenderer:
 
         return _OUTLOOK_ONLY_BLOCK_OR_TABLE_RE.sub(_fit, html_str)
 
-    def _pad_stacked_image_cells(self, html_str: str, section: EmailSection) -> str:
-        """Give every image cell the section's side padding.
-
-        The ``_cell`` override reaches the first ``<td>`` only. In the two seeds
-        that stack images full width, every styled ``<td>`` holds an image.
-        """
-
-        def _pad(match: re.Match[str]) -> str:
-            style = match.group(2)
-            for prop in ("padding_right", "padding_left"):
-                value = getattr(section, prop)
-                if value:
-                    style = self._upsert_style_decl(
-                        style, prop.replace("_", "-"), f"{int(value)}px"
-                    )
-            return match.group(1) + style
-
-        return re.sub(r'(<td\b[^>]*\bstyle=")([^"]*)', _pad, html_str)
-
     def _apply_column_width_fractions(self, html_str: str, match: ComponentMatch) -> str:
         """Rewrite column seed widths from measured design fractions (A8, 53 D2).
 
@@ -2691,24 +2804,13 @@ class ComponentRenderer:
 
         return _rewrite(_COLUMN_DIV_MAXWIDTH_RE, _rewrite(_COLUMN_TD_WIDTH_RE, html_str))
 
-    def _card_wrapper_inset(self, html_str: str) -> int:
-        """Horizontal inset the RC-F7 card wrapper cell applies inside a section.
-
-        ``_wrap_col_bg_inner_card`` inserts the wrapper with ``padding:0``; the
-        section's ``_cell`` padding override then relocates onto that cell
-        (matcher order: ``_inner`` before ``_cell``), narrowing the box the
-        column seeds must fit. 0 when no wrapper is present.
-        """
-        m = _CARD_WRAPPER_CELL_RE.search(html_str)
-        return _style_horizontal_padding_px(m.group(1)) if m else 0
-
     def _shrink_column_ghost_widths(self, html_str: str, inset_px: int) -> str:
         """Rescale column widths into a content box narrowed by ``inset_px`` (F9).
 
         Column seeds hardcode per-column pixel widths summing to the full
         600px context; a horizontal inset the renderer applies around them —
-        a repeating-group row's cell padding, the RC-F7 card wrapper's
-        relocated ``_cell`` padding — shrinks the live box below that total,
+        a repeating-group row's cell padding, the section's own side padding
+        (on its root cell or the RC-F7 card wrapper) — shrinks the live box below that total,
         so the ``display:inline-block`` divs wrap and every multi-column
         section renders stacked. Shrink the CURRENT ghost total by the inset,
         redistributing by the current widths' own fractions (an A8

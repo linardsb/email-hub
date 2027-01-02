@@ -24,6 +24,7 @@ from app.design_sync.figma.layout_analyzer import (
     EmailSectionType,
     ImagePlaceholder,
 )
+from app.design_sync.tests.test_section_padding import cell_padding, root_rows, section_root
 
 
 def _make_section(
@@ -529,14 +530,19 @@ class TestTextNodeOverrides:
         assert '<img data-node-id="p1" style="border:0;"' in result
         assert '<td data-node-id="p1" style="color:#111111;">' in result
 
-    def test_cell_padding_longhand_upserts_into_first_td(self, renderer: ComponentRenderer) -> None:
+    def test_cell_padding_longhand_lands_on_single_root_cell(
+        self, renderer: ComponentRenderer
+    ) -> None:
+        # Contract changed: section padding placed by structure, not first cell; a
+        # one-row one-cell root takes every given side, the rest keep the seed's.
         html_str = '<table><tr><td style="padding:32px 24px;">Content</td></tr></table>'
         overrides = [
             TokenOverride("padding-top", "_cell", "24px"),
             TokenOverride("padding-bottom", "_cell", "8px"),
         ]
         result = renderer._apply_token_overrides(html_str, overrides)
-        assert 'style="padding:32px 24px;padding-top:24px;padding-bottom:8px;"' in result
+        ((cell,),) = root_rows(section_root(result))
+        assert cell_padding(cell) == (24.0, 24.0, 8.0, 24.0)
 
 
 class TestCtaScopedOverrides:

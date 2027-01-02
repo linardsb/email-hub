@@ -730,19 +730,20 @@
     {
       "id": "phase-53f-eyebrow-partial-padding-cell-theft",
       "phase": "53.f",
-      "title": "F6 eyebrow row can steal a section's partial _cell padding from the heading",
-      "status": "deferred",
-      "severity": "speculative",
+      "title": "A section's padding went to one cell, so a label above a heading lost it (full and partial padding)",
+      "status": "closed",
+      "severity": "known-bug",
       "introduced": "2026-07-04",
       "introduced_commit": "3a626dcd",
-      "summary": "F6 splices pre-heading eyebrow <tr><td data-node-id> rows above the heading row and uses a padding-bottom LONGHAND so the section _cell padding override (_replace_first_css_prop on the `padding:` shorthand) still lands on the heading <td>, not the eyebrow. This dodge only covers 4-side (shorthand) section padding. When a section has PARTIAL padding, _build_token_overrides emits per-side _cell longhands applied via _upsert_first_td_css_prop, which targets the FIRST <td> in the HTML — after the splice that is the eyebrow row, so the heading loses its intended per-side padding to the eyebrow. Both corpus acceptance cases (c5/c8) use 4-side padding, so this is unexercised.",
+      "summary": "F6 splices pre-heading label <tr><td data-node-id> rows above the heading row. The section's _cell padding went to one cell: with four sides, the first `padding:` shorthand (the heading, since the label row used a padding-bottom longhand); with some sides, the first <td> (the label row). Both were wrong, not only the partial form: measured on #438 at 600px, case 5 2833:1629's label sat at 0px left and 0px from the top (design 24 and 16), case 8 2833:2305/2833:2322's label at 0px from the top (design 40) and 54px above the heading (design 8). issue-438-section-padding places the padding by the section's structure in one renderer step for both forms, and takes the label's and heading's gaps from the design rows.",
       "code_refs": [
-        "app/design_sync/component_matcher.py (_pre_heading_rows_html — padding-bottom longhand)",
-        "app/design_sync/component_renderer.py (_apply_token_overrides `_cell` non-shorthand branch -> _upsert_first_td_css_prop, targets first <td>)"
+        "app/design_sync/component_renderer.py (ComponentRenderer._apply_section_padding, _set_padding_sides)",
+        "app/design_sync/component_matcher.py (_build_token_overrides per-side _cell overrides; _pre_heading_rows_html; _heading_padding)"
       ],
-      "symptom_if_broken": "A text-block/hero section with a pre-heading eyebrow AND partial (non-4-side) section padding renders the heading with the eyebrow's padding and the eyebrow row carrying the heading's intended per-side padding.",
-      "closes_when": "_upsert_first_td_css_prop is scoped to the heading/first-content <td> (skipping spliced eyebrow rows), or _cell per-side longhands target data-slot cells explicitly. Verified by a partial-padding eyebrow section rendering the heading padding correctly.",
-      "notes": "Speculative gap found by inspection during F6 (RC-F6). No corpus fixture carries partial padding + eyebrow. Also unhandled by F6: grouped / multi-column eyebrows (flat single-col path only) — no corpus fixture either."
+      "symptom_if_broken": "A text block with a label above its heading renders the label against the section's top or side edge while the heading carries the section's padding, with full or partial section padding.",
+      "closes_when": "Section padding is placed around all rows for both full and partial padding, verified by a built label-above-heading section with each form (app/design_sync/tests/test_section_padding.py, TestTextBlockEyebrowPadding) and by case 5 and 8 measurements at 600px.",
+      "notes": "Speculative gap found by inspection during F6 (RC-F6). No corpus fixture carries partial padding + eyebrow. Also unhandled by F6: grouped / multi-column eyebrows (flat single-col path only) — no corpus fixture either. Closed 2027-01-02 by issue-438-section-padding: full and partial padding both go through ComponentRenderer._apply_section_padding; TestTextBlockEyebrowPadding covers both forms. Measured at 600px after the change (observed): case 5 label 24px left and 16px from the top; case 8 labels 40px from the top and 9px above the heading text (the design's 8px between the two frames).",
+      "closed_commit": "8e45f490"
     },
     {
       "id": "phase-53f-f7-text-block-cta-hardcoded-radius",
@@ -876,7 +877,7 @@
       ],
       "symptom_if_broken": "A design-width image inside a column that F9/G7 shrank renders wider than its cell in Outlook (columns misalign / image clips), while Chromium and the G9 attr==max-width gate stay green.",
       "closes_when": "The column rescalers also rewrite the contained <img>'s width= attr + inline max-width when they shrink the column, OR the G9 gate gains an 'img <= enclosing ghost-td width' check.",
-      "notes": "The uncovered half of the F3 latent that G9's attr==max-width lock (phase-53g-g9-img-width-attr-outlook) explicitly does NOT reach — see the Non-Goals of plan .agents/plans/53-g9-outlook-ghost-gate.md. The stronger img<=cell check was deliberately scoped out of G9. CE-8 (#426, 2026-12-02): image-over-caption peel cells (component_matcher.py _fills_image_caption_column) stamp width=\"272\" (the design width) with width:100% on web; 272 < the 296/295px peel cell, so no overflow in the current corpus. A column narrower than its image's design width would hit this entry's symptom. CE-16 (#434, 2026-12-23): gutter rows in cases 7, 9 and 10 now render as column-layout-3 and A8 rewrites them, but their tile images are width:100% with no width attribute (observed in the converted HTML), so a narrower column cannot overflow; the pinned icons are 24/28px."
+      "notes": "The uncovered half of the F3 latent that G9's attr==max-width lock (phase-53g-g9-img-width-attr-outlook) explicitly does NOT reach — see the Non-Goals of plan .agents/plans/53-g9-outlook-ghost-gate.md. The stronger img<=cell check was deliberately scoped out of G9. CE-8 (#426, 2026-12-02): image-over-caption peel cells (component_matcher.py _fills_image_caption_column) stamp width=\"272\" (the design width) with width:100% on web; 272 < the 296/295px peel cell, so no overflow in the current corpus. A column narrower than its image's design width would hit this entry's symptom. CE-16 (#434, 2026-12-23): gutter rows in cases 7, 9 and 10 now render as column-layout-3 and A8 rewrites them, but their tile images are width:100% with no width attribute (observed in the converted HTML), so a narrower column cannot overflow; the pinned icons are 24/28px. issue-438-section-padding (2027-01-02): a column row's own side padding now also shrinks its columns (render_section step 3c reads the _cell left and right overrides; before, only the card wrapper's padding did). This reaches this entry's symptom for a non-card column row with side padding and pinned images. Not reached in the corpus: every non-card padded column row has 0px sides (observed: case 5 2833:1697, case 8 2833:2334, reframe 2833:1607)."
     },
     {
       "id": "phase-53f-column-width-budget",
@@ -1049,7 +1050,7 @@
       ],
       "symptom_if_broken": "Banded content sits vertically offset vs the design (band top pad 20 vs design 40 in c9) and band horizontal insets are 24px regardless of the design's value; full-image A3 penalised below every band.",
       "closes_when": "Wrapper-band grouping threads the wrapper frame's padding into RepeatingGroup.container_padding AND subsequent_top derives from member y-gaps (NOT top padding — the current container_padding branch reuses top for subsequent rows, which would inflate intra-band gaps). Verified: c9 banner offset within ~4px of design, c9 A3 recovers >=0.687, c5 >=0.838, no band case regresses.",
-      "notes": "Fast closure path: populate container_padding at the wrapper-band grouping site from the wrapper node's padding_(top/right/bottom/left), and fix _resolve_item_spacing's subsequent_top to use inter-member y-deltas (element_gaps / child y-geometry) with the current 16px default as fallback. Blast radius: every banded case (c5/c7/c9/c10) — F9 column budgets and the G2 M9 text budget both read the row inset, so they follow automatically, but baselines churn corpus-wide; needs its own diff-audited session. CE-9 (#427, 2026-10-03): peeled row members also lose their wrapper's vertical padding (c6 nav band 2833:1453, 28/28): _expand_container_wrappers passes only the fill. The CE-9 tile derives its internal icon-to-label gap from geometry; the band padding stays open here. CE-8 (#426, 2026-12-02): the peel-row composer scales the 552px design row to 600, so c5's image-over-caption cells render their column-filling <img> 296/295px wide on web instead of the design's 272 (Outlook gets width=\"272\"); the row is ~32px taller than design and A3 bands below it shift (user-ratified trade, plan .agents/plans/ce-8-image-caption-columns.md D4/D5). Fixing the scaling should recover c5 A3 bands [5], [6], [9]."
+      "notes": "issue-438 (PR #666, 2027-01-02): case 6 wrapper 2833:1440 loses its 50px bottom under the peeled row, so the button of 2833:1445 (design bottom 0) would sit on the green band. By Linards's decision, _apply_section_padding leaves a 0 section bottom unapplied on a root with several rows, so the button row keeps main's 24px. Remove that rule when this entry closes and the wrapper's bottom is placed. Fast closure path: populate container_padding at the wrapper-band grouping site from the wrapper node's padding_(top/right/bottom/left), and fix _resolve_item_spacing's subsequent_top to use inter-member y-deltas (element_gaps / child y-geometry) with the current 16px default as fallback. Blast radius: every banded case (c5/c7/c9/c10) — F9 column budgets and the G2 M9 text budget both read the row inset, so they follow automatically, but baselines churn corpus-wide; needs its own diff-audited session. CE-9 (#427, 2026-10-03): peeled row members also lose their wrapper's vertical padding (c6 nav band 2833:1453, 28/28): _expand_container_wrappers passes only the fill. The CE-9 tile derives its internal icon-to-label gap from geometry; the band padding stays open here. CE-8 (#426, 2026-12-02): the peel-row composer scales the 552px design row to 600, so c5's image-over-caption cells render their column-filling <img> 296/295px wide on web instead of the design's 272 (Outlook gets width=\"272\"); the row is ~32px taller than design and A3 bands below it shift (user-ratified trade, plan .agents/plans/ce-8-image-caption-columns.md D4/D5). Fixing the scaling should recover c5 A3 bands [5], [6], [9]."
     },
     {
       "id": "phase-53g-g3-button-box-geometry",
@@ -1654,7 +1655,8 @@
         "app/design_sync/figma/layout_analyzer.py (ImagePlaceholder)"
       ],
       "symptom_if_broken": "A centred image narrower than its section renders left of where the design has it, or a 640px banner stacked with a small icon renders 600px wide.",
-      "closes_when": "Images carry their drawn x to the renderer: case 8's 2833:2262 renders at x 268, and a 640px banner under an icon renders 640 wide."
+      "closes_when": "Images carry their drawn x to the renderer: case 8's 2833:2262 renders at x 268, and a 640px banner under an icon renders 640 wide.",
+      "notes": "issue-438-section-padding (2027-01-02): \"Only the first image of such a section gets the side padding\" no longer holds: the section's side padding now goes on every stacked image row (ComponentRenderer._apply_section_padding), whether or not the images fill the box."
     },
     {
       "id": "ce-8-caption-gap-assumes-one-line",
@@ -1860,6 +1862,39 @@
       "closes_when": "The solid behind a gradient is the gradient's own colour, or the added line is checked against every colour of the gradient.",
       "closed_commit": "40735205",
       "notes": "Closed in the pull request that opened it (#665): the footer step asks _surface_behind for a gradient's stops (gradient_stops=True), and the added line must reach 4.5:1 on each, so the middle-colour judgement goes too. Unfilled button labels keep the solid, which Outlook shows behind their VML button. Outlook shows the solid under the gradient, where the footer line can be weak; no colour reads on both a white solid and a near-black gradient."
+    },
+    {
+      "id": "issue-438-fluid-ghost-columns-not-shrunk",
+      "phase": "issue-438",
+      "title": "Templates with a fluid Outlook ghost table keep their column widths when the section has side padding",
+      "status": "deferred",
+      "severity": "speculative",
+      "introduced": "2027-01-02",
+      "introduced_commit": "8e45f490",
+      "summary": "The section's padding now goes on a one-cell root. render_section step 3c shrinks inline-block columns by the section's side padding, but _shrink_column_ghost_widths only reads a fixed-width ghost table and <div class=\"column\">. image-gallery, image-grid, product-grid and article-card have a width=\"100%\" ghost table; preheader also has divs without class=\"column\". With side padding their columns (e.g. 3 x 200px in a 552px box) wrap on desktop, and the Outlook ghost cells are wider than the box. Before, four-side padding went on one inner cell instead. Shrinking the fluid tables is not done here: article-card has the same markup, and case 9 2833:2132 renders stacked, like its design (560px image over 560px text); the shrink puts them side by side (observed at 640px). No corpus section is an image-gallery, image-grid, product-grid or preheader.",
+      "code_refs": [
+        "app/design_sync/component_renderer.py (_shrink_column_ghost_widths, _COLUMN_GHOST_TABLE_WIDTH_RE, _COLUMN_DIV_MAXWIDTH_RE)",
+        "email-templates/components/image-gallery.html",
+        "email-templates/components/preheader.html",
+        "email-templates/components/article-card.html"
+      ],
+      "symptom_if_broken": "A padded gallery, grid or preheader section renders its last column on a new line on desktop.",
+      "closes_when": "Columns in a fluid ghost table fit the section's padded box on desktop and in Outlook, and case 9 2833:2132 keeps its design's stacked layout."
+    },
+    {
+      "id": "issue-438-heading-gap-without-section-bottom",
+      "phase": "issue-438",
+      "title": "A text block without a bottom padding keeps the template's 12px under its heading",
+      "status": "deferred",
+      "severity": "soft",
+      "introduced": "2027-01-02",
+      "introduced_commit": "8e45f490",
+      "summary": "_heading_padding sets the heading's bottom to the design's gap to the next item only when the section gives a padding_bottom (the case where the section's bottom used to land on the heading). Without one, the heading keeps the seed's 12px whatever content_rows say. Kept out of issue-438-section-padding on purpose: case 7 2833:1898 (two rows, no padding) would move, and it is outside that item's target list.",
+      "code_refs": [
+        "app/design_sync/component_matcher.py (_heading_padding)"
+      ],
+      "symptom_if_broken": "A text block with no section padding shows 12px between heading and body where the design has another gap.",
+      "closes_when": "The heading's bottom follows content_rows whether or not the section gives a bottom padding, with the moved sections measured and the fidelity baseline re-stamped."
     }
   ],
   "tooling_followups": [

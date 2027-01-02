@@ -64,8 +64,8 @@ def _eyebrow_section() -> EmailSection:
                 text_color="#222222",
             ),
         ],
-        # 4-side padding → the _cell override takes the `padding:` shorthand path
-        # (mirrors c5/c8); guards that the spliced eyebrow row does not steal it.
+        # 4-side padding (mirrors c5/c8); placed by structure across the spliced
+        # eyebrow row and the heading row.
         padding_top=16.0,
         padding_right=24.0,
         padding_bottom=16.0,
@@ -107,16 +107,6 @@ def test_eyebrow_keeps_its_own_typography() -> None:
     anchor_style = html[anchor_start : html.index(">", anchor_start)]
     assert "#DA291C" in anchor_style
     assert "12.0px" in anchor_style
-
-
-def test_heading_padding_survives_eyebrow_splice() -> None:
-    """The 4-side _cell padding override still lands on the heading <td>, not the
-    spliced eyebrow row (longhand padding-bottom dodges the `padding:` shorthand
-    replace)."""
-    html = _render(_eyebrow_section())
-    heading_start = html.index('data-slot="heading"')
-    heading_style = html[heading_start : html.index(">", heading_start)]
-    assert "padding:16px 24px 16px 24px" in heading_style
 
 
 def test_pre_heading_text_in_heading_stacked_before_not_body() -> None:

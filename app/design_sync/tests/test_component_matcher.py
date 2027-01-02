@@ -313,19 +313,6 @@ class TestTokenOverrides:
         font_overrides = [o for o in m.token_overrides if o.css_property == "font-family"]
         assert len(font_overrides) >= 1
 
-    def test_padding_override(self) -> None:
-        s = _make_section(
-            EmailSectionType.CONTENT,
-            padding_top=16,
-            padding_right=24,
-            padding_bottom=16,
-            padding_left=24,
-        )
-        m = match_section(s, 0)
-        pad_overrides = [o for o in m.token_overrides if o.css_property == "padding"]
-        assert len(pad_overrides) == 1
-        assert pad_overrides[0].value == "16px 24px 16px 24px"
-
 
 class TestMatchAll:
     """Test batch matching."""
@@ -827,7 +814,9 @@ class TestPerNodeTypography:
         cell = [(o.css_property, o.value) for o in m.token_overrides if o.target_class == "_cell"]
         assert cell == [("padding-top", "24px"), ("padding-bottom", "32px")]
 
-    def test_full_padding_keeps_shorthand(self) -> None:
+    def test_full_padding_emits_per_side_longhands(self) -> None:
+        # Contract changed: section padding is placed by structure, not first cell,
+        # so the matcher emits one longhand per side (no four-side shorthand).
         s = _make_section(
             EmailSectionType.CONTENT,
             texts=[_text("Hello")],
@@ -838,7 +827,12 @@ class TestPerNodeTypography:
         )
         m = match_section(s, 0)
         cell = [(o.css_property, o.value) for o in m.token_overrides if o.target_class == "_cell"]
-        assert cell == [("padding", "10px 20px 30px 40px")]
+        assert sorted(cell) == [
+            ("padding-bottom", "30px"),
+            ("padding-left", "40px"),
+            ("padding-right", "20px"),
+            ("padding-top", "10px"),
+        ]
 
 
 class TestPlaceholderSuppression:

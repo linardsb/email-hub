@@ -250,6 +250,11 @@ def test_padded_images_that_fill_their_section_share_its_padding(
 
 
 def test_images_under_the_pin_stay_where_they_are_in_a_600_email() -> None:
+    # Contract changed: section padding placed by structure, not first cell; the
+    # section's 48px sides now sit on every row of the root, filled box or not.
+    # The images still stay where they were: a 504px image in the 600 - 2x48 = 504
+    # box sits at x = 48, as it did centred in the unpadded 600 row ((600-504)/2 = 48).
     table = _stack_table(_convert_stack([(48, 504, 300)] * 2, 48, email=600))
+    assert "max-width: 600px; margin: 0 auto;" in table  # the centred 600 box is kept
     cells = re.findall(r"<td\b[^>]*>", table)
-    assert ["48px" in cell for cell in cells] == [True, False]
+    assert ["48px" in cell for cell in cells] == [True, True]
