@@ -66,8 +66,8 @@ _PRESERVE_UNFILLED_SLOTS = frozenset(
 )
 
 # Per template, the slots that lose their whole row when a builder empties them on
-# purpose, so no padded blank row remains and the section's ``_cell`` padding lands
-# on the next content cell (T1/F1). Keyed by template: other ones use the same slot
+# purpose, so no padded blank row remains and the section's padding goes around the
+# rows that are left (T1/F1). Keyed by template: other ones use the same slot
 # names and keep the row.
 _COLLAPSE_ON_EMPTY_FILL: dict[str, frozenset[str]] = {
     "social-icons": frozenset({"social_label"}),
@@ -126,9 +126,8 @@ _HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}){1,2}$")
 _COLUMN_GHOST_TABLE_WIDTH_RE = re.compile(
     r'(<table\b[^>]*\bwidth=")(\d+)("[^>]*>\s*<tr>\s*<td width="\d+" valign="top")'
 )
-# The RC-F7 card wrapper's cell, onto which the section's _cell padding
-# override relocates (matcher applies _inner before _cell) — the in-section
-# horizontal inset a column budget must absorb.
+# The RC-F7 card wrapper's cell: when present, it is the cell that takes the
+# section's padding (``_apply_section_padding``).
 _CARD_WRAPPER_CELL_RE = re.compile(
     r'<table\b[^>]*\bclass="product-card _inner"[^>]*>\s*<tr>\s*<td\b[^>]*\bstyle="([^"]*)"'
 )
@@ -147,7 +146,7 @@ def _style_horizontal_padding_px(style: str) -> int:
 
     The ``padding:`` shorthand (1/2/3/4-value) sets both sides; a later
     ``padding-left``/``padding-right`` longhand overrides its side (the
-    RC-D-prime partial-padding path emits longhands). Non-px values are
+    section padding is set as longhands after a non-px shorthand). Non-px values are
     unknowable at render time and contribute nothing — every renderer-emitted
     inset is integer px, and "no shrink" is the fail-safe direction.
     """
@@ -220,8 +219,8 @@ def _images_fill_section(section: EmailSection, container_width: int) -> bool:
 def _section_has_explicit_h_padding(section: EmailSection) -> bool:
     """True when the design supplied left/right padding for the section (G2, M9).
 
-    That padding reaches the slot cell via the ``_cell`` override and is design
-    truth — the h-padding budget must not fight it.
+    That padding goes around the section's rows (``_apply_section_padding``) and is
+    design truth — the h-padding budget must not fight it.
     """
     return section.padding_left is not None or section.padding_right is not None
 
@@ -1088,7 +1087,7 @@ class ComponentRenderer:
         # 3d. G2 (M9): text-slot h-padding budget — the seed's 24px insets can
         # narrow the live text box below the section's design width (c7's
         # 560px banner wrapped at 504px). Skipped when the section carries
-        # explicit h-padding: that reached the cell via the _cell override and
+        # explicit h-padding: that goes around the rows (step 2) and
         # is design truth. Band members get a second, tighter pass in
         # render_repeating_group (the row inset isn't known here).
         if match.component_slug == "text-block" and not _section_has_explicit_h_padding(
@@ -1575,8 +1574,8 @@ class ComponentRenderer:
         A blanked ``<td>`` keeps its seed padding, so an unfilled heading slot
         rendered as a phantom 16-36px row (the c7 preheader band was ~2x the
         design's height). When the blanked cell is alone in its row the whole
-        ``<tr>`` is dropped — this also lets the ``_cell`` padding override
-        land on the next content cell instead of the ghost. The slot may be the
+        ``<tr>`` is dropped, so the section's padding goes around the content rows,
+        not the ghost. The slot may be the
         cell or a ``<span>`` that is all the cell holds. When the cell
         shares its row, only its padding is zeroed so siblings don't shift.
         """
@@ -2775,8 +2774,8 @@ class ComponentRenderer:
 
         Column seeds hardcode per-column pixel widths summing to the full
         600px context; a horizontal inset the renderer applies around them —
-        a repeating-group row's cell padding, the RC-F7 card wrapper's
-        relocated ``_cell`` padding — shrinks the live box below that total,
+        a repeating-group row's cell padding, the section's own side padding
+        (on its root cell or the RC-F7 card wrapper) — shrinks the live box below that total,
         so the ``display:inline-block`` divs wrap and every multi-column
         section renders stacked. Shrink the CURRENT ghost total by the inset,
         redistributing by the current widths' own fractions (an A8

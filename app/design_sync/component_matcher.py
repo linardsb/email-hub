@@ -175,7 +175,7 @@ def match_section(
     fills = _build_slot_fills(
         slug, section, container_width, image_urls=image_urls, design_system=design_system
     )
-    overrides = _build_token_overrides(section, gradients=gradients, fills=fills)
+    overrides = _build_token_overrides(section, gradients=gradients, fills=fills, slug=slug)
 
     return ComponentMatch(
         section_idx=idx,
@@ -286,7 +286,7 @@ async def match_section_with_vlm_fallback(
     fills = _build_slot_fills(
         new_slug, section, container_width, image_urls=image_urls, design_system=design_system
     )
-    overrides = _build_token_overrides(section, gradients=gradients, fills=fills)
+    overrides = _build_token_overrides(section, gradients=gradients, fills=fills, slug=new_slug)
 
     return ComponentMatch(
         section_idx=idx,
@@ -2245,7 +2245,7 @@ def _title_and_body_fills(
         title = None
     above = _pre_heading_body_texts(section) if title else []
     if title:
-        rows = _pre_heading_rows_html(above, cell_class=cell_class)
+        rows = _pre_heading_rows_html(above, cell_class=cell_class, section=section, title=title)
         fills.append(SlotFill("heading", _text_html(title), stacked_before=rows))
     body = _texts_besides(section, title)[len(above) :]
     own_cells = bool(above or section.child_content_groups) or any(t.is_heading for t in body)
@@ -2377,23 +2377,29 @@ def _per_node_body_html(
     )
 
 
-def _pre_heading_rows_html(texts: list[TextBlock], *, cell_class: str = "") -> str:
+def _pre_heading_rows_html(
+    texts: list[TextBlock],
+    *,
+    cell_class: str = "",
+    section: EmailSection | None = None,
+    title: TextBlock | None = None,
+) -> str:
     """Render pre-heading eyebrow texts as bare ``<tr><td data-node-id>`` rows (RC-F6).
 
     The rows are spliced ABOVE the heading row.
     Each ``<td>`` is an addressable anchor for its ``_text_<node_id>`` typography
-    override, so per-node styling is preserved. Inter-element spacing uses the
-    ``padding-bottom`` LONGHAND, never the ``padding:`` shorthand — the section's
-    ``_cell`` padding override replaces the first ``padding:`` shorthand, so a
-    shorthand here would be stolen from the heading ``<td>`` that follows.
+    override, so per-node styling is preserved. The space under each row is the
+    design's gap to the next one, the last one's to ``title``, when ``section``
+    tells it; otherwise one empty line (``_paragraph_gap``).
     """
     rows: list[str] = []
     cls = f'class="{cell_class}" ' if cell_class else ""
-    for text in texts:
+    for text, below in zip(texts, [*texts[1:], title], strict=False):
+        gap = _design_gap(section, text.node_id, below.node_id) if section and below else None
         node = html.escape(text.node_id, quote=True)
         rows.append(
             f'<tr><td data-node-id="{node}" {cls}'
-            f'style="padding-bottom:{_paragraph_gap(text)}px;'
+            f'style="padding-bottom:{_paragraph_gap(text) if gap is None else gap}px;'
             f'mso-line-height-rule:exactly;">'
             f"{_text_html(text)}</td></tr>"
         )
@@ -2403,30 +2409,49 @@ def _pre_heading_rows_html(texts: list[TextBlock], *, cell_class: str = "") -> s
 def _cta_row_padding(section: EmailSection, fills: list[SlotFill], first: ButtonElement) -> str:
     """Padding of the text block's button row, so the gap above it is the design's.
 
-    Under a heading and a body, the body cell keeps the template's own 24px of side
-    and bottom padding, and the row lines up with it. Otherwise the cell above is
-    the one that takes the section's padding (the ``_cell`` override): the row
-    shares its sides and adds what its bottom padding leaves of the design's gap.
-    24px stands in for a gap the design does not tell.
+    The row adds what the bottom padding of the cell above leaves of the gap: the
+    template body's 24px, or the heading's own (``_heading_padding``). 24px stands
+    in for a gap the design does not tell. The template's sides and bottom stay;
+    the section's own padding replaces them where it reaches this row.
     """
-    filled = {f.slot_id for f in fills}
-    if filled >= {"heading", "body"}:
-        return "padding:0 24px 24px;"
     title = _title_text(section)
-    last = _texts_besides(section, title)[-1] if "body" in filled else title
+    if "body" in {f.slot_id for f in fills}:
+        last: TextBlock | None = _texts_besides(section, title)[-1]
+        above = 24
+    else:
+        last = title
+        bottom = _heading_padding(section, [])[1]
+        above = 12 if bottom is None else bottom
     gap = _design_gap(section, last.node_id, first.node_id) if last else None
-    # Where the section has no padding of its own, the template's stays.
-    seed_bottom = 24 if "body" in filled else 12
-    bottom, left, right = (
-        seed if own is None else int(own)
-        for own, seed in (
-            (section.padding_bottom, seed_bottom),
-            (section.padding_left, 24),
-            (section.padding_right, 24),
-        )
-    )
-    top = max(0, (24 if gap is None else gap) - bottom)
-    return f"padding:{top}px {right}px 24px {left}px;"
+    top = max(0, (24 if gap is None else gap) - above)
+    return f"padding:{top}px 24px 24px;"
+
+
+def _heading_padding(
+    section: EmailSection, among: Sequence[ButtonElement]
+) -> tuple[int | None, int | None]:
+    """Top and bottom padding of a text block's heading cell; ``None`` keeps the template's.
+
+    The section's padding goes around all of the block's rows, so under a label the
+    heading has no top of its own: the gap is the label's. When the section gives a
+    bottom padding, the heading's bottom is the design's gap to the next item (12px
+    when the design does not tell). ``among`` are the buttons among the texts.
+    """
+    title = _title_text(section)
+    if title is None or (among and _under_a_button(section, title)):
+        return None, None
+    above = _pre_heading_body_texts(section)
+    top = 0 if above else None
+    after: list[TextBlock | ButtonElement] = [*_texts_besides(section, title)[len(above) :]]
+    if among:
+        place = _reading_order(section.content_rows)
+        after = sorted([*after, *among], key=lambda item: place.get(item.node_id, 0))
+    else:
+        after += [b for b in section.buttons if not _is_placeholder(b.text)][:1]
+    if section.padding_bottom is None or not after:
+        return top, None
+    gap = _design_gap(section, title.node_id, after[0].node_id)
+    return top, 12 if gap is None else gap
 
 
 def _fills_text_block(
@@ -2435,14 +2460,14 @@ def _fills_text_block(
     **_kw: object,
 ) -> list[SlotFill]:
     among = _buttons_among_texts(section)
+    title_bottom = _heading_padding(section, among)[1]
     fills = _title_and_body_fills(
         section,
         "body",
         cell_per_text=True,
         cell_class="dark-text",
         buttons=among,
-        # The section's own padding replaces the seed's (the ``_cell`` override).
-        title_bottom=12 if section.padding_bottom is None else int(section.padding_bottom),
+        title_bottom=12 if title_bottom is None else title_bottom,
     )
     if among:
         return fills  # the body holds them
@@ -3801,11 +3826,13 @@ def _build_token_overrides(
     *,
     gradients: list[ExtractedGradient] | None = None,
     fills: list[SlotFill] | None = None,
+    slug: str | None = None,
 ) -> list[TokenOverride]:
     """Extract token overrides from section properties.
 
     ``fills`` are the section's slot fills: a text with a cell of its own in
     them gets its own ``_text_<node_id>`` styles (see ``_anchored_text_ids``).
+    ``slug`` is the template's; a text block's heading gets its own padding.
     """
     overrides: list[TokenOverride] = []
 
@@ -3961,6 +3988,11 @@ def _build_token_overrides(
     for prop, val in sides:
         if val is not None:
             overrides.append(TokenOverride(prop, "_cell", f"{int(val)}px"))
+    if slug == "text-block":
+        heading = _heading_padding(section, _buttons_among_texts(section))
+        for prop, px in zip(("padding-top", "padding-bottom"), heading, strict=True):
+            if px is not None:
+                overrides.append(TokenOverride(prop, "_heading", f"{px}px"))
 
     # CTA button overrides.
     if section.buttons:

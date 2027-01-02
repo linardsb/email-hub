@@ -269,7 +269,9 @@ def test_promo_with_a_date_in_its_copy_is_a_text_section() -> None:
     _assert_all_in_order(built, _HEADING, _DATED, _CTA)
     heading, copy, button = built.cell(_HEADING), built.cell(_DATED), _button_cell(built)
     assert _padding(heading)["bottom"] + _padding(copy)["top"] == 18
-    assert _padding(button)["top"] == 26
+    # Contract changed (padding placed by structure): the body keeps its own bottom,
+    # so the design's 26px is the body bottom plus the button row top.
+    assert _gap_above_button(button) == 26
     assert _attr(button, "align") == "left"
     assert _inset(button, "left") == _inset(copy, "left") == 0
     _assert_unfilled(

@@ -53,6 +53,7 @@ NO_OP = ("delivered", "plumbing", "judgment", "unplaced")
 LOST = ("plumbing", "judgment")
 ROLES = ("_heading", "_body", "_cta", "_cta_primary", "_cta_secondary")
 CORNERS = tuple(f"border-{c}-radius" for c in ("top-left", "top-right", "bottom-right", "bottom-left"))  # fmt: skip
+PADDING_SIDES = tuple(f"padding-{s}" for s in ("top", "right", "bottom", "left"))
 CHROME = {"background-color", "border-color", "border-width", "border-radius", *CORNERS}
 DEFAULTS = {"text-align": "left", "font-weight": "400"} | dict.fromkeys(
     ("border-width", "border-radius", *CORNERS), "0px"
@@ -130,6 +131,11 @@ def _declared(el: HtmlElement, *, nested: bool = False) -> dict[str, str]:
             for i in range(len(radii), 4):  # a missing corner copies its opposite
                 radii.append(radii[max(i - 2, 0)])
             out.update(zip(CORNERS, radii, strict=True))
+        elif prop == "padding":
+            sides = value.split()[:4]
+            for i in range(len(sides), 4):  # a missing side copies its opposite
+                sides.append(sides[max(i - 2, 0)])
+            out.update(zip(PADDING_SIDES, sides, strict=True))
     return out
 
 
