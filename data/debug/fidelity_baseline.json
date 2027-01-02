@@ -129,6 +129,17 @@
     "6",
     "9"
    ]
+  },
+  {
+   "date": "2027-01-01",
+   "commit": "06abeb9c",
+   "reason": "#438 event card: case 6's promo is a text section, and a text section's button takes its design side (5, 9, 10); 10's 1176 and 1197 carry CE-16 (#434). No section drops.",
+   "cases": [
+    "5",
+    "6",
+    "9",
+    "10"
+   ]
   }
  ],
  "cases": {
@@ -149,7 +160,7 @@
     },
     "2833:1629": {
      "marker": "section_1",
-     "score": 0.9194,
+     "score": 0.9195,
      "design_box": [
       0,
       800,
@@ -319,7 +330,7 @@
     },
     "2833:1445": {
      "marker": "section_2",
-     "score": 0.8852,
+     "score": 0.8864,
      "design_box": [
       306,
       1015,
@@ -745,7 +756,7 @@
     },
     "2833:2117": {
      "marker": "section_5",
-     "score": 0.8939,
+     "score": 0.918,
      "design_box": [
       0,
       872,
@@ -817,7 +828,7 @@
     },
     "2833:1141": {
      "marker": "section_1",
-     "score": 0.9062,
+     "score": 0.9182,
      "design_box": [
       0,
       600,
@@ -857,7 +868,7 @@
     },
     "2833:1176": {
      "marker": "section_5",
-     "score": 0.9126,
+     "score": 0.9287,
      "design_box": [
       32,
       2218,
@@ -867,7 +878,7 @@
     },
     "2833:1197": {
      "marker": "section_6",
-     "score": 0.8994,
+     "score": 0.9069,
      "design_box": [
       32,
       2668,

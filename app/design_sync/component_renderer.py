@@ -65,10 +65,14 @@ _PRESERVE_UNFILLED_SLOTS = frozenset(
     }
 )
 
-# T1/F1: preserved labels that a builder empties on purpose. An explicit empty
-# fill collapses the row like a blanked slot, so no padded ghost row remains and
-# the section's ``_cell`` padding override lands on the next content cell.
-_COLLAPSE_ON_EMPTY_FILL = frozenset({"social_label"})
+# Per template, the slots that lose their whole row when a builder empties them on
+# purpose, so no padded blank row remains and the section's ``_cell`` padding lands
+# on the next content cell (T1/F1). Keyed by template: other ones use the same slot
+# names and keep the row.
+_COLLAPSE_ON_EMPTY_FILL: dict[str, frozenset[str]] = {
+    "social-icons": frozenset({"social_label"}),
+    "event-card": frozenset({"date", "location", "description"}),
+}
 
 # Inline text-formatting tags that may legitimately appear inside a leaked text
 # seed (a bold word, a line break). Any *other* child element marks a structural
@@ -185,11 +189,12 @@ def _style_horizontal_padding_px(style: str) -> int:
     return int(left + right)
 
 
-# G2 (M9) — the text-block heading/body slot cells whose padding shorthand the
-# h-padding budget may shrink. Slug-gated at both call sites, so only the
-# text-block seed's two slots are ever touched.
+# G2 (M9) — the text-block cells whose padding shorthand the h-padding budget may
+# shrink: the heading/body slots and the button row under them (``render_composite``),
+# which lines up with them. Slug-gated at both call sites, so only the text-block
+# seed is ever touched.
 _TEXT_SLOT_HB_STYLE_RE = re.compile(
-    r'(<td\b[^>]*\bdata-slot="(?:heading|body)"[^>]*style=")([^"]*)(")'
+    r'(<td\b[^>]*\bdata-slot="(?:heading|body)"[^>]*style="|<td align="\w+" style=")([^"]*)(")'
 )
 _PADDING_SHORTHAND_VALUE_RE = re.compile(r"padding\s*:\s*([^;\"]+)")
 
@@ -1409,8 +1414,9 @@ class ComponentRenderer:
         # leaking them into output.
         filled_ids = {fill.slot_id for fill in fills}
         result = self._blank_unfilled_text_slots(result, filled_ids)
+        collapsing = _COLLAPSE_ON_EMPTY_FILL.get(slug, frozenset())
         for fill in fills:
-            if fill.slot_id in _COLLAPSE_ON_EMPTY_FILL and not fill.value.strip():
+            if fill.slot_id in collapsing and not fill.value.strip():
                 result = self._collapse_blanked_slot(result, fill.slot_id)
 
         # F4a (RC-F4): prune CTA anchors whose label slot got no real content.
@@ -1477,11 +1483,13 @@ class ComponentRenderer:
         rendered as a phantom 16-36px row (the c7 preheader band was ~2x the
         design's height). When the blanked cell is alone in its row the whole
         ``<tr>`` is dropped — this also lets the ``_cell`` padding override
-        land on the next content cell instead of the ghost. When the cell
+        land on the next content cell instead of the ghost. The slot may be the
+        cell or a ``<span>`` that is all the cell holds. When the cell
         shares its row, only its padding is zeroed so siblings don't shift.
         """
+        slot = rf'[^>]*\bdata-slot="{re.escape(slot_id)}"[^>]*>\s*'
         solo_row_re = re.compile(
-            rf'<tr\b[^>]*>\s*<td\b[^>]*\bdata-slot="{re.escape(slot_id)}"[^>]*>\s*</td>\s*</tr>\s*'
+            rf"<tr\b[^>]*>\s*(?:<td\b{slot}|<td\b[^>]*>\s*<span\b{slot}</span>\s*)</td>\s*</tr>\s*"
         )
         result, dropped = solo_row_re.subn("", html_str, count=1)
         if dropped:
@@ -1530,21 +1538,23 @@ class ComponentRenderer:
     def _strip_empty_cta_chrome(self, html_str: str) -> str:
         """Drop button chrome left behind by a pruned CTA anchor.
 
-        Removes ``class="cta-btn"/"cta-ghost"/"cta-primary"/"cta-secondary"``
-        tables that no longer contain an ``<a>``, so no empty blue box is left.
+        Removes ``class="cta-btn"/"cta-ghost"/"cta-primary"/"cta-secondary"`` and
+        ``class="cta"`` (editorial) tables that no longer contain an ``<a>``, so no
+        empty painted box is left.
         A filled sibling button keeps its ``<a>`` and survives the empty-check
         (cta-pair partial fill).
         """
 
         def _drop_empty_table(match: re.Match[str]) -> str:
             block = match.group(0)
-            # cta-* chrome tables never nest another <table>, so the non-greedy
+            # cta chrome tables never nest another <table>, so the non-greedy
             # match to the first </table> is exact; keep the block only if an
             # anchor still lives inside it.
             return "" if re.search(r"<a\b", block) is None else block
 
         return re.sub(
-            r'<table\b[^>]*\bclass="[^"]*cta-(?:btn|ghost|primary|secondary)[^"]*"[^>]*>.*?</table>',
+            r'<table\b[^>]*\bclass="(?:[^"]*cta-(?:btn|ghost|primary|secondary)|(?:[^"]*\s)?cta(?=[\s"]))'
+            r'[^"]*"[^>]*>.*?</table>',
             _drop_empty_table,
             html_str,
             flags=re.DOTALL,
