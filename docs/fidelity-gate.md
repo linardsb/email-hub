@@ -197,6 +197,13 @@ Case 6 changes (an event-card link, a typed break) without moving a score. Case 
 | 10 | `2833:1176` | 0.9126 | 0.9287 | CE-16 (#434), not stamped until now |
 | 10 | `2833:1197` | 0.8994 | 0.9069 | CE-16 (#434), not stamped until now |
 
+**Footer link colours stamp, cut from #438 (2027-01-02, branch commit `eec70aef`).** Cases 5 and 7, from the check run on that commit (`FROM=`). The line the converter adds to a footer ("Unsubscribe | Manage Preferences | Privacy Policy") takes the footer's own text colour instead of `#0066cc`, and its separators are no longer black on black. The check run failed on case 5's footer, the section this change targets: the design has no such line, only empty black, so text that can be read differs more from it than text that cannot. No other section in any case moves (observed, 1.66.1 image).
+
+| Case | Section | Stamped | New | Why |
+|---|---|---|---|---|
+| 5 | `2833:1738` | 0.9630 | 0.9575 | target: the added line is white on black |
+| 7 | `2833:2067` | 0.9329 | 0.9308 | target: the added line is black on light grey |
+
 ## Adding a case (CE-3, CE-5)
 
 1. Commit `data/debug/<case>/structure.json`, `tokens.json` and `manifest.yaml`. `structure.json` needs exactly one page holding one root frame, with a position and a width; anything else raises `GateError`. In the manifest, `figma_file` is the Figma file key that `scripts/export-case-assets.py` fetches assets from (without it the script uses the Email Love file). A held-out case sets `held_out: true`, and the export then refuses to run without `figma_file`.
