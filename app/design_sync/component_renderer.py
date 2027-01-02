@@ -431,20 +431,24 @@ def _add_class(tag: str, name: str) -> str:
     return re.sub(r"^<\w+", rf'\g<0> class="{name}"', tag)
 
 
-def _surface_behind(scan: str, end: int, repaints: dict[str, str]) -> list[str] | None:
-    """The colours browsers show behind the markup at ``end``; ``None`` for an image or a tint.
+def _surface_behind(
+    scan: str, end: int, repaints: dict[str, str], *, gradient_stops: bool = False
+) -> list[str] | None:
+    """The colours shown behind the markup at ``end``; ``None`` for an image or a tint.
 
-    One colour, or a gradient's stops: a gradient covers the colour under it, which
-    only Outlook shows, and any colour ``repaints`` gives a class of its box.
+    Under a gradient, the solid colour of its box, which Outlook shows; with
+    ``gradient_stops``, the gradient's stops, which browsers show.
     ``repaints`` maps a class to the colour a style rule gives it.
     """
     for box in _open_tags(scan, _BOX_TAG_RE, 0, end):
         tag = box.group(0)
         if "background-image" in tag and "url(" in tag:
             return None
-        if gradient := _GRADIENT_STOPS_RE.search(tag):
+        if gradient_stops and (gradient := _GRADIENT_STOPS_RE.search(tag)):
             return _HEX_IN_CSS_RE.findall(gradient.group(1)) or None
         classes = m.group(1).split() if (m := _CLASS_ATTR_RE.search(tag)) else []
+        if "background-image" in tag:
+            classes = []  # a gradient covers the repainted colour and looks like its own
         if repaint := next((repaints[name] for name in classes if name in repaints), None):
             return [repaint]
         if own := _BACKGROUND_DECL_RE.search(tag):
@@ -2367,8 +2371,9 @@ class ComponentRenderer:
         end = _find_matching_close(scan, "td", cell.end())
         if end is None:
             return html_str
-        # An image can hide the fill; then white, the page, is the best that is known.
-        surface = _surface_behind(scan, cell.start(), {}) or ["#ffffff"]
+        # One colour for both clients: judged on the gradient browsers show, not the solid
+        # under it. An image can hide the fill; then white, the page, is the best known.
+        surface = _surface_behind(scan, cell.start(), {}, gradient_stops=True) or ["#ffffff"]
         own = (_safe_color(text.text_color, "") for text in section.texts)
         color = next(
             (

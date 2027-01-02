@@ -77,9 +77,10 @@ Designs are `DesignNode` trees through the stored document and `convert_document
 
 ## Found while building
 - A gradient over another solid fill: the first build judged the added line on the solid, which only Outlook shows,
-  and the checks returned it. `_surface_behind` now returns a gradient's stops, and the line must reach 4.5:1 on each.
-  Unfilled button labels share the reader, so theirs are judged on the stops too. Outlook still shows the solid, where
-  the colour can be weak; no colour reads on both a white solid and a near-black gradient.
+  and the checks returned it. The footer step asks `_surface_behind` for a gradient's stops (`gradient_stops=True`),
+  and the line must reach 4.5:1 on each. Unfilled button labels keep the solid: their VML button is what Outlook shows,
+  on that solid. The footer line is one element for both clients, so on a white solid under a near-black gradient
+  Outlook shows it weak; no colour reads on both.
 - The added line's cell had `mso-line-height-rule` without a `line-height`. Fixed here (`engineering.md`, "What a stage
   finds", 1); `email-footer.html` has the same omission and stays.
 - Case 5 `2833:1738` moves by -0.0031 and case 7 `2833:2067` by +0.0010, both inside the margin. Re-stamped.
