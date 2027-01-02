@@ -75,6 +75,11 @@ Designs are `DesignNode` trees through the stored document and `convert_document
 | `issue-438-fixed-width-seed-keeps-white-surface` | carry forward | About `cta-pair` and `hero-text`; the footer template takes its band colour |
 | `phase-53f-eyebrow-partial-padding-cell-theft` | avoid | Same file, unrelated padding rule |
 
+## Found while building
+- A gradient over another solid fill: the added line is judged on the solid, which only Outlook shows. Left out on
+  purpose, as in #661. Ledger: `issue-438-footer-line-judged-on-solid-under-gradient`.
+- Case 5 `2833:1738` fell by 0.0055, past the margin, because the design has no such line. Re-stamped.
+
 ## Not doing
 Whether the line appears, its wording and the placeholder privacy address; the design's own low-contrast text; the
 design text's dark-mode colours; the `#333333` fallback for uncoloured design text; `email-footer.html` and other footer

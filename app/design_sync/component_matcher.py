@@ -3009,8 +3009,9 @@ def _render_text_runs(text: TextBlock, *, collapse_breaks: bool = True) -> str:
 
     Walks :attr:`TextBlock.style_runs` in ``start`` order, slicing
     ``content[start:end]``. A run's visible properties go on an ``<a>`` when it
-    carries a ``link_url`` (coloured like the run, else like its cell), else on a
-    ``<span>``; a run without any stays plain text.
+    carries a ``link_url`` (coloured like the run, else the node, else
+    :func:`_safe_color`'s default), else on a ``<span>``; a run without any stays
+    plain text.
     A run element that declares a colour has class ``text-run``, which the
     dark-mode rules recolour with its cell.
 
@@ -3157,7 +3158,7 @@ def _footer_legal_text_row(inner_html: str) -> str:
 def _footer_unsub_row(unsub_label: str) -> str:
     """The compliance unsubscribe ``<tr>`` — ALWAYS emitted (G8 invariant).
 
-    Reconstructs the seed's row-3 link cell verbatim (the ``{{unsubscribeUrl}}``
+    Reconstructs the seed's row-3 link cell without its colours (the ``{{unsubscribeUrl}}``
     / ``{{preferencesUrl}}`` Liquid merge tags and the static privacy link) so a
     working unsubscribe is guaranteed regardless of design content. The merge
     tags are emitted as plain-string literals (never through ``_safe_text``) so
