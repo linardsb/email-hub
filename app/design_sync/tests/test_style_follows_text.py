@@ -370,13 +370,24 @@ def _builder(row: Any, census: Any) -> str:
 
 
 def test_census_loses_only_matcher_built_rows() -> None:
-    """T9: the lost rows are exactly the 23 in HTML the matcher builds."""
+    """T9: the lost rows are the 23 in HTML the matcher builds, plus one outside it.
+
+    The one outside matcher-built HTML is case 6's 0px section bottom on ``2833:1445``
+    (``text-block _cell padding-bottom``): the matcher emits it, and on a section with
+    several rows it is left unapplied by Linards's decision, so the "Peek at" button
+    row keeps ``main``'s 24px. 24 in all.
+    """
     census = _census_script()
     lost: Counter[str] = Counter()
     for path in discover_cases():
         recorded, _ = census.census_case(path.name)
         lost.update(_builder(r, census) for r in recorded.rows if r.status in census.LOST)
-    wanted = {"_column_image_row": 16, "_card_image_row": 6, "_card_text_row": 1}
+    wanted = {
+        "text-block _cell padding-bottom": 1,
+        "_column_image_row": 16,
+        "_card_image_row": 6,
+        "_card_text_row": 1,
+    }
     assert dict(lost) == wanted, f"lost rows {sum(lost.values())}: {dict(lost)}"
 
 

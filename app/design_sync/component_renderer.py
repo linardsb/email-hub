@@ -2034,8 +2034,11 @@ class ComponentRenderer:
         a root of one cell (a column row, an image, a divider), takes every side. With
         several rows, top goes on the first row, bottom on the last, and each row's
         first and last cells take left and right. A side the design does not give
-        keeps the cell's own value. A fixed-width table that opens a cell taking both
-        sides becomes fluid within the box they leave.
+        keeps the cell's own value. With several rows, so does a bottom of 0: ingest
+        fills a side the design does not give with 0, and the last row keeps its own
+        bottom (a text block's button row: 24px), as it did before this placement.
+        A fixed-width table that opens a cell taking both sides becomes fluid within
+        the box they leave.
         """
         if not sides:
             return html_str
@@ -2045,6 +2048,8 @@ class ComponentRenderer:
             start = scan.rfind("<td", 0, card.start(1))
             return _pad_cell(html_str, start, scan.index(">", card.end(1)) + 1, sides)
         rows = _root_rows(scan)
+        if len(rows) > 1 and sides.get("bottom") == 0:
+            sides = {side: v for side, v in sides.items() if side != "bottom"}
         targets: list[tuple[int, int, dict[str, float]]] = []
         for i, row in enumerate(rows):
             for j, (start, end) in enumerate(row):

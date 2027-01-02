@@ -163,6 +163,14 @@
     "10",
     "reframe"
    ]
+  },
+  {
+   "date": "2027-01-02",
+   "commit": "f1eab141",
+   "reason": "case 6 2833:1445: the button row keeps main's 24px bottom under a section bottom of 0 (Linards, 2 Jan 2027; issue-438-section-padding)",
+   "cases": [
+    "6"
+   ]
   }
  ],
  "cases": {
@@ -353,7 +361,7 @@
     },
     "2833:1445": {
      "marker": "section_2",
-     "score": 0.9037,
+     "score": 0.8864,
      "design_box": [
       306,
       1015,

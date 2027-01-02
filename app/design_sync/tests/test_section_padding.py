@@ -13,7 +13,8 @@ each row's direct ``<td>`` cells:
   cells keep ``padding: 0``; the ghost widths shrink by the side padding;
 - several rows: top on the first row, bottom on the last row, left on each row's
   first cell, right on each row's last cell; a given side replaces the cell's own
-  value, a missing side (``None``) keeps it;
+  value, a missing side (``None``) keeps it; one exception: a bottom of 0 is not
+  applied, so the last row keeps its own bottom (case 6, Linards's decision);
 - text-block gaps between rows come from ``EmailSection.content_rows``, falling back
   to today's values without them.
 
@@ -47,6 +48,7 @@ from app.design_sync.figma.layout_analyzer import (
     ImagePlaceholder,
     TextBlock,
 )
+from app.design_sync.tests.regression_runner import run_case_conversion
 
 Padding = tuple[float, float, float, float]  # top, right, bottom, left
 
@@ -684,3 +686,41 @@ class TestFixedInnerTableUnderSidePadding:
             if css_px is not None and css_px > box:
                 problems.append(f"{img.get('src')}: style width:{css}")
         assert not problems, f"images wider than the padded box {box}: {problems}"
+
+
+# ── Case 6: a section bottom of 0 on a several-row root is not applied ──
+
+_DEBUG_DIR = Path(__file__).resolve().parents[3] / "data" / "debug"
+
+
+def test_case6_peek_button_row_keeps_main_bottom_padding() -> None:
+    """Finding on PR #666: in case 6, section ``2833:1445`` (a text block in a
+    side-by-side row, cells ``2833:1447`` heading and ``2833:1449`` body) has its
+    "Peek at what's coming" button row last. The design's section bottom is 0 and
+    the PR applied it, so on phones the button touches the green band below;
+    ``main`` left 24px there.
+
+    Linards's decision: "Restore main's 24px". On a section root with several rows a
+    section bottom of 0 is not applied, so the last row keeps its own bottom (the
+    text block's button row: 24px). Ingest fills every side the design does not give
+    with 0, so this drops the design's real 0 here; Linards accepted that.
+    """
+    result = run_case_conversion(_DEBUG_DIR / "6")
+    if result is None:
+        pytest.skip("case 6: missing structure.json/tokens.json")
+    soup = BeautifulSoup(result.html, "html.parser")
+    heading = soup.find("td", attrs={"data-node-id": "2833:1447"})
+    assert isinstance(heading, Tag), "case 6 heading cell 2833:1447 missing"
+    block = heading.find_parent("table")
+    while isinstance(block, Tag) and not any(
+        a.get_text(strip=True).startswith("Peek at") for a in block.find_all("a")
+    ):
+        block = block.find_parent("table")
+    assert isinstance(block, Tag), "no table holds both the heading and the button"
+    assert block.find("td", attrs={"data-node-id": "2833:1449"}), "body cell 2833:1449 missing"
+    buttons = [a for a in block.find_all("a") if a.get_text(strip=True).startswith("Peek at")]
+    assert len(buttons) == 1, f"expected one 'Peek at' button, found {len(buttons)}"
+    row = buttons[0].find_parent("td")
+    assert isinstance(row, Tag)
+    pad = cell_padding(row)
+    assert pad[2] == 24.0, f"button row bottom padding {pad[2]:g}px, want main's 24; {pad}"

@@ -224,6 +224,8 @@ Case 6 changes (an event-card link, a typed break) without moving a score. Case 
 | reframe | `2833:1497` | 0.9072 | 0.9044 | the button's gap is the design's 30px |
 | reframe | `2833:1607` | 0.8651 | 0.8713 | the 24px top wraps both columns |
 
+**Case 6 button row stamp (2027-01-02, branch commit `f1eab141`).** Case 6 only. `2833:1445` goes back from 0.9037 to 0.8864, `main`'s stamp; every other section stays at +0.0000 (observed, 1.66.1 image). Its button row keeps the template's 24px bottom under the section's 0px bottom, as on `main`, by Linards's decision: with 0px the button sat on the green band below it on phones. Measured with the case's images loaded, the space under the button is 24px at 620px and below and 38px at 640 and 800px, the same as `main`. The design's 50px there is the wrapper's dropped bottom padding (`phase-53g-band-item-spacing-defaults-vs-wrapper-padding`).
+
 ## Adding a case (CE-3, CE-5)
 
 1. Commit `data/debug/<case>/structure.json`, `tokens.json` and `manifest.yaml`. `structure.json` needs exactly one page holding one root frame, with a position and a width; anything else raises `GateError`. In the manifest, `figma_file` is the Figma file key that `scripts/export-case-assets.py` fetches assets from (without it the script uses the Email Love file). A held-out case sets `held_out: true`, and the export then refuses to run without `figma_file`.
