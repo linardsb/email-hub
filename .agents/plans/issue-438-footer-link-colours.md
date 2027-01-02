@@ -78,7 +78,9 @@ Designs are `DesignNode` trees through the stored document and `convert_document
 ## Found while building
 - A gradient over another solid fill: the added line is judged on the solid, which only Outlook shows. Left out on
   purpose, as in #661. Ledger: `issue-438-footer-line-judged-on-solid-under-gradient`.
-- Case 5 `2833:1738` fell by 0.0055, past the margin, because the design has no such line. Re-stamped.
+- The added line's cell had `mso-line-height-rule` without a `line-height`. Fixed here (`engineering.md`, "What a stage
+  finds", 1); `email-footer.html` has the same omission and stays.
+- Case 5 `2833:1738` moves by -0.0031 and case 7 `2833:2067` by +0.0010, both inside the margin. Re-stamped.
 
 ## Not doing
 Whether the line appears, its wording and the placeholder privacy address; the design's own low-contrast text; the

@@ -143,8 +143,8 @@
   },
   {
    "date": "2027-01-02",
-   "commit": "eec70aef",
-   "reason": "#438 footer link colours: the converter's added footer line is white on case 5's black and black on case 7's grey instead of #0066cc, separators now visible; the design has no such line, so readable text differs more from it. 5 2833:1738 -0.0055, 7 2833:2067 -0.0021; no other section moves.",
+   "commit": "175b65c6",
+   "reason": "#438 footer link colours: the converter's added footer line is white on case 5's black and black on case 7's grey instead of #0066cc, separators visible, line height 1.5; case 5's design has only empty black there, so readable text differs more from it. 5 2833:1738 -0.0031, 7 2833:2067 +0.0010; no other section moves.",
    "cases": [
     "5",
     "7"
@@ -299,7 +299,7 @@
     },
     "2833:1738": {
      "marker": "section_14",
-     "score": 0.9575,
+     "score": 0.9599,
      "design_box": [
       0,
       2342,
@@ -569,7 +569,7 @@
     },
     "2833:2067": {
      "marker": "section_15",
-     "score": 0.9308,
+     "score": 0.9339,
      "design_box": [
       80,
       3032,

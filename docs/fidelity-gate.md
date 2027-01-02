@@ -197,12 +197,12 @@ Case 6 changes (an event-card link, a typed break) without moving a score. Case 
 | 10 | `2833:1176` | 0.9126 | 0.9287 | CE-16 (#434), not stamped until now |
 | 10 | `2833:1197` | 0.8994 | 0.9069 | CE-16 (#434), not stamped until now |
 
-**Footer link colours stamp, cut from #438 (2027-01-02, branch commit `eec70aef`).** Cases 5 and 7, from the check run on that commit (`FROM=`). The line the converter adds to a footer ("Unsubscribe | Manage Preferences | Privacy Policy") takes the footer's own text colour instead of `#0066cc`, and its separators are no longer black on black. The check run failed on case 5's footer, the section this change targets: the design has no such line, only empty black, so text that can be read differs more from it than text that cannot. No other section in any case moves (observed, 1.66.1 image).
+**Footer link colours stamp, cut from #438 (2027-01-02, branch commit `175b65c6`).** Cases 5 and 7, from the check run on that commit (`FROM=`). The line the converter adds to a footer ("Unsubscribe | Manage Preferences | Privacy Policy") takes the footer's own text colour instead of `#0066cc`, its separators are no longer black on black, and it has the legal lines' line height. Both moves are inside the margin. Case 5's footer falls because the design has only empty black where the line is, so text that can be read differs more from it than text that cannot. No other section in any case moves (observed, 1.66.1 image).
 
 | Case | Section | Stamped | New | Why |
 |---|---|---|---|---|
-| 5 | `2833:1738` | 0.9630 | 0.9575 | target: the added line is white on black |
-| 7 | `2833:2067` | 0.9329 | 0.9308 | target: the added line is black on light grey |
+| 5 | `2833:1738` | 0.9630 | 0.9599 | target: the added line is white on black |
+| 7 | `2833:2067` | 0.9329 | 0.9339 | target: the added line is black on light grey |
 
 ## Adding a case (CE-3, CE-5)
 
