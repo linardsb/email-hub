@@ -186,6 +186,17 @@ Case 6 changes (an event-card link, a typed break) without moving a score. Case 
 | 6 | `2833:1445` | 0.8527 | 0.8852 | "Peek at what's coming" shows its outline on the red band |
 | 9 | `2833:2132` | 0.8733 | 0.8794 | "SHOP NOW" shows its outline on the dark card |
 
+**Event card stamp, cut from #438 (2027-01-01, branch commit `06abeb9c`).** Cases 5, 6, 9 and 10, from the check run on that commit (`FROM=`), which passed on the old baseline. Case 6's promo is a text section now, and a text section's button takes the side it has in the design. No section in any case drops (observed, 1.66.1 image). Cases 7, 8 and reframe do not move.
+
+| Case | Section | Stamped | New | Why |
+|---|---|---|---|---|
+| 6 | `2833:1445` | 0.8852 | 0.8864 | target: a date in its copy no longer makes it an event card |
+| 5 | `2833:1629` | 0.9194 | 0.9195 | "Discover" sits at the left |
+| 9 | `2833:2117` | 0.8939 | 0.9180 | "WATCH THE VIDEO" sits at the left |
+| 10 | `2833:1141` | 0.9062 | 0.9182 | both buttons sit at the left |
+| 10 | `2833:1176` | 0.9126 | 0.9287 | CE-16 (#434), not stamped until now |
+| 10 | `2833:1197` | 0.8994 | 0.9069 | CE-16 (#434), not stamped until now |
+
 ## Adding a case (CE-3, CE-5)
 
 1. Commit `data/debug/<case>/structure.json`, `tokens.json` and `manifest.yaml`. `structure.json` needs exactly one page holding one root frame, with a position and a width; anything else raises `GateError`. In the manifest, `figma_file` is the Figma file key that `scripts/export-case-assets.py` fetches assets from (without it the script uses the Email Love file). A held-out case sets `held_out: true`, and the export then refuses to run without `figma_file`.

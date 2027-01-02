@@ -63,14 +63,16 @@ def _make_section(
     column_count: int = 1,
     content_roles: tuple[str, ...] = (),
 ) -> EmailSection:
+    groups = child_content_groups or []
     return EmailSection(
         section_type=section_type,
         node_id="frame_1",
         node_name="Section",
-        texts=texts or [],
+        # As the analyser does: a section holds every text its groups hold.
+        texts=texts or [t for group in groups for t in group.texts],
         images=images or [],
         buttons=buttons or [],
-        child_content_groups=child_content_groups or [],
+        child_content_groups=groups,
         column_layout=column_layout,
         column_count=column_count,
         content_roles=content_roles,
