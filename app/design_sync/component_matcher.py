@@ -585,8 +585,9 @@ def _score_extended_candidates(
     texts = section.texts
     images = section.images
 
-    # event-card: a date with a label or a time of day, or details of two kinds
-    # (``_event_detail``). A bare date alone is a dateline, and opening hours or an
+    # event-card: a labelled date, details of two kinds (``_event_detail``), or a date
+    # with a time of day in one text and no image. A bare date alone, or a date and time
+    # beside an image the card has no place for, is a dateline. Opening hours or an
     # address alone are no event.
     # False-positive gate: real event cards are text-dense (no hero image) and
     # carry a single RSVP CTA. A hero-style section with multiple buttons
@@ -596,7 +597,7 @@ def _score_extended_candidates(
     event_shape_ok = not has_large_image and single_cta
     details = [(kind, t.content) for t in texts if (kind := _event_detail(t.content))]
     full_date = any(
-        kind == "date" and (_EVENT_LABEL_RE.match(text) or _TIME_RE.search(text))
+        kind == "date" and (_EVENT_LABEL_RE.match(text) or (_TIME_RE.search(text) and not images))
         for kind, text in details
     )
     if event_shape_ok and (full_date or len({kind for kind, _ in details}) > 1):

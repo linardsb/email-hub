@@ -500,17 +500,19 @@ def test_bare_date_with_a_bare_time_is_an_event(details: list[str]) -> None:
     assert _convert(_event(*details, button=False)).slug == "event-card"
 
 
-@pytest.mark.parametrize("picture", [False, True], ids=["text-only", "small-image"])
+_DATELINES = ["23 October", "From 1 December", "October 23"]
+
+
 @pytest.mark.parametrize(
-    ("place", "date"),
+    ("place", "date", "picture"),
     [
-        pytest.param(0, "23 October", id="above-the-title"),
-        pytest.param(1, "From 1 December", id="under-the-title"),
-        pytest.param(2, "October 23", id="after-the-paragraph"),
+        *((place, date, False) for place, date in enumerate(_DATELINES)),
+        *((place, date, True) for place, date in enumerate(_DATELINES)),
+        (1, "23 October 2026, 14:30", True),  # without the image it is an event
     ],
 )
 def test_dateline_is_not_an_event(place: int, date: str, picture: bool) -> None:
-    """A date alone, as an article has it, stays where the design puts it."""
+    """An article's date stays above the title (0), under it (1) or after the paragraph (2)."""
     copies = [_copy("h", _HEADING, 40), _copy("p", _PLAIN)]
     copies.insert(place, _copy("d", date))
     image = [_image("img", w=120, h=90, name="mj-image")] if picture else []

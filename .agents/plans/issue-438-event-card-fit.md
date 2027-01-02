@@ -23,9 +23,10 @@
   - **every word is a date or time word** (month, weekday, day number, year, am/pm, time zone, at/from/to/until/and).
     It is a date when it holds a month with a day, in either order, or a full `d/m/yyyy`; a time when it holds a time
     of day.
-- D3: The card is chosen when a section has **a date with a label or a time of day, or details of two kinds** (date,
-  time, place). The gate stays: no image of 200px or wider, at most one button. A bare date alone is a dateline.
-  Opening hours or a store address alone are not events.
+- D3: The card is chosen when a section has **a labelled date, details of two kinds** (date, time, place), **or a date
+  and a time of day in one text and no image**. The gate stays: no image of 200px or wider, at most one button. A bare
+  date alone is a dateline, and so is "23 October 2026, 14:30" beside an image, which the card would drop. Opening hours
+  or a store address alone are not events.
 - D4: `date` and `location` take the first text of that kind. Everything else except the name goes to `description`,
   texts marked as headings included; those were dropped.
 - D5: `_COLLAPSE_ON_EMPTY_FILL` is a map from template to slots: `social-icons` -> `social_label`; `event-card` ->
@@ -107,7 +108,7 @@
 | T11 | copy beside small images, four cases: a title and a button; a sentence; a short text with a figure beside two and three images | not the grid or the link bar; everything in the output |
 | T12 | a section without padding; a grouped eyebrow; dark mode | button on the text's edge; the section's inset; readable text |
 | T13 | small print under the button, framed, in one column, with a 120px image; a text between two buttons; a button above the heading | the design's order; 26px above and 20px under the button; button left |
-| T14 | a date line alone above, under or after the texts, day first and month first, with and without a 120px image | not an event; the order and the image stay |
+| T14 | a date line alone above, under or after the texts, day first and month first, with and without a 120px image; a date and time in one text with the image | not an event; the order and the image stay |
 | T15 | a bare date and a bare time, apart or in one text | `event-card` (guard) |
 | T17 | a tall image beside the copy, all in one row of the design; a button right under the heading; the same in a narrow column, with and without a button; copy in capitals with a tall line; an outlined button with no label colour | the design's 26px and 20px; the order, and no empty painted box; the button keeps its own text style; a dark label |
 | T16 | two 24px icons and three "Where:" lines; an icon beside each line | a cell for each line, no link, not hidden on phones, readable in dark mode |
