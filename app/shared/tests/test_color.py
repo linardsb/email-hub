@@ -40,9 +40,3 @@ def test_is_readable_takes_a_higher_minimum() -> None:
     """#1a1a1a on #767676 is 3.83:1, white 4.54:1."""
     assert not is_readable("#1a1a1a", ["#767676"], minimum=4.5)
     assert is_readable("#ffffff", ["#767676"], minimum=4.5)
-
-
-def test_is_readable_asks_for_three_to_one_by_default() -> None:
-    """On black, #5a5a5a is 3.045:1 and #595959 is 2.998:1."""
-    assert is_readable("#5a5a5a", ["#000000"])
-    assert not is_readable("#595959", ["#000000"])

@@ -25,7 +25,7 @@ from app.design_sync.figma.layout_analyzer import ButtonElement, EmailSection
 from app.design_sync.font_stacks import font_stack
 from app.design_sync.sibling_detector import BandRule, RepeatingGroup
 from app.design_sync.vml_button import VmlButton, render_vml_button
-from app.shared.color import contrast_ratio, is_readable, relative_luminance
+from app.shared.color import is_readable
 
 logger = get_logger(__name__)
 
@@ -358,6 +358,8 @@ _DARK_BACKGROUND_RULE_RE = re.compile(
     r"([^{}]+)\{\s*background-color:\s*(#[0-9a-fA-F]{3,6}|rgba\(0,\s*0,\s*0\b)[^;{}]*!important"
 )
 _BACKGROUND_DECL_RE = re.compile(r"(?<![-\w])background(?:-color)?\s*:\s*(#[0-9a-fA-F]{3,6}\b)?")
+_GRADIENT_STOPS_RE = re.compile(r"background-image\s*:\s*linear-gradient\(([^)]*)\)")
+_HEX_IN_CSS_RE = re.compile(r"#[0-9a-fA-F]{3,6}\b")
 # Below this a label is as good as invisible: black on #333333 has 1.66. Above it the
 # design's own colour stays, such as orange #ffa500 on white with 1.97.
 _MIN_VISIBLE_CONTRAST = 1.7
@@ -429,24 +431,26 @@ def _add_class(tag: str, name: str) -> str:
     return re.sub(r"^<\w+", rf'\g<0> class="{name}"', tag)
 
 
-def _surface_behind(scan: str, end: int, repaints: dict[str, str]) -> str | None:
-    """The colour shown behind the markup at ``end``; ``None`` for an image or a tint.
+def _surface_behind(scan: str, end: int, repaints: dict[str, str]) -> list[str] | None:
+    """The colours browsers show behind the markup at ``end``; ``None`` for an image or a tint.
 
+    One colour, or a gradient's stops: a gradient covers the colour under it, which
+    only Outlook shows, and any colour ``repaints`` gives a class of its box.
     ``repaints`` maps a class to the colour a style rule gives it.
     """
     for box in _open_tags(scan, _BOX_TAG_RE, 0, end):
         tag = box.group(0)
         if "background-image" in tag and "url(" in tag:
             return None
+        if gradient := _GRADIENT_STOPS_RE.search(tag):
+            return _HEX_IN_CSS_RE.findall(gradient.group(1)) or None
         classes = m.group(1).split() if (m := _CLASS_ATTR_RE.search(tag)) else []
-        if "background-image" in tag:
-            classes = []  # a gradient covers the repainted colour and looks like its own
         if repaint := next((repaints[name] for name in classes if name in repaints), None):
-            return repaint
+            return [repaint]
         if own := _BACKGROUND_DECL_RE.search(tag):
-            return own.group(1)
+            return [own.group(1)] if own.group(1) else None
         if fill := _TWIN_FILL_RE.search(tag):
-            return fill.group(1)
+            return [fill.group(1)]
     return None
 
 
@@ -471,21 +475,17 @@ def keep_unfilled_labels_readable(html_str: str, css: str) -> str:
         label, twin = pair.groups()
         vml = html_str[pair.start() : pair.start(2)]
         surface = _surface_behind(scan, pair.start(), {})
-        if (
-            surface
-            and contrast_ratio(relative_luminance(label), relative_luminance(surface))
-            < _MIN_VISIBLE_CONTRAST
-        ):
-            seen = "#1a1a1a" if is_readable("#1a1a1a", [surface]) else "#ffffff"
+        if surface and not is_readable(label, surface, minimum=_MIN_VISIBLE_CONTRAST):
+            seen = "#1a1a1a" if is_readable("#1a1a1a", surface) else "#ffffff"
             shown = re.compile(rf"(?<![-\w])color:\s*{label}\b", re.IGNORECASE)
             vml, twin = (shown.sub(f"color:{seen}", part) for part in (vml, twin))
             label = seen
         dark_surface = _surface_behind(scan, pair.start(), dark)
         if dark_surface and dark_surface != surface:
-            if not is_readable(label, [dark_surface]):
+            if not is_readable(label, dark_surface):
                 twin = re.sub(r"<a\b[^>]*>", lambda a: _add_class(a.group(0), "dark-text"), twin)
             outline = _TWIN_BORDER_RE.search(twin)
-            if outline and not is_readable(outline.group(2), [dark_surface]):
+            if outline and not is_readable(outline.group(2), dark_surface):
                 start = twin.rindex("<", 0, outline.start())
                 end = twin.index(">", outline.end()) + 1
                 twin = twin[:start] + _add_class(twin[start:end], "cta-ghost") + twin[end:]
@@ -2355,9 +2355,10 @@ class ComponentRenderer:
     def _color_footer_legal(self, html_str: str, section: EmailSection) -> str:
         """Give the links, separators and legal lines the converter adds to a footer one colour.
 
-        The first of the design's own text colours that reads on the fill the footer
-        paints, else white, else black: one of the last two always reaches 4.5:1. Only
-        the colour of a whole text counts; a run's is an accent, not the footer's text.
+        The first of the design's own text colours that reads on all the colours the
+        footer shows, else white, else black. On one colour, one of the last two always
+        reaches 4.5:1. Only the colour of a whole text counts; a run's is an accent, not
+        the footer's text.
         """
         scan = _COMMENT_SPAN_RE.sub(lambda c: " " * len(c.group(0)), html_str)
         cell = _FOOTER_LEGAL_CELL_RE.search(scan)
@@ -2367,13 +2368,13 @@ class ComponentRenderer:
         if end is None:
             return html_str
         # An image can hide the fill; then white, the page, is the best that is known.
-        surface = _surface_behind(scan, cell.start(), {}) or "#ffffff"
+        surface = _surface_behind(scan, cell.start(), {}) or ["#ffffff"]
         own = (_safe_color(text.text_color, "") for text in section.texts)
         color = next(
             (
                 c
                 for c in (*own, "#ffffff")
-                if c and is_readable(c, [surface], minimum=_MIN_TEXT_CONTRAST)
+                if c and is_readable(c, surface, minimum=_MIN_TEXT_CONTRAST)
             ),
             "#000000",
         )

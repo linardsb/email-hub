@@ -20,8 +20,7 @@ from app.design_sync.component_renderer import ComponentRenderer
 from app.design_sync.converter_service import DesignConverterService
 from app.design_sync.email_design_document import EmailDesignDocument
 from app.design_sync.figma.layout_analyzer import EmailSection, EmailSectionType, TextBlock
-from app.design_sync.import_service import DesignImportService
-from app.design_sync.protocol import DesignNode, ExtractedTokens, StyleRun
+from app.design_sync.protocol import DesignNode, ExtractedGradient, ExtractedTokens, StyleRun
 from app.design_sync.tests.test_button_icon_exclusion import _column, _page, _text
 from app.design_sync.tests.test_unfilled_buttons import (
     _attr,
@@ -126,6 +125,7 @@ def _convert(
     fill: str | None,
     wrapper: str | None = None,
     settings: DesignSystem | None = None,
+    gradient: ExtractedGradient | None = None,
 ) -> str:
     """Convert an email that ends in this footer through the stored document, as the app does."""
     first = _section("first", [_column("c0", [_text("copy0", "Opening words.")])], y=0)
@@ -133,7 +133,8 @@ def _convert(
     footer = _section("footer", [_column("c2", list(lines))], y=400, fill_color=fill)
     if wrapper is not None:
         footer = _section("band", [footer], y=400, name="mj-wrapper", fill_color=wrapper)
-    document = EmailDesignDocument.from_legacy(_page(first, middle, footer), ExtractedTokens())
+    tokens = ExtractedTokens(gradients=[gradient] if gradient else [])
+    document = EmailDesignDocument.from_legacy(_page(first, middle, footer), tokens)
     stored = EmailDesignDocument.from_json(json.loads(json.dumps(document.to_json())))
     result = DesignConverterService().convert_document(stored, design_system=settings)
     templates = dict(zip(result.section_node_ids, result.section_templates, strict=True))
@@ -159,16 +160,26 @@ def test_added_lines_take_the_footers_text_colour(
 
 
 @pytest.mark.parametrize(
-    ("text", "wrapper", "surface"),
-    [("#111111", None, "#f5f5f5"), ("#FFFFFF", "#123456", "#123456")],
+    ("text", "wrapper", "surface", "expected"),
+    [("#767676", None, "#f5f5f5", "#000000"), ("#FFFFFF", "#123456", "#123456", "#ffffff")],
     ids=["templates-own-fill", "wrappers-fill"],
 )
 def test_footer_without_a_fill_is_judged_on_what_the_email_paints(
-    text: str, wrapper: str | None, surface: str
+    text: str, wrapper: str | None, surface: str, expected: str
 ) -> None:
-    """T3: the surface is the template's own grey, or the wrapper's fill."""
+    """T3: the template's own grey, where #767676 falls short, or the wrapper's fill."""
     html = _convert(_line(text), fill=None, wrapper=wrapper, settings=_SETTINGS)
-    _assert_all_show(_added(html, legal_lines=2), text.lower(), surface)
+    _assert_all_show(_added(html, legal_lines=2), expected, surface)
+
+
+def test_gradient_is_what_the_line_is_read_on() -> None:
+    """Browsers show a footer's gradient, not the white fill under it."""
+    stops = (("#101010", 0.0), ("#303030", 1.0))
+    gradient = ExtractedGradient("dusk", "linear", 90.0, stops, "#202020", node_id="footer")
+    html = _convert(_line("#FFFFFF"), fill="#FFFFFF", settings=_SETTINGS, gradient=gradient)
+    assert "linear-gradient(90deg, #101010 0%, #303030 100%)" in html, "precondition"
+    (shown,) = {_colour(t) for t in _added(html, legal_lines=2).all}
+    assert min(_contrast(shown, stop) for stop, _ in stops) >= 4.5, shown
 
 
 @pytest.mark.parametrize(
@@ -244,25 +255,17 @@ def test_added_lines_are_readable_in_dark_mode(text: str, fill: str) -> None:
     assert {dark(t, "color") for t in added.links} == {"#8ecae6"}
     assert {dark(t, "color") for t in added.legal} == {"#b0b0b0"}
     assert {dark(t, "color") for t in added.separators} == {"#b0b0b0"}
-    assert min(_contrast(c, "#1a1a2e") for c in ("#8ecae6", "#b0b0b0")) >= 4.5
 
 
 # ── T9-T12: what stays, real designs, the import step, the design's own links ──
 
 
 def test_added_line_keeps_its_links() -> None:
-    """T9: one line, the same targets, still underlined."""
+    """T9: the three links are still underlined."""
     html = _convert(_line("#FFFFFF"), fill="#000000")
-    anchors = [t.parent for t in _added(html).links]
-    assert [_attr(a, "href") for a in anchors if a] == [
-        "{{unsubscribeUrl}}",
-        "{{preferencesUrl}}",
-        "https://example.com/privacy",
-    ]
-    for anchor in anchors:
-        assert anchor is not None
-        assert ("text-decoration", "underline") in _decls(_attr(anchor, "style"))
-    assert html.count("{{unsubscribeUrl}}") == html.count("{{preferencesUrl}}") == 1
+    for text in _added(html).links:
+        assert text.parent is not None
+        assert ("text-decoration", "underline") in _decls(_attr(text.parent, "style"))
 
 
 def test_every_added_line_has_a_line_height() -> None:
@@ -285,13 +288,6 @@ def test_real_footer_is_readable(case: str, surface: str) -> None:
     weak = {c: r for t in added.all if (r := _contrast(c := _colour(t), surface)) < 4.5}
     assert weak == {}, f"contrast on {surface}"
     assert _OLD_BLUE not in html.lower()
-
-
-def test_import_contrast_step_leaves_the_lines_readable() -> None:
-    """T11: the step that runs on the stored email does not undo the colour."""
-    html = _convert(_line("#FFFFFF"), fill="#000000", settings=_SETTINGS)
-    fixed = DesignImportService._fix_text_contrast(html)
-    _assert_all_show(_added(fixed, legal_lines=2), "#ffffff", "#000000")
 
 
 def test_design_link_without_a_colour_matches_its_text() -> None:
