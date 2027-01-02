@@ -48,10 +48,10 @@ _TEXT_SLOT_OPEN_RE = re.compile(r'<td\b[^>]*\bdata-slot="([^"]+)"[^>]*>')
 # `convert_document` (Track F/F5) — so preserving these seed literals IS the
 # compliance mechanism, not a fallback for a downstream repair that never runs.
 # `footer_legal` carries the email-footer seed's unsubscribe/preferences/address
-# rows; `_fills_footer` fills only `footer_editorial`, so the legal cell is never
-# overwritten (RC-F5). The other slugs (`footer.html`, `footer-minimal.html`, …)
-# keep their `copyright`/`company_name`/`company_address`/`unsub_text` identity
-# that CAN-SPAM and GDPR require when a builder emits no fill.
+# rows; `_fills_footer` always replaces them with its own (G8). The other slugs
+# (`footer.html`, `footer-minimal.html`, …) keep their `copyright`/`company_name`/
+# `company_address`/`unsub_text` identity that CAN-SPAM and GDPR require when a
+# builder emits no fill.
 _PRESERVE_UNFILLED_SLOTS = frozenset(
     {
         "copyright",
@@ -361,6 +361,12 @@ _BACKGROUND_DECL_RE = re.compile(r"(?<![-\w])background(?:-color)?\s*:\s*(#[0-9a
 # Below this a label is as good as invisible: black on #333333 has 1.66. Above it the
 # design's own colour stays, such as orange #ffa500 on white with 1.97.
 _MIN_VISIBLE_CONTRAST = 1.7
+# WCAG AA for text of normal size, which a footer's links and legal lines are.
+_MIN_TEXT_CONTRAST = 4.5
+_FOOTER_LEGAL_CELL_RE = re.compile(r'<td\b[^>]*\bdata-slot="footer_legal"[^>]*>')
+_FOOTER_LEGAL_STYLE_RE = re.compile(
+    r'(<(?:td|a)\b[^>]*\bclass="footer-(?:text|link)"[^>]*\bstyle=")([^"]*)'
+)
 _RULE_CLASS_RE = re.compile(r"\.([\w-]+)\s*(?:,|$)")
 _CLASS_ATTR_RE = re.compile(r'\bclass="([^"]*)"')
 _TAG_STRIP_RE = re.compile(r"<[^>]+>")
@@ -958,6 +964,9 @@ class ComponentRenderer:
 
         # 2. Apply token overrides (inline style replacement)
         result_html = self._apply_token_overrides(result_html, match.token_overrides)
+
+        # 2-footer. The added links and legal lines take a colour that reads on the fill.
+        result_html = self._color_footer_legal(result_html, match.section)
 
         # 2a. CE-11: a design-driven VML twin for every surviving template CTA.
         result_html = self._apply_vml_buttons(result_html, match)
@@ -2342,6 +2351,37 @@ class ComponentRenderer:
             return prop_in_style.sub(f"{prop}:{safe_val};", body, count=1)
         sep = "" if (body == "" or body.rstrip().endswith(";")) else ";"
         return f"{body}{sep}{prop}:{safe_val};"
+
+    def _color_footer_legal(self, html_str: str, section: EmailSection) -> str:
+        """Give the links, separators and legal lines the converter adds to a footer one colour.
+
+        The first of the design's own text colours that reads on the fill the footer
+        paints, else white, else black: one of the last two always reaches 4.5:1. Only
+        the colour of a whole text counts; a run's is an accent, not the footer's text.
+        """
+        scan = _COMMENT_SPAN_RE.sub(lambda c: " " * len(c.group(0)), html_str)
+        cell = _FOOTER_LEGAL_CELL_RE.search(scan)
+        if cell is None:
+            return html_str
+        end = _find_matching_close(scan, "td", cell.end())
+        if end is None:
+            return html_str
+        # An image can hide the fill; then white, the page, is the best that is known.
+        surface = _surface_behind(scan, cell.start(), {}) or "#ffffff"
+        own = (_safe_color(text.text_color, "") for text in section.texts)
+        color = next(
+            (
+                c
+                for c in (*own, "#ffffff")
+                if c and is_readable(c, [surface], minimum=_MIN_TEXT_CONTRAST)
+            ),
+            "#000000",
+        )
+        lines = _FOOTER_LEGAL_STYLE_RE.sub(
+            lambda m: m[1] + self._upsert_style_decl(m[2], "color", color),
+            html_str[cell.end() : end],
+        )
+        return html_str[: cell.end()] + lines + html_str[end:]
 
     def _apply_text_node_style(self, html_str: str, node_id: str, prop: str, value: str) -> str:
         """Upsert one typography declaration into ``<td data-node-id="X">`` (RC-D-prime).

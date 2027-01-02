@@ -1,14 +1,4 @@
 # CE-2 content checks: known failures, each owned by the ticket that fixes it.
 # Re-derived from `python -m app.design_sync.tests.content_checks --empty-allowlist`.
 # An entry whose check now passes fails the test: delete it in the fixing PR.
-entries:
-  - case: "5"
-    check: default_blue
-    owner: "#438"
-    detail: "count=3"
-    note: "CE-20: default #0066cc link colour"
-  - case: "7"
-    check: default_blue
-    owner: "#438"
-    detail: "count=3"
-    note: "CE-20: default #0066cc link colour"
+entries: []

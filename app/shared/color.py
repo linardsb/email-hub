@@ -92,9 +92,11 @@ def _lowest_contrast(color: str, backgrounds: Iterable[str]) -> float:
     return min(ratios, default=_MIN_READABLE_CONTRAST)
 
 
-def is_readable(color: str, backgrounds: Iterable[str]) -> bool:
-    """Whether text in this colour can be read on all these backgrounds."""
-    return _lowest_contrast(color, backgrounds) >= _MIN_READABLE_CONTRAST
+def is_readable(
+    color: str, backgrounds: Iterable[str], *, minimum: float = _MIN_READABLE_CONTRAST
+) -> bool:
+    """Whether text in this colour has at least this contrast on all these backgrounds."""
+    return _lowest_contrast(color, backgrounds) >= minimum
 
 
 def readable_text_color(own: str, brand: str, backgrounds: Sequence[tuple[str, str]]) -> str:
