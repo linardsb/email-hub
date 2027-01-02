@@ -1,0 +1,470 @@
+"""Section padding is placed by the section's structure, not on the first cell.
+
+A section's design padding (``EmailSection.padding_*``) used to land on the FIRST
+cell of the template that carried a ``padding:`` (or the first styled ``<td>``).
+In ``column-layout-3`` that is ``col_1`` only, so the first column sat lower; in a
+text-block with an eyebrow, the heading took four-side padding and the eyebrow none.
+
+The contract pinned here. The section root is the first visible ``<table>`` of the
+rendered section (outside ``<!--[if mso]>`` blocks), its direct ``<tr>`` rows and
+each row's direct ``<td>`` cells:
+
+- one row, one cell (column seeds): every given side sits on that cell; the column
+  cells keep ``padding: 0``; the ghost widths shrink by the side padding;
+- several rows: top on the first row, bottom on the last row, left on each row's
+  first cell, right on each row's last cell; a given side replaces the cell's own
+  value, a missing side (``None``) keeps it;
+- text-block gaps between rows come from ``EmailSection.content_rows``, falling back
+  to today's values without them;
+- the RC-F7 card wrapper stays byte-identical.
+
+Every assertion reads EFFECTIVE padding (shorthand expanded, later longhands
+applied), never the CSS string, so the tests do not depend on how the fix writes it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+
+import pytest
+from bs4 import BeautifulSoup, Tag
+
+from app.design_sync.component_matcher import _paragraph_gap, match_section
+from app.design_sync.component_renderer import ComponentRenderer
+from app.design_sync.figma.layout_analyzer import (
+    ButtonElement,
+    ColumnGroup,
+    ColumnLayout,
+    ContentRow,
+    EmailSection,
+    EmailSectionType,
+    ImagePlaceholder,
+    TextBlock,
+)
+
+Padding = tuple[float, float, float, float]  # top, right, bottom, left
+
+_SIDES = ("top", "right", "bottom", "left")
+_LENGTH_RE = re.compile(r"^(-?\d+(?:\.\d+)?)(px)?$")
+_GHOST_TD_RE = re.compile(r'<td width="(\d+)" valign="top">')
+_COLUMN_DIV_RE = re.compile(r'<div class="column"[^>]*max-width:\s*(\d+)px')
+_GHOST_TABLE_RE = re.compile(r'<table role="presentation" width="(\d+)" align="center"')
+
+_BUTTON_LABEL = "Shop now"
+
+
+# ── helpers ──
+
+
+def _length_px(value: str) -> float:
+    """A CSS length in px: ``0``, ``0px`` or ``Npx``. Anything else is a test error."""
+    m = _LENGTH_RE.match(value.strip())
+    if m is None or (m.group(2) is None and float(m.group(1)) != 0):
+        raise AssertionError(f"unsupported padding length {value!r}")
+    return float(m.group(1))
+
+
+def effective_padding(style: str) -> Padding:
+    """A style's effective (top, right, bottom, left) padding in px.
+
+    Declarations apply in order, as in CSS: the ``padding`` shorthand (1-4 values)
+    sets all four sides, a ``padding-<side>`` longhand sets one, the later wins.
+    No padding declared means 0 on every side.
+    """
+    sides: dict[str, float] = dict.fromkeys(_SIDES, 0.0)
+    for decl in style.split(";"):
+        if ":" not in decl:
+            continue
+        prop, _, value = decl.partition(":")
+        prop = prop.strip().lower()
+        if prop == "padding":
+            parts = [_length_px(v) for v in value.split()]
+            if not 1 <= len(parts) <= 4:
+                raise AssertionError(f"bad padding shorthand {value!r}")
+            top = parts[0]
+            right = parts[1] if len(parts) > 1 else top
+            bottom = parts[2] if len(parts) > 2 else top
+            left = parts[3] if len(parts) > 3 else right
+            sides.update(top=top, right=right, bottom=bottom, left=left)
+        elif prop.startswith("padding-") and prop[len("padding-") :] in sides:
+            sides[prop[len("padding-") :]] = _length_px(value)
+    return (sides["top"], sides["right"], sides["bottom"], sides["left"])
+
+
+def cell_padding(cell: Tag) -> Padding:
+    """Effective padding of one ``<td>``."""
+    style = cell.get("style", "")
+    assert isinstance(style, str)
+    return effective_padding(style)
+
+
+def section_root(html_str: str) -> Tag:
+    """The first visible ``<table>`` (``html.parser`` keeps MSO blocks as comments)."""
+    root = BeautifulSoup(html_str, "html.parser").find("table")
+    assert isinstance(root, Tag), "rendered section has no visible <table>"
+    return root
+
+
+def root_rows(root: Tag) -> list[list[Tag]]:
+    """The root table's direct rows, each as its list of direct ``<td>`` cells."""
+    rows = list(root.find_all("tr", recursive=False))
+    for body in root.find_all("tbody", recursive=False):
+        rows.extend(body.find_all("tr", recursive=False))
+    return [list(tr.find_all("td", recursive=False)) for tr in rows]
+
+
+def slot_cell(html_str: str, slot: str) -> Tag:
+    """The single ``<td data-slot=...>`` in the visible HTML."""
+    cells = BeautifulSoup(html_str, "html.parser").find_all("td", attrs={"data-slot": slot})
+    assert len(cells) == 1, f"expected one data-slot={slot!r} cell, found {len(cells)}"
+    cell = cells[0]
+    assert isinstance(cell, Tag)
+    return cell
+
+
+def _render(section: EmailSection, slug: str) -> str:
+    renderer = ComponentRenderer(container_width=600)
+    renderer.load()
+    match = match_section(section, 0)
+    assert match.component_slug == slug, match.component_slug  # precondition
+    return renderer.render_section(match).html
+
+
+def _ghost_widths(html_str: str) -> tuple[list[int], list[int], list[int]]:
+    """(ghost td widths, column div max-widths, ghost table widths)."""
+    return (
+        [int(w) for w in _GHOST_TD_RE.findall(html_str)],
+        [int(w) for w in _COLUMN_DIV_RE.findall(html_str)],
+        [int(w) for w in _GHOST_TABLE_RE.findall(html_str)],
+    )
+
+
+def _assert_column_budget(html_str: str, total: int) -> None:
+    tds, divs, tables = _ghost_widths(html_str)
+    assert len(tds) == 3 and len(divs) == 3, (tds, divs)
+    assert tds == divs, f"ghost td widths {tds} and div max-widths {divs} diverge"
+    assert sum(tds) == total, f"ghost td widths {tds} sum to {sum(tds)}, expected {total}"
+    assert sum(divs) == total, f"div max-widths {divs} sum to {sum(divs)}, expected {total}"
+    assert tables == [total], f"ghost table width {tables}, expected [{total}]"
+
+
+# ── builders ──
+
+
+def _column_section(
+    *,
+    padding: tuple[float | None, float | None, float | None, float | None],
+    inner_bg: str | None = None,
+) -> EmailSection:
+    """Three columns of one text each (column-layout-3); ``column_idx`` is 1-based."""
+    groups = [
+        ColumnGroup(
+            column_idx=i,
+            node_id=f"col{i}",
+            node_name=f"Column {i}",
+            texts=[TextBlock(node_id=f"col{i}_t", content=f"Column {i} text", font_size=16.0)],
+            width=200.0,
+        )
+        for i in (1, 2, 3)
+    ]
+    top, right, bottom, left = padding
+    return EmailSection(
+        section_type=EmailSectionType.CONTENT,
+        node_id="cols",
+        node_name="Columns",
+        width=600.0,
+        column_layout=ColumnLayout.THREE_COLUMN,
+        column_count=3,
+        column_groups=groups,
+        texts=[t for g in groups for t in g.texts],
+        padding_top=top,
+        padding_right=right,
+        padding_bottom=bottom,
+        padding_left=left,
+        inner_bg=inner_bg,
+    )
+
+
+_EYEBROW = TextBlock(node_id="eb", content="NEW IN", font_size=12.0, line_height=16.0)
+_HEADING = TextBlock(
+    node_id="hd", content="The big heading", font_size=28.0, is_heading=True, line_height=34.0
+)
+_BODY = TextBlock(node_id="bd", content="Body copy for the section.", font_size=16.0)
+_BUTTON = ButtonElement(
+    node_id="bt", text=_BUTTON_LABEL, width=160.0, height=44.0, fill_color="#000000"
+)
+# Design gaps: eyebrow→heading 24-0-16 = 8, heading→body 82-24-34 = 24,
+# body→button 170-82-48 = 40 (lower.y - upper.y - upper.height).
+_ROWS = (
+    ContentRow(("eb",), 0.0, 16.0),
+    ContentRow(("hd",), 24.0, 34.0),
+    ContentRow(("bd",), 82.0, 48.0),
+    ContentRow(("bt",), 170.0, 44.0),
+)
+
+
+def _text_section(
+    *,
+    padding: tuple[float | None, float | None, float | None, float | None],
+    rows: tuple[ContentRow, ...] = _ROWS,
+) -> EmailSection:
+    """Eyebrow above a heading, one body text, one button under everything."""
+    top, right, bottom, left = padding
+    return EmailSection(
+        section_type=EmailSectionType.CONTENT,
+        node_id="txt",
+        node_name="Text",
+        width=600.0,
+        texts=[_EYEBROW, _HEADING, _BODY],
+        buttons=[_BUTTON],
+        content_rows=rows,
+        padding_top=top,
+        padding_right=right,
+        padding_bottom=bottom,
+        padding_left=left,
+    )
+
+
+class _TextCells:
+    """The text-block root's four rows, found by what they hold."""
+
+    def __init__(self, html_str: str) -> None:
+        rows = root_rows(section_root(html_str))
+        assert all(len(r) == 1 for r in rows), [len(r) for r in rows]
+        cells = [r[0] for r in rows]
+        self.rows = cells
+
+        def _one(pred_name: str, found: list[Tag]) -> Tag:
+            assert len(found) == 1, f"expected one {pred_name} row, found {len(found)}"
+            return found[0]
+
+        self.eyebrow = _one("eyebrow", [c for c in cells if c.get("data-node-id") == "eb"])
+        self.heading = _one("heading", [c for c in cells if c.get("data-slot") == "heading"])
+        self.body = _one("body", [c for c in cells if c.get("data-slot") == "body"])
+        self.cta = _one(
+            "CTA",
+            [
+                c
+                for c in cells
+                if any(a.get_text(strip=True) == _BUTTON_LABEL for a in c.find_all("a"))
+            ],
+        )
+        # The button is the composite CTA row, not a row inside the body.
+        assert not self.body.find_all("a"), "button rendered inside the body cell"
+        assert cells == [self.eyebrow, self.heading, self.body, self.cta], "row order"
+
+
+def _html_for_text(
+    padding: tuple[float | None, float | None, float | None, float | None],
+    rows: tuple[ContentRow, ...] = _ROWS,
+) -> str:
+    return _render(_text_section(padding=padding, rows=rows), "text-block")
+
+
+def _stacked_images_section(
+    *, left: float, right: float, top: float | None, bottom: float | None
+) -> EmailSection:
+    """Three images as wide as the container: they fill the section box."""
+    return EmailSection(
+        section_type=EmailSectionType.HERO,  # CONTENT with 3 images → image-gallery
+        node_id="imgs",
+        node_name="Images",
+        width=600.0,
+        images=[
+            ImagePlaceholder(node_id=f"im{i}", node_name=f"Banner {i}", width=600.0, height=300.0)
+            for i in range(3)
+        ],
+        padding_top=top,
+        padding_right=right,
+        padding_bottom=bottom,
+        padding_left=left,
+    )
+
+
+# ── helper self-checks ──
+
+
+@pytest.mark.parametrize(
+    ("style", "expected"),
+    [
+        ("padding: 0;", (0.0, 0.0, 0.0, 0.0)),
+        ("padding:20px", (20.0, 20.0, 20.0, 20.0)),
+        ("padding: 0 24px 24px;", (0.0, 24.0, 24.0, 24.0)),
+        ("padding:1px 2px 3px 4px", (1.0, 2.0, 3.0, 4.0)),
+        ("padding:10px 20px;padding-top:5px", (5.0, 20.0, 10.0, 20.0)),
+        ("padding-top:5px;padding:10px 20px", (10.0, 20.0, 10.0, 20.0)),
+        ("padding-bottom:16px;font-size:12px", (0.0, 0.0, 16.0, 0.0)),
+        ("font-size: 0; text-align: center;", (0.0, 0.0, 0.0, 0.0)),
+    ],
+)
+def test_effective_padding_helper(style: str, expected: Padding) -> None:
+    assert effective_padding(style) == expected
+
+
+# ── T1: column row ──
+
+
+class TestColumnRowPadding:
+    def test_full_padding_sits_on_root_cell_and_shrinks_ghosts(self) -> None:
+        html_str = _render(_column_section(padding=(24.0, 16.0, 24.0, 16.0)), "column-layout-3")
+        rows = root_rows(section_root(html_str))
+        assert len(rows) == 1 and len(rows[0]) == 1, "column root is one row, one cell"
+        root_cell = rows[0][0]
+        assert "col3-bg" in str(root_cell.get("class")), root_cell.get("class")
+        assert cell_padding(root_cell) == (24.0, 16.0, 24.0, 16.0)
+        for n in (1, 2, 3):
+            assert cell_padding(slot_cell(html_str, f"col_{n}")) == (0.0, 0.0, 0.0, 0.0), n
+        # 600 - 16 - 16 = 568
+        _assert_column_budget(html_str, 568)
+
+    def test_partial_padding_top_only(self) -> None:
+        html_str = _render(_column_section(padding=(24.0, None, None, None)), "column-layout-3")
+        (row,) = root_rows(section_root(html_str))
+        (root_cell,) = row
+        assert "col3-bg" in str(root_cell.get("class")), root_cell.get("class")
+        # The seed's col3-bg has no padding, so the sides not given stay 0.
+        assert cell_padding(root_cell) == (24.0, 0.0, 0.0, 0.0)
+        for n in (1, 2, 3):
+            assert cell_padding(slot_cell(html_str, f"col_{n}")) == (0.0, 0.0, 0.0, 0.0), n
+        _assert_column_budget(html_str, 600)  # no side padding → seed widths
+
+
+# ── T2: text-block with an eyebrow, design gaps from content_rows ──
+
+
+class TestTextBlockEyebrowPadding:
+    def test_full_padding_by_structure_and_design_gaps(self) -> None:
+        cells = _TextCells(_html_for_text((40.0, 48.0, 40.0, 48.0)))
+        # First row: section top + sides, bottom = design gap eyebrow→heading.
+        assert cell_padding(cells.eyebrow) == (40.0, 48.0, 8.0, 48.0)
+        # Heading: no top under an eyebrow; bottom = design gap heading→body.
+        assert cell_padding(cells.heading) == (0.0, 48.0, 24.0, 48.0)
+        # Body: template's bottom 24, section sides.
+        assert cell_padding(cells.body) == (0.0, 48.0, 24.0, 48.0)
+        # CTA (last row): top = gap body→button 40 - body bottom 24 = 16;
+        # bottom = section bottom; section sides.
+        assert cell_padding(cells.cta) == (16.0, 48.0, 40.0, 48.0)
+        # Never twice: the section top and bottom each sit on exactly one row.
+        tops = [cell_padding(c)[0] for c in cells.rows]
+        bottoms = [cell_padding(c)[2] for c in cells.rows]
+        assert tops.count(40.0) == 1, tops
+        assert bottoms.count(40.0) == 1, bottoms
+
+    def test_partial_padding_keeps_template_sides(self) -> None:
+        # padding_top=16, padding_left=24; right/bottom not given.
+        cells = _TextCells(_html_for_text((16.0, None, None, 24.0)))
+        eyebrow = cell_padding(cells.eyebrow)
+        assert eyebrow[0] == 16.0  # section top on the first row
+        assert eyebrow[3] == 24.0  # section left on the first cell
+        assert eyebrow[1] == 0.0  # the eyebrow row's own right is 0
+        assert eyebrow[2] == 8.0  # design gap eyebrow→heading
+        assert cell_padding(cells.heading)[0] == 0.0  # no top under an eyebrow
+        for name, cell in (("heading", cells.heading), ("body", cells.body), ("cta", cells.cta)):
+            pad = cell_padding(cell)
+            assert pad[3] == 24.0, (name, pad)  # section left
+            assert pad[1] == 24.0, (name, pad)  # template right kept
+
+
+# ── T3: stacked full-width images ──
+
+
+class TestStackedImagePadding:
+    def test_sides_on_every_image_row(self) -> None:
+        html_str = _render(
+            _stacked_images_section(left=32.0, right=32.0, top=0.0, bottom=0.0),
+            "full-width-image",
+        )
+        rows = root_rows(section_root(html_str))
+        assert len(rows) == 3, len(rows)
+        for i, row in enumerate(rows):
+            assert len(row) == 1, (i, len(row))
+            pad = cell_padding(row[0])
+            assert (pad[1], pad[3]) == (32.0, 32.0), (i, pad)
+
+    def test_bottom_on_last_row_only(self) -> None:
+        html_str = _render(
+            _stacked_images_section(left=32.0, right=32.0, top=None, bottom=20.0),
+            "full-width-image",
+        )
+        rows = root_rows(section_root(html_str))
+        assert len(rows) == 3, len(rows)
+        pads = [cell_padding(row[0]) for row in rows]
+        assert [p[2] for p in pads] == [0.0, 0.0, 20.0], pads
+        for i, pad in enumerate(pads):
+            assert (pad[1], pad[3]) == (32.0, 32.0), (i, pad)
+
+
+# ── T4: RC-F7 card wrapper (guard) ──
+
+# sha256 of the rendered section on the pre-fix code (8dd384fe): the card wrapper
+# path must stay byte-identical.
+_CARD_HTML_SHA256 = (
+    "ff81833c7278a5affa053ea69de791ebeaa7edcf1e36ace67fe9971ef86f85b4"  # pragma: allowlist secret
+)
+
+
+class TestCardWrappedColumnRow:
+    def test_card_wrapper_carries_padding(self) -> None:
+        html_str = _render(
+            _column_section(padding=(24.0, 16.0, 24.0, 16.0), inner_bg="#f0f0f0"),
+            "column-layout-3",
+        )
+        soup = BeautifulSoup(html_str, "html.parser")
+        wrapper = soup.find("table", class_="product-card")
+        assert isinstance(wrapper, Tag), "RC-F7 card wrapper missing"
+        assert "_inner" in str(wrapper.get("class"))
+        wrapper_cell = wrapper.find("td")
+        assert isinstance(wrapper_cell, Tag)
+        assert cell_padding(wrapper_cell) == (24.0, 16.0, 24.0, 16.0)
+        (row,) = root_rows(section_root(html_str))
+        (root_cell,) = row
+        # The padding is on the wrapper, not also on the col3-bg cell around it.
+        assert cell_padding(root_cell) == (0.0, 0.0, 0.0, 0.0)
+        for n in (1, 2, 3):
+            assert cell_padding(slot_cell(html_str, f"col_{n}")) == (0.0, 0.0, 0.0, 0.0), n
+        _assert_column_budget(html_str, 568)
+
+    def test_card_wrapper_byte_identical(self) -> None:
+        html_str = _render(
+            _column_section(padding=(24.0, 16.0, 24.0, 16.0), inner_bg="#f0f0f0"),
+            "column-layout-3",
+        )
+        # Pre-fix the wrapper cell reads <td style="padding:24px 16px 24px 16px;">; with
+        # per-side overrides the fix must still write that exact form here.
+        wrapper_td = re.search(r'class="product-card _inner"[^>]*>\s*<tr>\s*(<td[^>]*>)', html_str)
+        assert hashlib.sha256(html_str.encode()).hexdigest() == _CARD_HTML_SHA256, (
+            f"card-wrapped section bytes changed; wrapper cell is "
+            f"{wrapper_td.group(1) if wrapper_td else None!r}"
+        )
+
+
+# ── T5: text-block without content_rows (fallback gaps) ──
+
+
+class TestTextBlockFallbackGaps:
+    """No ``content_rows``: the gaps fall back to today's values; placement is new."""
+
+    def _cells(self) -> _TextCells:
+        return _TextCells(_html_for_text((40.0, 48.0, 40.0, 48.0), rows=()))
+
+    def test_eyebrow_bottom_falls_back_to_paragraph_gap(self) -> None:
+        cells = self._cells()
+        # _paragraph_gap: round(cell_line_height 16) = 16.
+        assert cell_padding(cells.eyebrow)[2] == float(_paragraph_gap(_EYEBROW)) == 16.0
+
+    def test_cta_top_falls_back_to_24_less_body_bottom(self) -> None:
+        cells = self._cells()
+        # No design gap → 24; the body keeps its 24 bottom → max(0, 24 - 24) = 0.
+        assert cell_padding(cells.cta)[0] == 0.0
+
+    def test_heading_bottom_falls_back_to_12(self) -> None:
+        cells = self._cells()
+        assert cell_padding(cells.heading)[2] == 12.0
+
+    def test_section_padding_placed_by_structure(self) -> None:
+        cells = self._cells()
+        assert cell_padding(cells.eyebrow) == (40.0, 48.0, 16.0, 48.0)
+        assert cell_padding(cells.heading) == (0.0, 48.0, 12.0, 48.0)
+        assert cell_padding(cells.body) == (0.0, 48.0, 24.0, 48.0)
+        assert cell_padding(cells.cta) == (0.0, 48.0, 40.0, 48.0)

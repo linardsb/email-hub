@@ -30,6 +30,7 @@ from app.design_sync.figma.layout_analyzer import (
 )
 from app.design_sync.frame_rules import CornerRadiusSpec
 from app.design_sync.tests.regression_runner import discover_cases
+from app.design_sync.tests.test_section_padding import effective_padding
 
 _CORNERS = (
     "border-top-left-radius",
@@ -246,8 +247,10 @@ def test_col_icon_text_band_and_padding() -> None:
     assert found == ("#2b2b2b", "#2b2b2b"), f"outer table (style, bgcolor) is {found}"
     outer_cells = outer.xpath("./tr/td | ./tbody/tr/td")
     assert outer_cells, "outer table has no cell"
-    padding = _style(outer_cells[0]).get("padding")
-    assert padding == "22px 22px 22px 22px", f"outer cell padding is {padding}"
+    # Contract changed: section padding placed by structure, not first cell; the
+    # one-row one-cell root takes every side (effective values, not the string).
+    padding = effective_padding(outer_cells[0].get("style") or "")
+    assert padding == (22.0, 22.0, 22.0, 22.0), f"outer cell padding is {padding}"
 
 
 # ── T5-T8: button borders and corners ───────────────────────────

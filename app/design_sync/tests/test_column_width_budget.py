@@ -20,11 +20,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from bs4 import BeautifulSoup, Tag
 
 from app.design_sync.component_matcher import ComponentMatch, TokenOverride
 from app.design_sync.component_renderer import ComponentRenderer
 from app.design_sync.figma.layout_analyzer import EmailSection, EmailSectionType
 from app.design_sync.sibling_detector import RepeatingGroup
+from app.design_sync.tests.test_section_padding import cell_padding
 
 _COMPONENT_DIR = Path("email-templates/components")
 
@@ -71,9 +73,14 @@ def _match(
 def _card_overrides() -> list[TokenOverride]:
     """The c7 benefit-card override shape: _inner bg first, then _cell padding
     (matcher order — the wrap must exist before the padding relocates onto it)."""
+    # Contract changed: section padding placed by structure, not first cell; the
+    # matcher emits one longhand per side, no four-side shorthand.
     return [
         TokenOverride("background-color", "_inner", "#FFFFFF"),
-        TokenOverride("padding", "_cell", "20px 20px 20px 20px"),
+        TokenOverride("padding-top", "_cell", "20px"),
+        TokenOverride("padding-right", "_cell", "20px"),
+        TokenOverride("padding-bottom", "_cell", "20px"),
+        TokenOverride("padding-left", "_cell", "20px"),
     ]
 
 
@@ -140,7 +147,12 @@ class TestCardInsetRescale:
         match = _match("column-layout-2", _section(0), overrides=_card_overrides())
         html = renderer.render_section(match).html
         assert 'class="product-card _inner"' in html  # F7 wrap fired (pre-condition)
-        assert "padding:20px 20px 20px 20px" in html
+        # Contract changed (padding placed by structure): assert effective values.
+        wrapper = BeautifulSoup(html, "html.parser").find("table", class_="product-card")
+        assert isinstance(wrapper, Tag)
+        wrapper_cell = wrapper.find("td")
+        assert isinstance(wrapper_cell, Tag)
+        assert cell_padding(wrapper_cell) == (20.0, 20.0, 20.0, 20.0)
         assert html.count('<td width="280" valign="top">') == 2
         assert html.count("max-width: 280px") == 2
         assert 'width="560"' in html

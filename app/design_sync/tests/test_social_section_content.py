@@ -16,6 +16,7 @@ from app.design_sync import component_matcher
 from app.design_sync.component_matcher import ComponentMatch, _fills_social
 from app.design_sync.component_renderer import ComponentRenderer
 from app.design_sync.figma.layout_analyzer import ButtonElement, EmailSection
+from app.design_sync.tests.test_section_padding import effective_padding
 from app.design_sync.tests.test_snapshot_regression import _DEBUG_DIR, _run_conversion
 
 _ICON_IMG = 'width="32" height="32"'
@@ -94,7 +95,9 @@ class TestSocialSectionRendersContent:
         assert 'data-slot="social_label"' not in chunk
         links_td = re.search(r'<td style="([^"]*)">\s*<table data-slot="social_links"', chunk)
         assert links_td is not None
-        assert "padding:40px 40px 40px 40px" in links_td.group(1)
+        # Contract changed: section padding placed by structure, not first cell;
+        # assert the effective padding, not the shorthand string.
+        assert effective_padding(links_td.group(1)) == (40.0, 40.0, 40.0, 40.0)
 
 
 def _icon_only_c8() -> EmailSection:

@@ -246,6 +246,17 @@ def _button_cell(built: _Built, label: str = _CTA) -> Tag:
     return cell
 
 
+def _gap_above_button(cell: Tag) -> float:
+    """The row above the button row's bottom padding plus the button row's top padding."""
+    row = cell.find_parent("tr")
+    assert isinstance(row, Tag)
+    above = row.find_previous_sibling("tr")
+    assert isinstance(above, Tag), "no row above the button row"
+    above_cells = above.find_all("td", recursive=False)
+    assert above_cells, "row above the button row has no cell"
+    return _padding(above_cells[-1])["bottom"] + _padding(cell)["top"]
+
+
 # ── T1, T2, T9: a promo with a date in its copy ──
 
 
@@ -276,15 +287,21 @@ def test_promo_in_one_column_frame_is_a_text_section() -> None:
     _assert_all_in_order(built, _HEADING, _DATED, _CTA)
 
 
-@pytest.mark.parametrize(
-    ("bottom", "above"), [(10, 16), (40, 0)], ids=["part-of-the-gap", "more-than-the-gap"]
-)
-def test_button_row_counts_the_sections_padding(bottom: float, above: float) -> None:
-    """T1, padded: the section's bottom padding is part of the gap; its sides are the row's."""
+@pytest.mark.parametrize("bottom", [10, 40], ids=["part-of-the-gap", "more-than-the-gap"])
+def test_button_row_counts_the_sections_padding(bottom: float) -> None:
+    """T1, padded: the gap above the button is the design's 26; the section's bottom
+    padding and sides are the button row's.
+
+    Contract changed: section padding placed by structure, not first cell. The
+    section bottom sits on the last row (the button row), no longer on the cell
+    above it, so it is no longer part of the gap above the button.
+    """
     built = _convert(_promo(padding_left=20, padding_bottom=bottom))
     assert built.slug == "text-block"
-    padding = _padding(_button_cell(built))
-    assert (padding["top"], padding["right"], padding["left"]) == (above, 24, 20)
+    cell = _button_cell(built)
+    padding = _padding(cell)
+    assert _gap_above_button(cell) == 26
+    assert (padding["bottom"], padding["right"], padding["left"]) == (bottom, 24, 20)
 
 
 @pytest.mark.parametrize(
@@ -313,7 +330,9 @@ def test_old_document_without_rows_keeps_a_gap_above_the_button() -> None:
         section.pop("content_rows", None)
     built = _convert_stored(stored)
     assert built.slug == "text-block"
-    assert _padding(_button_cell(built))["top"] == 24
+    # Contract changed (padding placed by structure): the body above keeps its own
+    # bottom, so the 24px is the body bottom plus the button row top.
+    assert _gap_above_button(_button_cell(built)) == 24
 
 
 # ── Text under the button ──
@@ -922,7 +941,9 @@ def test_real_promo_is_a_text_section() -> None:
     built = _built(_case("6"), "2833:1445")
     assert built.slug == "text-block"
     cell = _button_cell(built, "Peek at what\u2019s coming")
-    assert (_padding(cell)["top"], _attr(cell, "align")) == (26, "left")
+    # Contract changed (padding placed by structure): 26px = the row above's bottom
+    # plus the button row's top.
+    assert (_gap_above_button(cell), _attr(cell, "align")) == (26, "left")
 
 
 @_needs_corpus
