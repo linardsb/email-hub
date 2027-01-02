@@ -1824,7 +1824,7 @@
       "symptom_if_broken": "An article teaser with a dateline renders without its image, or with its date moved under the title.",
       "closes_when": "A dated section with an image keeps the image and the design's order, or the event card gains an image slot.",
       "closed_commit": "pending",
-      "notes": "Closed in the pull request that opened it (#662): a bare date makes an event card only beside a second kind of detail, so a dateline keeps the article card or text section, its image and its place."
+      "notes": "Closed in the pull request that opened it (#662): a bare date makes an event card only with a time of day or a second kind of detail, so a dateline keeps the article card or text section, its image and its place."
     },
     {
       "id": "issue-438-labelled-places-in-phone-hidden-link-bar",

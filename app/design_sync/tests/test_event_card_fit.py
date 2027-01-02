@@ -33,7 +33,9 @@ from app.design_sync.tests.test_unfilled_buttons import (
     _attr,
     _buttons,
     _decls,
+    _label_colour,
     _needs_corpus,
+    _vml_label_colour,
 )
 from app.design_sync.tests.test_vml_button_paths import _button_node, browser_view
 
@@ -88,9 +90,10 @@ def _stack(
     return placed
 
 
-def _in_one_column(*items: tuple[float, DesignNode]) -> DesignNode:
+def _in_one_column(*items: tuple[float, DesignNode], width: float = 600) -> DesignNode:
     """A section with one column frame, so the analyser records no content groups."""
-    column = _frame("col", "mj-column", y=_TOP, w=600, h=400, children=_stack(*items))
+    nodes = _stack(*items, width=width)
+    column = _frame("col", "mj-column", y=_TOP, w=width, h=400, children=nodes)
     return _section([column])
 
 
@@ -350,6 +353,77 @@ def test_small_print_stays_under_the_button(target: DesignNode, groups: int, ima
     assert _attr(_button_cell(built), "align") == "left"
 
 
+@pytest.mark.parametrize("picture", [False, True], ids=["text-only", "small-image"])
+def test_button_right_under_the_heading_keeps_its_gaps(picture: bool) -> None:
+    """With no paragraph between them, the heading's own cell is the one above the button."""
+    image = [_image("img", w=120, h=90, name="mj-image")] if picture else []
+    items = [(gap, node) for gap, node in _small_print_items(*image) if node.id != "p"]
+    built = _convert(_in_one_column(*items))
+    _assert_all_in_order(built, _HEADING, _CTA, _SMALL_PRINT)
+    heading, button, small = (built.cell(text) for text in (_HEADING, _CTA, _SMALL_PRINT))
+    assert (_gap(heading, button), _gap(button, small)) == (26, 20)
+
+
+def _text_style(el: Tag) -> list[str | None]:
+    """What the element shows: for each property the nearest value, its own first."""
+    styles = [dict(_decls(_attr(up, "style"))) for up in (el, *el.parents)]
+    wanted = ("line-height", "letter-spacing", "text-transform")
+    return [next((style[prop] for style in styles if prop in style), None) for prop in wanted]
+
+
+def test_button_among_the_texts_does_not_take_their_style() -> None:
+    """The copy's line height would make the 40px button 48px tall."""
+    copy_style: dict[str, Any] = {"line_height_px": 48.0, "letter_spacing_px": 2.0}
+    copy_style["text_transform"] = "uppercase"
+    nodes = [_copy("h", _HEADING, 40), _copy("p", _DATED), _cta(), _copy("s", _SMALL_PRINT)]
+    styled = [dataclasses.replace(n, **copy_style) if n.text_content else n for n in nodes]
+    built = _convert(_column_of(*styled))
+    assert _text_style(built.cell(_DATED)) == ["48px", "2.00px", "uppercase"], "precondition"
+    link = built.cell(_CTA).find("a")
+    assert isinstance(link, Tag)
+    assert _text_style(link) == ["normal", "normal", "none"]
+
+
+@pytest.mark.parametrize("button", [False, True], ids=["no-button", "button"])
+def test_narrow_column_keeps_the_designs_order(button: bool) -> None:
+    """The template's own painted button box is not left behind empty."""
+    image = _image("img", w=120, h=90, name="mj-image")
+    items = [(gap, node) for gap, node in _small_print_items(image) if button or node.id != "go"]
+    built = _convert(_in_one_column(*items, width=300))
+    assert built.slug == "editorial-2"
+    _assert_all_in_order(built, _HEADING, _DATED, *([_CTA] if button else []), _SMALL_PRINT)
+    assert len(built.root.select('img[src*="img.png"]')) == 1
+    assert [box for box in built.root.select("table.cta") if not box.find("a")] == []
+    if button:
+        copy, link, small = (built.cell(text) for text in (_DATED, _CTA, _SMALL_PRINT))
+        assert (_gap(copy, link), _gap(link, small)) == (26, 20)
+
+
+def test_copy_beside_a_tall_image_keeps_the_designs_order() -> None:
+    """Beside more than three texts the image makes one row of everything, the button included."""
+    image = dataclasses.replace(_image("img", w=120, h=300, name="mj-image"), x=0, y=_TOP)
+    items = _small_print_items()
+    items.insert(2, (18.0, _copy("p2", _PLAIN)))
+    nodes = [image, *_stack(*items, left=140, width=460)]
+    column = _frame("col", "mj-column", y=_TOP, w=600, h=400, children=nodes)
+    stored = _store(_section([column]))
+    rows = [row["ids"] for row in _stored_target(stored)["content_rows"]]
+    assert rows == [["img", "h", "p", "p2", "go", "s"]], "precondition: one row"
+    built = _convert_stored(stored)
+    assert built.slug == "article-card"
+    _assert_all_in_order(built, _HEADING, _DATED, _PLAIN, _CTA, _SMALL_PRINT)
+
+
+def test_outlined_button_without_a_label_colour_gets_a_dark_label() -> None:
+    """White fill and a stroke: a white label could not be read."""
+    button = _button_node("go", _CTA, fill="#FFFFFF", stroke=_CREAM, weight=1, text_color=None)
+    copy = [_copy("h", _HEADING, 40), _copy("p", _DATED)]
+    stored = _store(_column_of(*copy, button, _copy("s", _SMALL_PRINT, 12)))
+    assert not _stored_target(stored)["buttons"][0].get("text_color"), "precondition"
+    shown = _buttons(_convert_stored(stored).markup)[_CTA]
+    assert (_label_colour(shown), _vml_label_colour(shown)) == ("#1a1a1a", "#1a1a1a")
+
+
 def test_text_between_two_buttons_stays_there() -> None:
     """Each button keeps its own place."""
     between, second = "Or come and see us in the evening.", "Book a table"
@@ -418,9 +492,12 @@ def test_event_has_no_row_for_what_it_lacks(details: list[str]) -> None:
     assert [sample for sample in samples if sample in built.shown] == []
 
 
-def test_bare_date_with_a_bare_time_is_an_event() -> None:
-    """Two kinds of detail make an event, with no label on either."""
-    assert _convert(_event("23 October 2026", "7pm", button=False)).slug == "event-card"
+@pytest.mark.parametrize(
+    "details", [["23 October 2026", "7pm"], ["Sat 23 October, 7pm"], ["June 12\n7pm"]]
+)
+def test_bare_date_with_a_bare_time_is_an_event(details: list[str]) -> None:
+    """Two kinds of detail make an event, with no label on either, in two texts or in one."""
+    assert _convert(_event(*details, button=False)).slug == "event-card"
 
 
 @pytest.mark.parametrize("picture", [False, True], ids=["text-only", "small-image"])
@@ -524,10 +601,30 @@ def _places() -> DesignNode:
     return _column_of(*icons, *(_copy(line, line) for line in _PLACES))
 
 
-def test_short_lines_beside_icons_are_shown_on_phones() -> None:
-    """Each line in a cell of its own, and nothing around it that phones hide."""
-    built = _convert(_places())
+def _place_rows() -> DesignNode:
+    """Three rows, each a 24px icon with its line beside it."""
+    rows: list[DesignNode] = []
+    for i, line in enumerate(_PLACES):
+        y = _TOP + 40 * i
+        icon = dataclasses.replace(_image(f"i{i}", w=24, h=24, name="mj-image"), x=0, y=y)
+        text = dataclasses.replace(_copy(line, line), x=32, y=y)
+        row = _frame(f"r{i}", "row", y=y, w=600, h=24, children=[icon, text])
+        rows.append(dataclasses.replace(row, layout_mode="HORIZONTAL"))
+    return _section(rows)
+
+
+_PLACE_DESIGNS = pytest.mark.parametrize(
+    "target", [pytest.param(_places(), id="stacked"), pytest.param(_place_rows(), id="rows")]
+)
+
+
+@_PLACE_DESIGNS
+def test_short_lines_beside_icons_are_shown_on_phones(target: DesignNode) -> None:
+    """Each line, not a link, in a cell of its own, and nothing around it that phones hide."""
+    built = _convert(target)
+    assert built.slug == "td"
     _assert_all_in_order(built, *_PLACES)
+    assert built.root.find_all("a") == []
     for line in _PLACES:
         cell = built.cell(line)
         classes = {c for el in (cell, *cell.parents) for c in (_attr(el, "class") or "").split()}
@@ -743,9 +840,10 @@ def test_every_text_turns_light_in_dark_mode(
             assert colour in _LIGHT, f"{text!r} is {colour or 'still dark'}, outlook={outlook}"
 
 
-def test_short_lines_beside_icons_turn_light_in_dark_mode() -> None:
+@_PLACE_DESIGNS
+def test_short_lines_beside_icons_turn_light_in_dark_mode(target: DesignNode) -> None:
     """With no fill behind them they lie on the email's own surface, which turns dark."""
-    document = EmailDesignDocument.from_json(_store(_in_ink(_places(), "#333333"), None))
+    document = EmailDesignDocument.from_json(_store(_in_ink(target, "#333333"), None))
     root = _parse(DesignConverterService().convert_document(document).html)
     for line in _PLACES:
         cell = _cell(root, line)
@@ -762,9 +860,8 @@ def test_text_on_a_surface_that_stays_light_stays_dark() -> None:
     """A narrow column beside nothing: its template has no dark-mode surface."""
     texts = [_copy("e", "For members"), _copy("h", _HEADING, 40), _copy("p", _PLAIN)]
     image = _image("img", w=300, h=200, name="mj-image")
-    nodes = _stack(*((18.0, node) for node in (image, *texts)), width=300)
-    column = _frame("col", "mj-column", y=_TOP, w=300, h=400, children=nodes)
-    built = _convert_stored(_store(_in_ink(_section([column])), "#BDE8EE"))
+    narrow = _in_one_column(*((18.0, node) for node in (image, *texts)), width=300)
+    built = _convert_stored(_store(_in_ink(narrow), "#BDE8EE"))
     assert built.slug == "editorial-2"
     root = _parse(built.markup)
     for text in ("For members", _HEADING, _PLAIN):

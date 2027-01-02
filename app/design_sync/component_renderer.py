@@ -1538,21 +1538,23 @@ class ComponentRenderer:
     def _strip_empty_cta_chrome(self, html_str: str) -> str:
         """Drop button chrome left behind by a pruned CTA anchor.
 
-        Removes ``class="cta-btn"/"cta-ghost"/"cta-primary"/"cta-secondary"``
-        tables that no longer contain an ``<a>``, so no empty blue box is left.
+        Removes ``class="cta-btn"/"cta-ghost"/"cta-primary"/"cta-secondary"`` and
+        ``class="cta"`` (editorial) tables that no longer contain an ``<a>``, so no
+        empty painted box is left.
         A filled sibling button keeps its ``<a>`` and survives the empty-check
         (cta-pair partial fill).
         """
 
         def _drop_empty_table(match: re.Match[str]) -> str:
             block = match.group(0)
-            # cta-* chrome tables never nest another <table>, so the non-greedy
+            # cta chrome tables never nest another <table>, so the non-greedy
             # match to the first </table> is exact; keep the block only if an
             # anchor still lives inside it.
             return "" if re.search(r"<a\b", block) is None else block
 
         return re.sub(
-            r'<table\b[^>]*\bclass="[^"]*cta-(?:btn|ghost|primary|secondary)[^"]*"[^>]*>.*?</table>',
+            r'<table\b[^>]*\bclass="(?:[^"]*cta-(?:btn|ghost|primary|secondary)|(?:[^"]*\s)?cta(?=[\s"]))'
+            r'[^"]*"[^>]*>.*?</table>',
             _drop_empty_table,
             html_str,
             flags=re.DOTALL,

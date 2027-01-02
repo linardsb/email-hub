@@ -23,9 +23,9 @@
   - **every word is a date or time word** (month, weekday, day number, year, am/pm, time zone, at/from/to/until/and).
     It is a date when it holds a month with a day, in either order, or a full `d/m/yyyy`; a time when it holds a time
     of day.
-- D3: The card is chosen when a section has **a labelled date, or details of two kinds** (date, time, place). The gate
-  stays: no image of 200px or wider, at most one button. A bare date alone is a dateline. Opening hours or a store
-  address alone are not events.
+- D3: The card is chosen when a section has **a date with a label or a time of day, or details of two kinds** (date,
+  time, place). The gate stays: no image of 200px or wider, at most one button. A bare date alone is a dateline.
+  Opening hours or a store address alone are not events.
 - D4: `date` and `location` take the first text of that kind. Everything else except the name goes to `description`,
   texts marked as headings included; those were dropped.
 - D5: `_COLLAPSE_ON_EMPTY_FILL` is a map from template to slots: `social-icons` -> `social_label`; `event-card` ->
@@ -68,10 +68,17 @@
 - Found by the factory's first check round:
   - **A text under the button** moved above it, in the text section and the article card. Their body slot now holds the
     buttons too when a text stands under one (`_buttons_among_texts`), each in its row of the design. This keeps the
-    template's padding and dark mode. Sections stored without `content_rows` keep the button last.
+    template's padding and dark mode. Order is the analyser's reading order, inside a row too, for a tall image puts all
+    beside it in one row. Sections stored without `content_rows` keep the button last.
   - **A bare date** made an event card of a teaser, which lost its image and its order. D3 is narrower for that reason.
   - **Labelled places beside small icons** became a link bar, which phones hide. `_drops_copy` counts an event detail as
     copy. The stacked column's texts are `dark-text` when the section has no fill, as the event card's were.
+- Found by the reviews of those fixes:
+  - A button in the body slot takes none of the copy's line height, spacing or case, and one right under the heading
+    keeps the design's gap.
+  - A narrow dated column becomes `editorial-2`. It keeps the order too, and its painted button box goes when nothing is
+    in it (`_strip_empty_cta_chrome`).
+  - In the stacked link list (#598) a labelled place is no link, and turns light in dark mode without a fill.
 
 ## Deferred items touching this plan
 | id | decision | why |
@@ -101,8 +108,9 @@
 | T12 | a section without padding; a grouped eyebrow; dark mode | button on the text's edge; the section's inset; readable text |
 | T13 | small print under the button, framed, in one column, with a 120px image; a text between two buttons; a button above the heading | the design's order; 26px above and 20px under the button; button left |
 | T14 | a date line alone above, under or after the texts, day first and month first, with and without a 120px image | not an event; the order and the image stay |
-| T15 | a bare date and a bare time | `event-card` (guard) |
-| T16 | two 24px icons and three "Where:" lines | a cell for each line, not hidden on phones, readable in dark mode |
+| T15 | a bare date and a bare time, apart or in one text | `event-card` (guard) |
+| T17 | a tall image beside the copy, all in one row of the design; a button right under the heading; the same in a narrow column, with and without a button; copy in capitals with a tall line; an outlined button with no label colour | the design's 26px and 20px; the order, and no empty painted box; the button keeps its own text style; a dark label |
+| T16 | two 24px icons and three "Where:" lines; an icon beside each line | a cell for each line, no link, not hidden on phones, readable in dark mode |
 | T10 | all seven cases | `2833:1445` is a `text-block`; `2833:1566` is the only `event-card` |
 
 Existing tests whose input relied on the old rule change their input and keep their assertions; the pull request lists
