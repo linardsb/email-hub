@@ -3950,22 +3950,16 @@ def _build_token_overrides(
     for text in by_id.values():
         overrides.extend(_text_node_overrides(text))
 
-    # Padding overrides — 4-side shorthand when fully specified; per-side
-    # longhands otherwise (RC-D-prime: the all-or-nothing shorthand silently
-    # dropped partial padding, and a <4-part join would mis-assign sides).
+    # The section's padding, one override per side the design gives; the renderer
+    # puts it around all of the section's rows and columns.
     sides = (
         ("padding-top", section.padding_top),
         ("padding-right", section.padding_right),
         ("padding-bottom", section.padding_bottom),
         ("padding-left", section.padding_left),
     )
-    present = [(prop, val) for prop, val in sides if val is not None]
-    if len(present) == 4:
-        overrides.append(
-            TokenOverride("padding", "_cell", " ".join(f"{int(val)}px" for _, val in present))
-        )
-    else:
-        for prop, val in present:
+    for prop, val in sides:
+        if val is not None:
             overrides.append(TokenOverride(prop, "_cell", f"{int(val)}px"))
 
     # CTA button overrides.
